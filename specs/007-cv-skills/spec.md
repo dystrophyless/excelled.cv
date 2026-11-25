@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-25
 
-**Status**: Draft
+**Status**: Approved by the owner on 2026-11-25, except the open points in Clarifications
 
 **Input**: User description: "007 CV skills: extract skills from the CV and let the student review them (US-17, US-18)."
 
@@ -15,24 +15,29 @@
 Decided by the owner:
 
 - Q: How are skills found? → A: By an AI model through OpenRouter.
-- Q: Which model? → A: `scaledown/extract`, an extraction model that returns passages of the given text.
+- Q: Which model? → A: `scaledown/extract`, an extraction model.
+- Q: What is sent to the AI? → A: The CV file itself, as the student uploaded it, with the personal data in it. (The
+  owner chose this over sending cleaned text.) Novio keeps the CV only as that file and never stores its text.
+- Q: How does the student agree? → A: A notice beside the button says what is sent; pressing the button is agreement.
+  There is no separate dialog and no stored consent.
 
-Proposed to the owner; no objection was raised, confirmed when this spec is approved:
+Proposed and approved with this spec:
 
 - Q: When does analysis run? → A: When the student asks for it, never automatically after an upload.
-- Q: Scans and protected files? → A: No text recognition from images. The student is told the reason; the CV stays.
 - Q: Replacing or removing the CV? → A: Confirmed skills stay; suggestions not reviewed yet are deleted.
 - Q: Where do skills live? → A: A Skills section on the profile page, and one page `/app/profile/skills` for review and
   editing, separate from the profile form.
 - Q: Can skills be added by hand? → A: Yes, also without a CV; at most 30 skills of at most 40 characters, no levels.
 
-Proposed because AI was chosen; awaiting the owner:
-
-- Q: What may leave the platform? → A: Only the CV's text, never the file, after the student's full name, email
-  addresses, phone numbers and web addresses are removed as far as they can be recognised. Only AI providers that do
-  not keep the data and do not train on it. The student agrees before every analysis.
 - Q: How is cost limited? → A: 5 analyses per student in 24 hours, one at a time; the owner also sets a spending limit on
   the OpenRouter key.
+
+Open, to be settled by a check on invented files and the owner's decision before planning:
+
+- DOCX: the provider's documentation lists only PDF and images.
+- Files and zero data retention: the model is on OpenRouter's ZDR list, but the list does not mention files, and OpenRouter
+  does not apply ZDR to file-processing plugins.
+- Scans, password-protected PDFs and large files: how the service answers.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -42,22 +47,22 @@ A student with an uploaded CV asks the platform to find the skills in it and see
 
 **Why this priority**: It saves the student from typing skills, and everything in review depends on it.
 
-**Independent Test**: Upload a readable CV, agree to the analysis, see suggestions, and check that the profile still has
+**Independent Test**: Upload a readable CV, start the analysis, see suggestions, and check that the profile still has
 no new skills. Repeat with an unreadable CV and with the AI service unavailable.
 
 **Acceptance Scenarios**:
 
-1. **Given** a student with a readable CV, **When** they choose to find skills, **Then** they are told that the CV's text
-   goes to an external AI service and what is removed from it first, and can agree or cancel.
-2. **Given** that notice, **When** they cancel, **Then** nothing is sent and nothing changes.
-3. **Given** that notice, **When** they agree, **Then** progress is shown and then the skills found, without duplicates,
-   ready for review; none of them is in the profile yet.
+1. **Given** a student with a CV, **When** they view the action to find skills, **Then** a notice beside it says that the CV
+   file, with the personal data in it, will be sent to an external AI service and that starting means agreeing.
+2. **Given** that notice, **When** the student does not start, **Then** nothing is sent.
+3. **Given** a student with a readable CV, **When** they start the analysis, **Then** progress is shown and then the skills
+   found, without duplicates, ready for review; none of them is in the profile yet.
 4. **Given** no CV, **When** the student views their skills, **Then** analysis is not offered, and uploading a CV or adding
    skills by hand is.
 5. **Given** a CV in which no skills are found, **When** analysis ends, **Then** the student is told so and can add skills
    by hand; this is not shown as an error.
-6. **Given** a CV that is a scan, is password-protected, is damaged or has too much content, **When** analysis is tried,
-   **Then** the specific reason and next step are shown, nothing is sent, and the CV and skills are unchanged.
+6. **Given** a CV that cannot be read (no readable text, password-protected, damaged or too long), **When** analysis is tried,
+   **Then** the reason, as far as it is known, and the next step are shown, and the CV and skills are unchanged.
 7. **Given** a readable CV, **When** analysis fails or takes too long, **Then** an error with retry is shown, and skills and
    earlier suggestions are unchanged.
 8. **Given** skills already in the profile, **When** analysis is run again, **Then** they are neither lost nor suggested again.
@@ -113,10 +118,11 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 
 ### Edge Cases
 
-- A PDF that opens without a password but restricts printing or editing is analysed normally.
+- A PDF that opens without a password but restricts printing or editing is analysed normally
+  if the service can read it.
 - A CV in English, Russian or Kazakh is analysed; well-known technology names are suggested in their usual form.
 - Text in the CV that tries to instruct the AI affects nothing but the suggestions; it cannot cause any other action.
-- A skill the AI names without support in the CV's text is not suggested.
+- A skill the AI names without support in the text read from the CV is not suggested.
 - Spoken languages are not suggested as skills: the profile has a Languages section.
 - More than 30 skills are found, or too few places are left: the student chooses which to keep and sees the limit.
 - The analysis is started twice, or in two tabs: one analysis runs, and it counts once.
@@ -133,16 +139,20 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 **Analysis**
 
 - **FR-001**: A signed-in student with a profile and a CV MUST be able to start an analysis; it MUST NOT start by itself.
-- **FR-002**: Before every analysis the student MUST be told what is sent and to what kind of service, and MUST agree.
-- **FR-003**: Only the CV's text MAY be sent. The student's full name as in the profile, and email addresses, phone numbers
-  and web addresses recognised in the text MUST be removed first. The file, its name and account data MUST NOT be sent.
-- **FR-004**: Text MUST be sent only to providers that neither retain nor train on it. If none is available, the
-  analysis MUST fail rather than use another.
-- **FR-005**: The CV's text and the AI's raw answer MUST NOT be stored or logged.
-- **FR-006**: Reading MUST be bounded in time, memory and text length, so that a malicious file cannot harm the service.
-- **FR-007**: Suggestions MUST be 1 to 40 characters, unique regardless of letter case and spacing, supported by the CV's
-  text, not already in the profile, and at most 50. Names of skills the platform knows MUST be used in their known form.
-- **FR-008**: Each unreadable case (no text, password, damaged, too much content) MUST have its own message and MUST send nothing.
+- **FR-002**: Beside the action, before it is used, the student MUST be told that the CV file with the personal data in it
+  is sent to an external AI service, and that starting the analysis means agreeing. The notice MUST NOT be hidden.
+- **FR-003**: Only the CV file MAY be sent. Its original name, the student's account data and other profile data MUST NOT be.
+- **FR-004**: The file MUST be sent only to providers that neither retain nor train on it, also when files are processed. If
+  none is available, the analysis MUST fail rather than use another.
+- **FR-005**: The CV MUST be kept only as the uploaded file. Text read from it and the AI's raw answer MUST NOT be stored
+  or logged.
+- **FR-006**: Local handling of the file and of the AI's answer MUST be bounded in time and memory, so that a malicious file
+  or answer cannot harm the service.
+- **FR-007**: Suggestions MUST be 1 to 40 characters, unique regardless of letter case and spacing, supported by the text
+  read from the CV, not already in the profile, and at most 50. Names of skills the platform knows MUST be used in their
+  known form.
+- **FR-008**: An unreadable file MUST have its own message, different from a service failure, and MUST change nothing. A file
+  that can be recognised as unreadable before sending MUST NOT be sent.
 - **FR-009**: An analysis MUST end within 60 seconds, as a success or an error; a failed one MUST change nothing.
 - **FR-010**: A student MUST be able to start at most 5 analyses in any 24 hours, one at a time. Analyses that were never
   sent to the AI service MUST NOT count.
@@ -178,8 +188,8 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - **SC-001**: A student gets from an uploaded readable CV to saved skills without typing any of them.
 - **SC-002**: On a set of invented CVs in English, Russian and Kazakh, at least 80% of the skills listed in them are found
   and at least 90% of suggestions are skills in the CV.
-- **SC-003**: 100% of unreadable files in the test set give the right reason and send nothing.
-- **SC-004**: No full name, email address, phone number or web address from the invented CVs is found in the text sent.
+- **SC-003**: 100% of unreadable files in the test set give the right message and change nothing.
+- **SC-004**: In 100% of checked requests nothing but the CV file identifies the student.
 - **SC-005**: In 100% of failed analyses and saves the profile's skills are unchanged.
 - **SC-006**: 100% of access attempts by anyone but the owner are refused.
 - **SC-007**: Every acceptance scenario above passes.
@@ -187,10 +197,12 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 ## Assumptions
 
 - No `User Story 17/18` or QA sheets exist in the backlog on 2026-11-25; the scenarios above take their place.
-- Removing personal data is best effort: a CV is free text, and details such as employers or universities remain. The
-  notice to the student says so.
+- The file contains whatever the student put in it: name, contacts, photo. Nothing is removed before sending. The wording of
+  the notice should be reviewed by a lawyer before the platform has real users.
 - The owner provides the OpenRouter key in the server's `.env`; it never reaches the browser, the repository or the logs.
 - Automated tests use a stand-in for the AI service. SC-002 is measured separately with the owner's key and invented CVs.
-- The chosen model has one provider and no published list of languages: while the provider is down, analysis is
-  unavailable, and quality in Russian and Kazakh is checked on invented CVs before the plan is approved.
-- Employer access, matching, profile analysis, skill levels, onboarding steps and text recognition from images are out of scope.
+- The chosen model has one provider: while it is down, analysis is unavailable. A check with the text of three short
+  invented CVs found 39 of 40 expected skills (English 13 of 13, Russian 14 of 14, Kazakh 12 of 13); files are not
+  checked yet.
+- Employer access, matching, profile analysis, skill levels, onboarding steps and
+  text recognition of our own are out of scope.

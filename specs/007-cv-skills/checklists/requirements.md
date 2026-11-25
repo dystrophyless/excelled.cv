@@ -32,4 +32,4 @@
 ## Notes
 
 - The external AI service is named only in Clarifications (owner's decision, 2026-11-25).
-- Three defaults that follow from using AI await the owner's approval: see "Proposed" in Clarifications.
+- Approved by the owner on 2026-11-25 except the open points in Clarifications (DOCX, ZDR for files, unreadable files).
