@@ -32,4 +32,4 @@
 ## Notes
 
 - The external AI service is named only in Clarifications (owner's decision, 2026-11-25).
-- Approved by the owner on 2026-11-25 except the open points in Clarifications (stored DOCX files, ZDR for files, unreadable files).
+- Approved by the owner on 2026-11-25 except the open points in Clarifications (ZDR for files, unreadable files).

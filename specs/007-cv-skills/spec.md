@@ -21,6 +21,7 @@ Decided by the owner:
 - Q: How does the student agree? → A: A notice beside the button says what is sent; pressing the button is agreement.
   There is no separate dialog and no stored consent.
 - Q: Which CV formats? → A: Only PDF. New uploads and replacements accept PDF only; this changes 006.
+- Q: DOCX files stored before this version? → A: Deleted by the database upgrade of this version, permanently.
 
 Proposed and approved with this spec:
 
@@ -34,10 +35,10 @@ Proposed and approved with this spec:
 
 Open, to be settled by a check on invented files and the owner's decision before planning:
 
-- DOCX files stored before this version (proposed): kept, can be downloaded, replaced by a PDF or removed; they are not analysed.
 - Files and zero data retention: the model is on OpenRouter's ZDR list, but the list does not mention files, and OpenRouter
   does not apply ZDR to file-processing plugins.
-- Scans, password-protected PDFs and large files: how the service answers.
+- Scans, password-protected PDFs and large files: how the service answers. The first request with a file was refused because
+  OpenRouter requires a balance of at least $0.50 for files.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -121,7 +122,7 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - A PDF that opens without a password but restricts printing or editing is analysed normally
   if the service can read it.
 - A DOCX file is chosen for upload or replacement: refused with a message that asks for a PDF; a stored CV is unchanged.
-- The stored CV is an older DOCX: analysis is not offered; the student is asked to replace it with a PDF. Nothing is lost.
+- A student whose DOCX was deleted by the upgrade sees that no CV is uploaded and can upload a PDF; the profile is unchanged.
 - A CV in English, Russian or Kazakh is analysed; well-known technology names are suggested in their usual form.
 - Text in the CV that tries to instruct the AI affects nothing but the suggestions; it cannot cause any other action.
 - A skill the AI names without support in the text read from the CV is not suggested.
@@ -157,7 +158,8 @@ A student sees, adds and removes skills in the profile, with or without a CV.
   that can be recognised as unreadable before sending MUST NOT be sent.
 - **FR-024**: Uploading and replacing a CV MUST accept only PDF, checked as in 006 with the same size limit; every text that
   names the accepted formats MUST say PDF only.
-- **FR-025**: A DOCX stored earlier MUST stay available to download, replace and remove, and MUST NOT be analysed.
+- **FR-025**: The database upgrade of this version MUST permanently delete stored DOCX files and nothing else, report how
+  many, and be safe to run again. The release notes MUST announce the deletion.
 - **FR-009**: An analysis MUST end within 60 seconds, as a success or an error; a failed one MUST change nothing.
 - **FR-010**: A student MUST be able to start at most 5 analyses in any 24 hours, one at a time. Analyses that were never
   sent to the AI service MUST NOT count.
