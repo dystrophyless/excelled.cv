@@ -15,6 +15,7 @@
 Decided by the owner:
 
 - Q: How are skills found? → A: By an AI model through OpenRouter.
+- Q: Which model? → A: `scaledown/extract`, an extraction model that returns passages of the given text.
 
 Proposed to the owner; no objection was raised, confirmed when this spec is approved:
 
@@ -30,8 +31,6 @@ Proposed because AI was chosen; awaiting the owner:
 - Q: What may leave the platform? → A: Only the CV's text, never the file, after the student's full name, email
   addresses, phone numbers and web addresses are removed as far as they can be recognised. Only AI providers that do
   not keep the data and do not train on it. The student agrees before every analysis.
-- Q: Which model? → A: `anthropic/claude-haiku-5.5` (about $0.001 per CV), changeable in configuration. No fallback to
-  providers that keep data.
 - Q: How is cost limited? → A: 5 analyses per student in 24 hours, one at a time; the owner also sets a spending limit on
   the OpenRouter key.
 
@@ -192,4 +191,6 @@ A student sees, adds and removes skills in the profile, with or without a CV.
   notice to the student says so.
 - The owner provides the OpenRouter key in the server's `.env`; it never reaches the browser, the repository or the logs.
 - Automated tests use a stand-in for the AI service. SC-002 is measured separately with the owner's key and invented CVs.
+- The chosen model has one provider and no published list of languages: while the provider is down, analysis is
+  unavailable, and quality in Russian and Kazakh is checked on invented CVs before the plan is approved.
 - Employer access, matching, profile analysis, skill levels, onboarding steps and text recognition from images are out of scope.
