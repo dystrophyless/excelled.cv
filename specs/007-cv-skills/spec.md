@@ -21,6 +21,8 @@ Decided by the owner:
   owner chose this over sending cleaned text.) Novio keeps the CV only as that file and never stores its text.
 - Q: How does the student agree? → A: A notice beside the button says what is sent; pressing the button is agreement.
   There is no separate dialog and no stored consent.
+- Q: ScaleDown publishes no terms on keeping data; what then? → A: The owner accepts the risk. The notice says that the
+  service's data retention terms are not known. (No privacy policy or terms were found on 2026-11-25.)
 - Q: Which CV formats? → A: Only PDF. New uploads and replacements accept PDF only; this changes 006.
 - Q: DOCX files stored before this version? → A: Deleted by the database upgrade of this version, permanently.
 
@@ -36,8 +38,6 @@ Proposed and approved with this spec:
 
 Open, to be settled by a check on invented files and the owner's decision before planning:
 
-- Data retention: no privacy policy, terms or retention statement of ScaleDown was found on 2026-11-25, so FR-004 cannot be
-  confirmed. The owner decides whether to change FR-004, ask ScaleDown, or choose another way.
 - Scans, password-protected PDFs and large files: how the service answers.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -54,7 +54,8 @@ no new skills. Repeat with an unreadable CV and with the AI service unavailable.
 **Acceptance Scenarios**:
 
 1. **Given** a student with a CV, **When** they view the action to find skills, **Then** a notice beside it says that the CV
-   file, with the personal data in it, will be sent to an external AI service and that starting means agreeing.
+   file, with the personal data in it, will be sent to an external AI service whose data retention terms are not known,
+   and that starting means agreeing.
 2. **Given** that notice, **When** the student does not start, **Then** nothing is sent.
 3. **Given** a student with a readable CV, **When** they start the analysis, **Then** progress is shown and then the skills
    found, without duplicates, ready for review; none of them is in the profile yet.
@@ -145,8 +146,8 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - **FR-002**: Beside the action, before it is used, the student MUST be told that the CV file with the personal data in it
   is sent to an external AI service, and that starting the analysis means agreeing. The notice MUST NOT be hidden.
 - **FR-003**: Only the CV file MAY be sent. Its original name, the student's account data and other profile data MUST NOT be.
-- **FR-004**: The file MUST be sent only to providers that neither retain nor train on it, also when files are processed. If
-  none is available, the analysis MUST fail rather than use another.
+- **FR-004**: The file MUST be sent only to the one configured AI service, over an encrypted connection. The notice MUST say
+  that it is not known how long the service keeps the file or whether it uses it, and MUST NOT promise otherwise.
 - **FR-005**: The CV MUST be kept only as the uploaded file. Text read from it and the AI's raw answer MUST NOT be stored
   or logged.
 - **FR-006**: Local handling of the file and of the AI's answer MUST be bounded in time and memory, so that a malicious file
