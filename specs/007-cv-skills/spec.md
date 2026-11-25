@@ -14,8 +14,9 @@
 
 Decided by the owner:
 
-- Q: How are skills found? → A: By an AI model through OpenRouter.
-- Q: Which model? → A: `scaledown/extract`, an extraction model.
+- Q: How are skills found? → A: By an AI model of ScaleDown, called directly. (First OpenRouter; changed because it requires
+  a paid balance for files.)
+- Q: Which model? → A: ScaleDown Extract, an extraction model.
 - Q: What is sent to the AI? → A: The CV file itself, as the student uploaded it, with the personal data in it. (The
   owner chose this over sending cleaned text.) Novio keeps the CV only as that file and never stores its text.
 - Q: How does the student agree? → A: A notice beside the button says what is sent; pressing the button is agreement.
@@ -31,14 +32,13 @@ Proposed and approved with this spec:
   editing, separate from the profile form.
 - Q: Can skills be added by hand? → A: Yes, also without a CV; at most 30 skills of at most 40 characters, no levels.
 - Q: How is cost limited? → A: 5 analyses per student in 24 hours, one at a time; the owner also sets a spending limit on
-  the OpenRouter key.
+  the ScaleDown key, if ScaleDown offers one.
 
 Open, to be settled by a check on invented files and the owner's decision before planning:
 
-- Files and zero data retention: the model is on OpenRouter's ZDR list, but the list does not mention files, and OpenRouter
-  does not apply ZDR to file-processing plugins.
-- Scans, password-protected PDFs and large files: how the service answers. The first request with a file was refused because
-  OpenRouter requires a balance of at least $0.50 for files.
+- Data retention: no privacy policy, terms or retention statement of ScaleDown was found on 2026-11-25, so FR-004 cannot be
+  confirmed. The owner decides whether to change FR-004, ask ScaleDown, or choose another way.
+- Scans, password-protected PDFs and large files: how the service answers.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -206,9 +206,10 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - No `User Story 17/18` or QA sheets exist in the backlog on 2026-11-25; the scenarios above take their place.
 - The file contains whatever the student put in it: name, contacts, photo. Nothing is removed before sending. The wording of
   the notice should be reviewed by a lawyer before the platform has real users.
-- The owner provides the OpenRouter key in the server's `.env`; it never reaches the browser, the repository or the logs.
+- The owner provides the ScaleDown key in the server's `.env`; it never reaches the browser, the repository or the logs.
 - Automated tests use a stand-in for the AI service. SC-002 is measured separately with the owner's key and invented CVs.
-- The chosen model has one provider: while it is down, analysis is unavailable. A check with the text of three short
+- The chosen model has one provider: while it is down, analysis is unavailable. A check through
+  OpenRouter with the text of three short
   invented CVs found 39 of 40 expected skills (English 13 of 13, Russian 14 of 14, Kazakh 12 of 13); files are not
   checked yet.
 - Employer access, matching, profile analysis, skill levels, onboarding steps and
