@@ -11,7 +11,7 @@ State = {
   "cv": {"id": uuid, "file_name": str} | null,
   "analysis": {
     "available": bool,
-    "running": bool,
+    "running": {"started_at": datetime, "sent_at": datetime | null} | null,
     "last": {"id": uuid, "cv_id": uuid, "outcome": Outcome, "finished_at": datetime} | null,
     "remaining": int, "resets_at": datetime | null
   },
@@ -19,14 +19,15 @@ State = {
 }
 ```
 
-`last` is null when it belongs to a CV that is no longer current, except `cv_changed`. `resets_at` is set when `remaining` is 0.
+`sent_at` is null while the file is checked. The response also has `"now": datetime`, the server time, so that elapsed time
+does not depend on the student's clock. `last` is null when it belongs to a CV that is no longer current, except `cv_changed`. `resets_at` is set when `remaining` is 0.
 
 | Method | Path | Body | Success |
 |---|---|---|---|
 | GET | `/` (no trailing slash) | — | 200 `State` |
 | PUT | same | `{"version": int, "skills": [str]}` | 200 `State`; the list replaces the skills, suggestions are cleared |
 | DELETE | `/suggestions?version=int` | — | 200 `State` |
-| POST | `/analysis` | `{"cv_id": uuid}` | 202 `State` with `running: true` |
+| POST | `/analysis` | `{"cv_id": uuid}` | 202 `State` with `running` set |
 
 | Status | Code | When |
 |---|---|---|
