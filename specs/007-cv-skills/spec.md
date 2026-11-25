@@ -36,9 +36,16 @@ Proposed and approved with this spec:
 - Q: How is cost limited? → A: 5 analyses per student in 24 hours, one at a time; the owner also sets a spending limit on
   the ScaleDown key, if ScaleDown offers one.
 
-Open, to be settled by a check on invented files and the owner's decision before planning:
+Check on 2026-11-25 (10 invented PDFs sent to the service; not a proof for real CVs): English 13 of 13, Russian 14 of 14,
+Kazakh 12 of 13 and a Russian scan 14 of 14 expected skills; skills on page 3 and 47 of 47 skills on 10 pages were found; a
+blank page gave none; a 4.9 MB file took 13 s, the others 2 to 9 s; a PDF restricted for printing was read; a
+password-protected one was refused with its own error.
 
-- Scans, password-protected PDFs and large files: how the service answers.
+Open, to be confirmed by the owner with the design:
+
+- The service returns skills for a file without the text it read, so suggestions cannot be checked against that text
+  (FR-007 and the edge case on unsupported skills ask for it). Proposed: rely on the student's review.
+- Proposed: at most 10 pages, because the cost and time grow with the pages.
 
 ## User Scenarios & Testing *(mandatory)*
 
