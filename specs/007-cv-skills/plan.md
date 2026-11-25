@@ -38,7 +38,7 @@ key stays on the server; English UI
 
 | Principle | Status |
 |---|---|
-| I. Spec-driven delivery | Pass: the spec is approved; two points are to be confirmed with the design, before tasks |
+| I. Spec-driven delivery | Pass: the spec is approved |
 | II. One design system | Pass: Form and Detail archetypes, existing Combobox / Tag; no new archetype expected |
 | III. Owner approves design | Pass: `/speckit-design` follows this plan |
 | IV. Every state designed | Pass: states listed below |
@@ -68,8 +68,8 @@ S3 states: PDF-only hint; DOCX refused.
 
 Design constraints: the approved two-column profile stays; suggestions and profile skills must be clearly different and nothing
 looks saved before saving; correcting a suggestion means removing it and adding the right one; the notice is always visible
-beside the button, names ScaleDown as an external AI service, says the CV file with personal details is sent, that how long it
-is kept or how it is used is not known, and that pressing means agreeing; no promises about matching or employers; no levels,
+beside the button with the wording in the spec; no promises about
+matching or employers; no levels,
 scores, confidence or rankings; invented data only.
 
 ## Project Structure

@@ -57,8 +57,8 @@ automatic retry: a retry is the student's decision and counts again.
 - **Decision**: NFC; control and invisible characters removed; `clean_name`; empty and over 40 characters dropped; duplicates
   by `skill_key` dropped; names of spoken languages (English, Russian and Kazakh forms) dropped; skills already in the profile
   dropped; a name whose key exists in `skills` takes that form; first 50 in the order received.
-- **Open (owner)**: no check against the CV's text: the service returns none (spec, open point 1). Confirmation by the student
-  is the safeguard. No confidence threshold: correct answers came with 0.23.
+- Not checked against the CV's text: the service returns none (owner's decision). Suggestions start unselected and the student
+  confirms. No confidence threshold: correct answers came with 0.23.
 
 ## R9. Profile skills are not shared skills
 - **Decision**: `student_skills` stores name and key and does not reference `skills`; matching compares keys later. Nothing from

@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-25
 
-**Status**: Approved by the owner on 2026-11-25, except the open points in Clarifications
+**Status**: Approved
 
 **Input**: User description: "007 CV skills: extract skills from the CV and let the student review them (US-17, US-18)."
 
@@ -21,8 +21,10 @@ Decided by the owner:
   owner chose this over sending cleaned text.) Novio keeps the CV only as that file and never stores its text.
 - Q: How does the student agree? → A: A notice beside the button says what is sent; pressing the button is agreement.
   There is no separate dialog and no stored consent.
-- Q: ScaleDown publishes no terms on keeping data; what then? → A: The owner accepts the risk. The notice says that the
-  service's data retention terms are not known. (No privacy policy or terms were found on 2026-11-25.)
+- Q: ScaleDown publishes no terms on keeping data; what then? → A: The owner accepts the risk. (No privacy policy or terms
+  were found on 2026-11-25.)
+- Q: What does the notice say? → A: "Your CV will be sent to an external AI service to find your skills. By selecting Find
+  skills, you agree." It does not name the service or mention retention.
 - Q: Which CV formats? → A: Only PDF. New uploads and replacements accept PDF only; this changes 006.
 - Q: DOCX files stored before this version? → A: Deleted by the database upgrade of this version, permanently.
 
@@ -41,11 +43,11 @@ Kazakh 12 of 13 and a Russian scan 14 of 14 expected skills; skills on page 3 an
 blank page gave none; a 4.9 MB file took 13 s, the others 2 to 9 s; a PDF restricted for printing was read; a
 password-protected one was refused with its own error.
 
-Open, to be confirmed by the owner with the design:
+Decided after the check:
 
-- The service returns skills for a file without the text it read, so suggestions cannot be checked against that text
-  (FR-007 and the edge case on unsupported skills ask for it). Proposed: rely on the student's review.
-- Proposed: at most 10 pages, because the cost and time grow with the pages.
+- Q: The service returns skills without the text it read; how are unsupported skills kept out? → A: By the student's review:
+  suggestions start unselected, and only the selected ones are saved. They are not compared with the CV's text.
+- Q: How long may a CV be for analysis? → A: At most 10 pages.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -61,8 +63,7 @@ no new skills. Repeat with an unreadable CV and with the AI service unavailable.
 **Acceptance Scenarios**:
 
 1. **Given** a student with a CV, **When** they view the action to find skills, **Then** a notice beside it says that the CV
-   file, with the personal data in it, will be sent to an external AI service whose data retention terms are not known,
-   and that starting means agreeing.
+   will be sent to an external AI service and that starting means agreeing.
 2. **Given** that notice, **When** the student does not start, **Then** nothing is sent.
 3. **Given** a student with a readable CV, **When** they start the analysis, **Then** progress is shown and then the skills
    found, without duplicates, ready for review; none of them is in the profile yet.
@@ -70,7 +71,7 @@ no new skills. Repeat with an unreadable CV and with the AI service unavailable.
    skills by hand is.
 5. **Given** a CV in which no skills are found, **When** analysis ends, **Then** the student is told so and can add skills
    by hand; this is not shown as an error.
-6. **Given** a CV that cannot be read (no readable text, password-protected, damaged or too long), **When** analysis is tried,
+6. **Given** a CV that cannot be read (no readable text, password-protected, damaged or over 10 pages), **When** analysis is tried,
    **Then** the reason, as far as it is known, and the next step are shown, and the CV and skills are unchanged.
 7. **Given** a readable CV, **When** analysis fails or takes too long, **Then** an error with retry is shown, and skills and
    earlier suggestions are unchanged.
@@ -133,7 +134,7 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - A student whose DOCX was deleted by the upgrade sees that no CV is uploaded and can upload a PDF; the profile is unchanged.
 - A CV in English, Russian or Kazakh is analysed; well-known technology names are suggested in their usual form.
 - Text in the CV that tries to instruct the AI affects nothing but the suggestions; it cannot cause any other action.
-- A skill the AI names without support in the text read from the CV is not suggested.
+- A skill the AI names without support in the CV may be suggested; it starts unselected and is not saved unless selected.
 - Spoken languages are not suggested as skills: the profile has a Languages section.
 - More than 30 skills are found, or too few places are left: the student chooses which to keep and sees the limit.
 - The analysis is started twice, or in two tabs: one analysis runs, and it counts once.
@@ -150,18 +151,17 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 **Analysis**
 
 - **FR-001**: A signed-in student with a profile and a CV MUST be able to start an analysis; it MUST NOT start by itself.
-- **FR-002**: Beside the action, before it is used, the student MUST be told that the CV file with the personal data in it
-  is sent to an external AI service, and that starting the analysis means agreeing. The notice MUST NOT be hidden.
+- **FR-002**: Beside the action, before it is used, the student MUST be told that the CV is sent to an external AI service and
+  that starting the analysis means agreeing. The notice MUST NOT be hidden.
 - **FR-003**: Only the CV file MAY be sent. Its original name, the student's account data and other profile data MUST NOT be.
-- **FR-004**: The file MUST be sent only to the one configured AI service, over an encrypted connection. The notice MUST say
-  that it is not known how long the service keeps the file or whether it uses it, and MUST NOT promise otherwise.
+- **FR-004**: The file MUST be sent only to the one configured AI service, over an encrypted connection. No text may claim that
+  the file is not shared, not kept or not used by the service.
 - **FR-005**: The CV MUST be kept only as the uploaded file. Text read from it and the AI's raw answer MUST NOT be stored
   or logged.
 - **FR-006**: Local handling of the file and of the AI's answer MUST be bounded in time and memory, so that a malicious file
   or answer cannot harm the service.
-- **FR-007**: Suggestions MUST be 1 to 40 characters, unique regardless of letter case and spacing, supported by the text
-  read from the CV, not already in the profile, and at most 50. Names of skills the platform knows MUST be used in their
-  known form.
+- **FR-007**: Suggestions MUST be 1 to 40 characters, unique regardless of letter case and spacing, not already in the profile,
+  at most 50, and unselected at first. Names of skills the platform knows MUST be used in their known form.
 - **FR-008**: An unreadable file MUST have its own message, different from a service failure, and MUST change nothing. A file
   that can be recognised as unreadable before sending MUST NOT be sent.
 - **FR-024**: Uploading and replacing a CV MUST accept only PDF, checked as in 006 with the same size limit; every text that
