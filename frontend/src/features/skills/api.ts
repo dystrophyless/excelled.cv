@@ -78,5 +78,5 @@ export const startAnalysis = async (cvId: string): Promise<SkillsState> =>
   toSkillsState(await api<ApiSkillsState>(`${BASE}/analysis`, { method: "POST", json: { cv_id: cvId } }));
 
 /** Known skills for the "Add a skill" field (any signed-in account; the shared catalogue). */
-export const getSkillOptions = async (signal?: AbortSignal): Promise<string[]> =>
-  (await api<{ skills: string[] }>("/api/skills?q=", { signal })).skills;
+export const getSkillOptions = async (q: string, signal?: AbortSignal): Promise<string[]> =>
+  (await api<{ skills: string[] }>(`/api/skills?q=${encodeURIComponent(q.slice(0, 40))}`, { signal })).skills;

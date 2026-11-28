@@ -168,7 +168,8 @@ export function SkillField({ p }: { p: SkillsViewProps }) {
             ? `“${pending.length > 24 ? `${pending.slice(0, 24)}…` : pending}” isn't added yet. Press Enter here to add it.`
             : `Pick a known skill or type your own. Up to ${d.limits.maxSkills} skills, ${d.limits.maxLength} characters each.`}
         error={p.addError ? skillAddErrorText(p.addError, d.limits) : undefined}
-        onQueryChange={() => { setPending(""); if (p.addError) p.onClearAddError?.(); }}
+        onQueryChange={(q) => { setPending(""); if (p.addError) p.onClearAddError?.(); p.onQuery?.(q); }}
+        loading={p.optionsLoading}
         onChange={(val) => {
           if (!val) return;
           if (leaving.current) setPending(val);

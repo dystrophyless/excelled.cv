@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMe } from "@/features/auth/hooks";
 import { ApiError } from "@/lib/api";
@@ -34,16 +35,30 @@ export function useSkills(enabled = true) {
   });
 }
 
-/** Known skills offered by the "Add a skill" field. A failure only means an empty list: own values still work. */
-export function useSkillOptions(): string[] {
+function useDebounced<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return debounced;
+}
+
+/**
+ * Known skills for the "Add a skill" field, following what is typed (debounced GET /api/skills?q=). The previous options stay
+ * while the next ones load. Only what the shared list returns is offered (FR-019): the student's own values are never added here.
+ */
+export function useSkillOptions(typed: string): { options: string[]; loading: boolean } {
   const me = useMe();
   const accountId = me.data?.id;
+  const q = useDebounced(typed.trim(), 250);
   const query = useQuery({
-    queryKey: skillOptionsKey(accountId),
+    queryKey: [...skillOptionsKey(accountId), q],
     enabled: accountId !== undefined,
-    queryFn: ({ signal }) => getSkillOptions(signal),
+    queryFn: ({ signal }) => getSkillOptions(q, signal),
     staleTime: 5 * 60_000,
     retry: false,
+    placeholderData: (previous) => previous,
   });
-  return query.data ?? [];
+  return { options: query.data ?? [], loading: typed.trim() !== q || query.isFetching };
 }

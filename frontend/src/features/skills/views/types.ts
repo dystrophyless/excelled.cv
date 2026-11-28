@@ -16,6 +16,10 @@ export type SkillsViewProps = {
   limits?: typeof SKILL_LIMITS;
   /** Known skills offered by the "Add a skill" field (own values are allowed too) */
   options: string[];
+  /** The typed text of the "Add a skill" field (also when cleared): the page searches the known skills and passes the result as `options` */
+  onQuery?: (query: string) => void;
+  /** The known skills for the typed text are on their way (the list keeps the previous ones meanwhile) */
+  optionsLoading?: boolean;
   /** The list as the student has it now: saved, minus removed, plus added by hand (not saved until Save) */
   draft: string[];
   /** Suggestions the student selected (not saved until Save) */
