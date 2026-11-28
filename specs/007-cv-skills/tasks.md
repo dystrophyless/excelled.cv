@@ -149,11 +149,11 @@ errors change nothing.
 - [X] T022 Version 0.8.0 in `pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`
 - [ ] T023 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every e2e
   file
-- [ ] T024 `code-reviewer` on the branch diff; fix findings as a class
+- [X] T024 `code-reviewer` on the branch diff; fix findings as a class
 - [X] T024a (sol) Review fixes, server: `account_id` in State and the account check on PUT / DELETE / POST
   (`account_changed`); PUT body read after releasing the connection, 16 KB cap, timeout; `last` rule of the contract;
   candidates deduplicated and capped at 200 before lookup; `normalize` removes characters before NFC; tests for each
-- [ ] T024b (ui-builder) Review fixes, client: profile and CV keys account-scoped; private queries cleared when the signed-in
+- [X] T024b (ui-builder) Review fixes, client: profile and CV keys account-scoped; private queries cleared when the signed-in
   account changes (sign-in, verify-email, reset-confirm); states for another account dropped; writes send `account_id`, 409
   `account_changed` refetches the account; an ambiguous start failure refetches instead of inventing an outcome; one refetch
   at `resets_at`; `normalize` order as on the server; e2e for each, including session expiry then another account
