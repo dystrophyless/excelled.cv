@@ -55,10 +55,10 @@ and the sanitized fixtures, never the network; Playwright + axe with a mocked AP
   table on `novio_test` (constraint dropped, a DOCX and a PDF row inserted with raw SQL) → first run deletes 1 and adds the
   check, PDF row and profile byte-identical, second run deletes 0; a fresh `create_all` database is a no-op; a failing DDL step
   leaves the DOCX row in place
-- [ ] T005 [P] `src/student_skills/names.py` with unit tests `tests/student_skills/test_names.py` (research R8): `normalize`
+- [X] T005 [P] `src/student_skills/names.py` with unit tests `tests/student_skills/test_names.py` (research R8): `normalize`
   (NFC, Cc/Cf/Cs removed, whitespace collapsed, trimmed; length in code points); suggestion filter (spoken languages in every
   listed form, already saved, known spelling from `skills`, first 50, order kept); instruction-like text in names is just a name
-- [ ] T006 [P] `src/student_skills/scaledown.py` with unit tests (research R1, R7): request exactly as R1 through a client built
+- [X] T006 [P] `src/student_skills/scaledown.py` with unit tests (research R1, R7): request exactly as R1 through a client built
   with `verify=True, follow_redirects=False, trust_env=False` and an injectable transport; streamed answer refused at 1 MB raw
   or decoded before parsing; parsing of the fixture shapes in `tests/student_skills/fixtures/` (found, empty entities, password
   422, other 422, wrong shape); outcome mapping exactly as the R7 table; a transport-level test decodes the sent document and
