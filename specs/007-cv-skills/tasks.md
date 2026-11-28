@@ -95,12 +95,12 @@ errors change nothing.
   of the limit and `resets_at`; connect error not counted, timeout counted; a failed analysis keeps older suggestions; empty
   entities clear them; guest 401, employer 403, no profile 403, other student never sees data, foreign origin 403 with
   no-store; profile and account deletion remove skills, suggestions and analyses; the shared `skills` table is unchanged
-- [ ] T012 [US1] (ui-builder) `frontend/src/features/skills/{api,hooks}.ts` and `frontend/src/features/skills/SkillsPage.tsx`,
+- [X] T012 [US1] (ui-builder) `frontend/src/features/skills/{api,hooks}.ts` and `frontend/src/features/skills/SkillsPage.tsx`,
   route `/app/profile/skills` under the student layout and profile guard in `frontend/src/app/router.tsx`: wire ui-spec S2
   (load, retry, session ended, running with `started_at` / `sent_at` / `now`, polling every 1.5 s while running, every
   outcome, limit, not available, busy, phone scroll-into-view) per research R11 (account-scoped keys, panel and foot priority,
   ignoring stale responses, 409 `analysis_running` adoption, the failed-with-older-suggestions toast)
-- [ ] T013 [US1] (ui-builder) `frontend/e2e/skills.spec.ts` + `frontend/e2e/support/skills-api.ts`: find → running (both phases,
+- [X] T013 [US1] (ui-builder) `frontend/e2e/skills.spec.ts` + `frontend/e2e/support/skills-api.ts`: find → running (both phases,
   reload continues the timer) → suggestions; every outcome; fifth result plus limit; failure with older suggestions; busy;
   not available; no CV; notice visible beside Find skills; load error and retry; session ended; reduced motion; axe; desktop
   and mobile
