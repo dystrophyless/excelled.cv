@@ -744,11 +744,14 @@ test.describe("US3 search and filters (S1)", () => {
   test("Clear filters cancels a keystroke still waiting for its pause", async ({ page }) => {
     const requests: string[] = [];
     await mockOpportunities.serve(page, DATA, { requests });
+    await page.clock.install({ time: new Date("2026-11-25T09:00:00Z") });
     await page.goto(`${LIST}?type=internship`);
     await expect(cards(page)).toHaveCount(2);
+    await page.clock.pauseAt(new Date("2026-11-25T09:05:00Z")); // time stands still: the 250 ms pause cannot end before the click
     await searchbox(page).fill("python");
     await page.getByRole("button", { name: "Clear filters" }).click(); // before the 250 ms pause is over
-    await page.waitForTimeout(700);
+    await page.clock.runFor(700);
+    await page.clock.resume(); // the page goes on in real time again
     await expect(searchbox(page)).toHaveValue("");
     await expect(page).toHaveURL(/\/app\/opportunities$/);
     await expect(cards(page)).toHaveCount(5);
@@ -758,13 +761,16 @@ test.describe("US3 search and filters (S1)", () => {
   test("browser Back during a pending keystroke is not overwritten by it", async ({ page }) => {
     const requests: string[] = [];
     await mockOpportunities.serve(page, DATA, { requests });
+    await page.clock.install({ time: new Date("2026-11-25T09:00:00Z") });
     await page.goto(LIST);
     await expect(cards(page)).toHaveCount(5);
     await page.getByRole("radio", { name: "Internships" }).click();
     await expect(page).toHaveURL(/\?type=internship$/);
+    await page.clock.pauseAt(new Date("2026-11-25T09:05:00Z")); // time stands still: the 250 ms pause cannot end before Back
     await searchbox(page).fill("python");
     await page.goBack(); // before the 250 ms pause is over
-    await page.waitForTimeout(700);
+    await page.clock.runFor(700);
+    await page.clock.resume(); // the page goes on in real time again
     await expect(page).toHaveURL(/\/app\/opportunities$/);
     await expect(searchbox(page)).toHaveValue("");
     await expect(page.getByRole("radio", { name: "All" })).toBeChecked();
