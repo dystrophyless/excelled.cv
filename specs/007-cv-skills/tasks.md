@@ -87,7 +87,7 @@ errors change nothing.
   `/api/student/skills`: `GET /` and `POST /analysis` exactly per contracts/skills-api.md (order of checks, every 409/429 body
   with `state`, 503 codes); `Cache-Control: no-store` on every response under the base, also errors from the origin middleware,
   the session dependency and validation
-- [ ] T011 [US1] API tests `tests/student_skills/test_analysis.py` and `test_access.py` with the injected transport and a
+- [X] T011 [US1] API tests `tests/student_skills/test_analysis.py` and `test_access.py` with the injected transport and a
   controllable clock: every POST status and code; outcome mapping; failed checks not sent and not counted; CV replaced,
   removed or profile deleted **before** the dispatch claim → not sent, `cv_changed` or gone; CV replaced **during** the call →
   `cv_changed`, nothing kept; a late finish after the deadline or after a new start is discarded; expired row reported as
@@ -113,7 +113,7 @@ errors change nothing.
   and research R5: `normalize` then 422 `skills_invalid` (`empty`, `too_long`, `duplicate`, `too_many`, `malformed`, with
   `name`); 409 `skills_changed` / `suggestions_changed` with `state`; a stale `suggestions_version` on PUT saves and keeps the
   newer suggestions; all-or-nothing; profile form version untouched (FR-018)
-- [ ] T015 [US2] Tests `tests/student_skills/test_save.py`: every refusal and malformed body (wrong types, NUL, 101 names, 201
+- [X] T015 [US2] Tests `tests/student_skills/test_save.py`: every refusal and malformed body (wrong types, NUL, 101 names, 201
   characters); order kept; stale versions; save before and after an analysis finishes, in both orders; concurrent saves;
   dismiss and its conflict; profile edit and skills save in either order; access for PUT and DELETE (guest, employer, no
   profile, other student, foreign origin, all with no-store); the shared `skills` table unchanged after saving own names
