@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoA11yViolations, trackConsoleErrors } from "./support/a11y";
 import { account, mockSignOut, signedInAs as signedIn } from "./support/auth-api";
-import { mockProfileCatalog, mockStudentProfile } from "./support/profiles-api";
+import { mockProfileCatalog, mockStudentProfile, studentProfileFixture } from "./support/profiles-api";
 import { cvFixture, cvServer } from "./support/cv-api";
 import { mockOpportunities } from "./support/opportunities-api";
 import { skillsServer, skillsCvFixture, stateFixture, T0, type ApiOutcome, type ApiSkillsState } from "./support/skills-api";
@@ -166,7 +166,7 @@ test.describe("find skills", () => {
 
     await expect(page.getByTestId("skills-waiting")).toBeVisible();
     await expect(panel(page)).toHaveAttribute("aria-busy", "true");
-    expect(server.posts).toEqual([{ cv_id: "cv-1" }]);
+    expect(server.posts).toEqual([{ account_id: 42, cv_id: "cv-1" }]);
     await expect(page.getByTestId("skills-elapsed")).toContainText(/Elapsed\s*0:0\d/);
     await expect(page.getByTestId("skills-waiting")).toContainText("Checking your file");
     await expect(page.getByTestId("skills-waiting")).toContainText("Read your CV");
@@ -363,14 +363,6 @@ test.describe("outcomes", () => {
     await expect(find(page)).toBeEnabled();
   });
 
-  test("a start that never reached the server: the failed outcome, nothing runs", async ({ page }) => {
-    const server = await open(page);
-    server.failStart("network");
-    await find(page).click();
-    await expect(page.getByTestId("skills-outcome")).toHaveAttribute("data-outcome", "failed");
-    await expect(page.getByTestId("skills-waiting")).toHaveCount(0);
-  });
-
   test("a search that fails while older suggestions wait: they stay and a toast says so", async ({ page }) => {
     const server = await open(page, { suggestions: SUGGESTED });
     await page.getByRole("button", { name: "Search again" }).click();
@@ -379,15 +371,6 @@ test.describe("outcomes", () => {
     server.finish("failed");
     await expect(toast(page)).toContainText("Couldn't find skills. Your earlier suggestions are still here.");
     await expect(page.getByTestId("skills-suggestions")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add Docker" })).toBeVisible();
-  });
-
-  test("a start that is refused while older suggestions wait: the same toast, the suggestions stay", async ({ page }) => {
-    const server = await open(page, { suggestions: SUGGESTED });
-    server.failStart("server");
-    await page.getByRole("button", { name: "Search again" }).click();
-    await find(page).click();
-    await expect(toast(page)).toContainText("Couldn't find skills. Your earlier suggestions are still here.");
     await expect(page.getByRole("button", { name: "Add Docker" })).toBeVisible();
   });
 
@@ -411,7 +394,7 @@ test.describe("editing (smoke)", () => {
     await expect(page.getByTestId("skills-bar")).toContainText("adding 2");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(toast(page)).toContainText("Skills saved");
-    expect(server.puts).toEqual([{ skills_version: 1, suggestions_version: 1, skills: ["Python", "Rust", "Docker"] }]);
+    expect(server.puts).toEqual([{ account_id: 42, skills_version: 1, suggestions_version: 1, skills: ["Python", "Rust", "Docker"] }]);
     await expect(page.getByTestId("skills-bar")).toHaveCount(0);
     await expect(page.getByTestId("skills-suggestions")).toHaveCount(0); // saving clears the suggestions
     await expect(page.getByTestId("skills-count")).toBeFocused();
@@ -476,7 +459,7 @@ test.describe("US2 review", () => {
 
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(toast(page)).toContainText("Skills saved");
-    expect(server.puts).toEqual([{ skills_version: 1, suggestions_version: 1, skills: ["Python", "SQL", "Docker", "Pandas"] }]);
+    expect(server.puts).toEqual([{ account_id: 42, skills_version: 1, suggestions_version: 1, skills: ["Python", "SQL", "Docker", "Pandas"] }]);
     await expect(page.getByTestId("skills-suggestions")).toHaveCount(0); // the ones left out are discarded
     await expect(bar(page)).toHaveCount(0);
     await expect(page.getByTestId("skills-count")).toBeFocused();
@@ -885,7 +868,7 @@ test.describe("US3 by hand, without a CV", () => {
     await expect(bar(page)).toContainText("removing 1");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(toast(page)).toContainText("Skills saved");
-    expect(server.puts).toEqual([{ skills_version: 1, suggestions_version: 1, skills: ["Python", "Rust", "SQL"] }]);
+    expect(server.puts).toEqual([{ account_id: 42, skills_version: 1, suggestions_version: 1, skills: ["Python", "Rust", "SQL"] }]);
     expect(server.posts).toHaveLength(0);
     await page.reload();
     await expect(chips(page)).toHaveCount(3);
@@ -1104,7 +1087,7 @@ test.describe("session and account", () => {
       const who = current?.id;
       if (who === 43) await gateB;
       const data = who === 43 ? B_DATA : A_DATA;
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...stateFixture(data), skills_version: who === 43 ? 7 : 1 }) });
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...stateFixture({ ...data, account_id: who ?? 0 }), skills_version: who === 43 ? 7 : 1 }) });
     });
 
     await page.goto("/app/profile/skills");
@@ -1133,5 +1116,234 @@ test.describe("session and account", () => {
     await expect(page.locator("body")).not.toContainText("Python-A-Only");
     await expect(page.getByTestId("skills-no-cv")).toBeVisible();
     await expectNoA11yViolations(page);
+  });
+});
+
+/* ── review fixes: accounts, ambiguous starts, the limit's end ─────────────────────────────────────── */
+
+test.describe("ambiguous start, account binding and the limit", () => {
+  test("a start with no answer (network): the state is read again, no outcome is invented, nothing runs", async ({ page }) => {
+    const server = await open(page);
+    server.failStart("network");
+    const reads = server.gets.length;
+    await find(page).click();
+    await expect.poll(() => server.gets.length).toBeGreaterThan(reads);
+    await expect(page.getByTestId("skills-outcome")).toHaveCount(0);
+    await expect(page.getByTestId("skills-waiting")).toHaveCount(0);
+    await expect(toast(page)).toHaveCount(0);
+    await expect(find(page)).toBeEnabled();
+  });
+
+  test("a start that took place but whose answer was lost: the refetch shows it running", async ({ page }) => {
+    const server = await open(page);
+    server.failStart("lose-answer");
+    await find(page).click();
+    await expect(page.getByTestId("skills-waiting")).toBeVisible();
+    await expect(page.getByTestId("skills-outcome")).toHaveCount(0);
+    server.finish("found", SUGGESTED);
+    await expect(page.getByTestId("skills-suggestions")).toBeVisible();
+  });
+
+  test("a 5xx on start while older suggestions wait: they stay, the state is read again, no outcome and no toast", async ({ page }) => {
+    const server = await open(page, { suggestions: SUGGESTED });
+    server.failStart("server");
+    await page.getByRole("button", { name: "Search again" }).click();
+    const reads = server.gets.length;
+    await find(page).click();
+    await expect.poll(() => server.gets.length).toBeGreaterThan(reads);
+    await expect(page.getByTestId("skills-outcome")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add Docker" })).toBeVisible();
+    await expect(toast(page)).toHaveCount(0);
+  });
+
+  test("every write names the account: PUT, DELETE and POST carry the id of the signed-in account", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
+    await addByHand(page, "Rust");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toast(page)).toContainText("Skills saved");
+    expect(server.puts[0].account_id).toBe(42);
+    server.elsewhere({ suggestions: ["Kubernetes"], suggestions_version: 5 });
+    await expect(page.getByRole("button", { name: "Search again" })).toHaveCount(0); // not yet polled
+    await page.reload();
+    await page.getByRole("button", { name: "Dismiss all" }).click();
+    await page.getByRole("button", { name: "Dismiss suggestions" }).click();
+    await expect(toast(page).filter({ hasText: "Suggestions dismissed" })).toBeVisible();
+    await page.getByRole("button", { name: "Find skills" }).click();
+    expect(server.posts[0].account_id).toBe(42);
+    expect(server.deletes).toHaveLength(1);
+  });
+
+  test("409 account_changed on save: the account is read again, nothing is written, the draft stays", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    let meReads = 0;
+    await page.route("**/api/auth/me", (r) => {
+      meReads += 1;
+      return r.fallback();
+    });
+    const server = await skillsServer(page, { skills: ["Python"] });
+    await page.goto("/app/profile/skills");
+    await expect(find(page)).toBeVisible();
+    await addByHand(page, "Rust");
+    server.failWrite("account-changed");
+    const before = meReads;
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect.poll(() => meReads).toBeGreaterThan(before);
+    await expect(toast(page)).toHaveCount(0);
+    await expect(page.getByTestId("skills-notice-changed")).toHaveCount(0);
+    await expect(page.getByTestId("skills-save-error")).toHaveCount(0);
+    await expect(chips(page)).toHaveCount(2); // nothing was written, nothing dropped
+    expect(server.state.skills).toEqual(["Python"]);
+  });
+
+  test("409 account_changed on start: the account is read again and nothing runs", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    let meReads = 0;
+    await page.route("**/api/auth/me", (r) => {
+      meReads += 1;
+      return r.fallback();
+    });
+    const server = await skillsServer(page);
+    await page.goto("/app/profile/skills");
+    await expect(find(page)).toBeVisible();
+    server.failStart("account-changed");
+    const before = meReads;
+    await find(page).click();
+    await expect.poll(() => meReads).toBeGreaterThan(before);
+    await expect(page.getByTestId("skills-waiting")).toHaveCount(0);
+    await expect(page.getByTestId("skills-outcome")).toHaveCount(0);
+  });
+
+  test("a state for another account is dropped, never shown, and the account is read again", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    let meReads = 0;
+    await page.route("**/api/auth/me", (r) => {
+      meReads += 1;
+      return r.fallback();
+    });
+    const server = await skillsServer(page, {
+      skills: ["Python"],
+      analysis: analysis({ running: { id: "run-9", started_at: secondsBefore(T0, 5), sent_at: null } }),
+    });
+    await page.goto("/app/profile/skills");
+    await expect(page.getByTestId("skills-waiting")).toBeVisible();
+    const before = meReads;
+    // the next poll answers for someone else
+    server.elsewhere({ account_id: 99, skills: ["Other-Only"], suggestions: ["Other-Suggestion"], cv: skillsCvFixture({ file_name: "Other_CV.pdf" }) });
+    await expect.poll(() => meReads).toBeGreaterThan(before);
+    await page.waitForTimeout(500);
+    await expect(page.locator("body")).not.toContainText("Other-Only");
+    await expect(page.locator("body")).not.toContainText("Other-Suggestion");
+    await expect(page.locator("body")).not.toContainText("Other_CV");
+  });
+
+  test("a write answered with a state of another account writes nothing to the page", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await skillsServer(page, { skills: ["Python"] });
+    const original = "**/api/student/skills";
+    await page.goto("/app/profile/skills");
+    await expect(find(page)).toBeVisible();
+    await addByHand(page, "Rust");
+    await page.route(original, async (route) => {
+      if (route.request().method() !== "PUT") return route.fallback();
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ...stateFixture({ skills: ["Other-Only"] }), account_id: 99 }),
+      });
+    });
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.waitForTimeout(500);
+    await expect(page.locator("body")).not.toContainText("Other-Only");
+    await expect(toast(page)).toHaveCount(0);
+  });
+});
+
+test.describe("the limit's end", () => {
+  test("the state is read once more at resets_at: Find skills comes back without a reload", async ({ page }) => {
+    await page.clock.install({ time: new Date(T0) });
+    const server = await open(page, {
+      analysis: analysis({ remaining: 0, resets_at: new Date(Date.parse(T0) + 3600_000).toISOString().replace(".000Z", "Z") }),
+    });
+    await expect(page.getByTestId("skills-limit")).toBeVisible();
+    await expect(find(page)).toHaveCount(0);
+    const reads = server.gets.length;
+    await page.clock.runFor(3500_000); // not yet
+    expect(server.gets.length).toBe(reads);
+    server.elsewhere({ analysis: analysis({ remaining: 5, resets_at: null }) });
+    await page.clock.runFor(200_000); // past the reset time
+    await expect(find(page)).toBeVisible();
+    await expect(page.getByTestId("skills-limit")).toHaveCount(0);
+    expect(server.gets.length).toBe(reads + 1); // exactly one read for it
+  });
+});
+
+test.describe("the account changes on the same tab", () => {
+  test("session expiry on My profile as A, then B signs in: none of A's profile, CV or skills is ever shown", async ({ page }) => {
+    const A = account("student", "maya@sdu.edu.kz");
+    const B = { ...account("student", "dana@sdu.edu.kz"), id: 43 };
+    let current: typeof A | null = A;
+    const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+    const PROFILE_A = studentProfileFixture({ full_name: "Maya Akhmetova", about: "A-private-about" });
+    const PROFILE_B = studentProfileFixture({ full_name: "Dana Serik", about: null });
+
+    await mockProfileCatalog.ok(page);
+    await mockOpportunities.empty(page);
+    await page.route("**/api/auth/me", (r) => (current ? r.fulfill(json({ account: current })) : r.fulfill(json({ detail: { code: "not_signed_in", message: "x" } }, 401))));
+    await page.route("**/api/auth/token", (r) => {
+      current = B;
+      return r.fulfill(json({ account: B }));
+    });
+    let releaseB!: () => void;
+    const gateB = new Promise<void>((r) => { releaseB = r; });
+    let expired = false;
+    // profile, CV and skills answer by who is signed in; B's answers wait for the test, A's skills read fails with 401 once expired
+    await page.route("**/api/student/profile", async (r) => {
+      if (current?.id === 43) { await gateB; return r.fulfill(json(PROFILE_B)); }
+      return r.fulfill(json(PROFILE_A));
+    });
+    await page.route(/\/api\/student\/cv(\?.*)?$/, async (r) => {
+      if (current?.id === 43) { await gateB; return r.fulfill(json({ cv: null, limits: { formats: ["pdf"], max_bytes: 5242880 } })); }
+      return r.fulfill(json({ cv: cvFixture({ file_name: "A_private_CV.pdf" }), limits: { formats: ["pdf"], max_bytes: 5242880 } }));
+    });
+    await page.route(/\/api\/student\/skills(\?.*)?$/, async (r) => {
+      if (current?.id === 43) { await gateB; return r.fulfill(json(stateFixture({ account_id: 43, skills: ["Figma-B-Only"], cv: null }))); }
+      if (expired) return r.fulfill(json({ detail: { code: "not_signed_in", message: "x" } }, 401));
+      return r.fulfill(json(stateFixture({ skills: ["Python-A-Only"], cv: skillsCvFixture({ file_name: "A_private_CV.pdf" }) })));
+    });
+
+    await page.goto("/app/profile");
+    await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
+    await expect(page.getByTestId("profile-skills")).toContainText("Python-A-Only");
+    await expect(page.getByTestId("cv-stored")).toContainText("A_private_CV.pdf");
+
+    // A's session ends: the next read of the skills is a 401, and the app leaves for sign-in
+    expired = true;
+    current = null;
+    await page.evaluate(() => {
+      history.pushState({}, "", "/app/opportunities");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await page.evaluate(() => {
+      history.pushState({}, "", "/app/profile");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(page).toHaveURL(/\/sign-in/);
+    // sign-in as B on this tab
+    await expect(page.getByLabel("Email")).toBeVisible();
+    await page.getByLabel("Email").fill("dana@sdu.edu.kz");
+    await page.getByLabel("Password", { exact: true }).fill("Correct-horse-9");
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+
+    // B's reads are held: only a cache could show A's data now
+    for (const secret of ["Maya Akhmetova", "A-private-about", "A_private_CV", "Python-A-Only"]) {
+      await expect(page.locator("body")).not.toContainText(secret);
+    }
+    releaseB();
+    await expect(page.getByTestId("profile-identity")).toContainText("Dana Serik");
+    await expect(page.getByTestId("profile-skills")).toContainText("Figma-B-Only");
+    for (const secret of ["Maya Akhmetova", "A-private-about", "A_private_CV", "Python-A-Only"]) {
+      await expect(page.locator("body")).not.toContainText(secret);
+    }
   });
 });

@@ -11,6 +11,7 @@ export type ApiOutcome = "found" | "nothing_found" | "protected" | "unreadable" 
 export type ApiSkillsCv = { id: string; file_name: string; size_bytes: number; uploaded_at: string };
 
 export type ApiSkillsState = {
+  account_id: number;
   skills_version: number;
   suggestions_version: number;
   skills: string[];
@@ -45,7 +46,11 @@ export const KNOWN = [
   "Python", "FastAPI", "Django", "Docker", "SQL", "Git", "Figma", "Excel", "Linux", "Bash", "Kafka", "Kotlin", "Kubernetes", "Keras",
 ];
 
+/** The mock account (support/auth-api.ts `account()`) has id 42. */
+export const ACCOUNT_ID = 42;
+
 export const stateFixture = (overrides: Partial<ApiSkillsState> = {}): ApiSkillsState => ({
+  account_id: ACCOUNT_ID,
   skills_version: 1,
   suggestions_version: 1,
   skills: [],
@@ -60,8 +65,8 @@ export const stateFixture = (overrides: Partial<ApiSkillsState> = {}): ApiSkills
 const secondsAfter = (iso: string, s: number) => new Date(Date.parse(iso) + s * 1000).toISOString().replace(".000Z", "Z");
 
 /** What the next requests do instead of answering normally. */
-export type Failure = "server" | "network" | "unauthorized" | "no-profile";
-export type StartFailure = "unavailable" | "busy" | "limit" | "running" | "cv-changed" | "network" | "server" | "unauthorized";
+export type Failure = "server" | "network" | "unauthorized" | "no-profile" | "account-changed";
+export type StartFailure = "unavailable" | "busy" | "limit" | "running" | "cv-changed" | "network" | "server" | "unauthorized" | "account-changed" | "lose-answer";
 
 /**
  * A skills server: GET returns the snapshot; PUT replaces the list (409 `skills_changed` for a stale version, 422 for bad
@@ -79,9 +84,9 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
     nextRun: 1,
     rejections: [] as { reason: string; name?: string }[],
   };
-  const puts: { skills_version: number; suggestions_version: number; skills: string[] }[] = [];
+  const puts: { account_id: number; skills_version: number; suggestions_version: number; skills: string[] }[] = [];
   const deletes: number[] = [];
-  const posts: { cv_id: string }[] = [];
+  const posts: { account_id: number; cv_id: string }[] = [];
   const gets: number[] = [];
   const optionQueries: string[] = [];
 
@@ -94,6 +99,7 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
       case "server": await err(route, 500, "server_error"); return true;
       case "unauthorized": await err(route, 401, "not_signed_in"); return true;
       case "no-profile": await err(route, 403, "student_profile_required"); return true;
+      case "account-changed": await err(route, 409, "account_changed"); return true;
       default: return false;
     }
   };
@@ -127,8 +133,9 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
     if (control.gate) await control.gate;
 
     if (method === "PUT" && path === "") {
-      const body = request.postDataJSON() as { skills_version: number; suggestions_version: number; skills: string[] };
+      const body = request.postDataJSON() as { account_id: number; skills_version: number; suggestions_version: number; skills: string[] };
       puts.push(body);
+      if (body.account_id !== undefined && body.account_id !== state.account_id) return err(route, 409, "account_changed");
       if (await refuse(route, control.writeFailures.shift())) return;
       const rejection = control.rejections.shift();
       if (rejection) return err(route, 422, "skills_invalid", rejection);
@@ -156,6 +163,7 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
     if (method === "DELETE" && path === "/suggestions") {
       const version = Number(url.searchParams.get("suggestions_version"));
       deletes.push(version);
+      if (Number(url.searchParams.get("account_id")) !== state.account_id) return err(route, 409, "account_changed");
       if (await refuse(route, control.writeFailures.shift())) return;
       if (version !== state.suggestions_version) return err(route, 409, "suggestions_changed", { state: snapshot() });
       state.suggestions = [];
@@ -165,13 +173,21 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
     }
 
     if (method === "POST" && path === "/analysis") {
-      const body = request.postDataJSON() as { cv_id: string };
+      const body = request.postDataJSON() as { account_id: number; cv_id: string };
       posts.push(body);
+      if (body.account_id !== state.account_id) return err(route, 409, "account_changed");
       const failure = control.startFailures.shift();
       switch (failure) {
         case "network": return route.abort("failed");
         case "server": return err(route, 500, "server_error");
         case "unauthorized": return err(route, 401, "not_signed_in");
+        case "account-changed": return err(route, 409, "account_changed");
+        case "lose-answer": {
+          // the start happened, the answer is lost
+          if (state.cv && !state.analysis.running) state.analysis.running = { id: `run-${control.nextRun++}`, started_at: state.now, sent_at: null };
+          tick();
+          return route.abort("failed");
+        }
         case "unavailable": return err(route, 503, "analysis_unavailable");
         case "busy": return err(route, 503, "analysis_busy");
         case "limit": {
