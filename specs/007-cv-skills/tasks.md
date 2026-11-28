@@ -142,7 +142,7 @@ errors change nothing.
 
 ## Phase 6: Polish
 
-- [ ] T021 [P] Documentation (`docs-sync`): `design-system/ia.md` (`/app/profile/skills`; skills not in Edit profile),
+- [X] T021 [P] Documentation (`docs-sync`): `design-system/ia.md` (`/app/profile/skills`; skills not in Edit profile),
   `README.md` (version table, badge, ScaleDown key, PDF only), `CHANGELOG.md` 0.8.0 (DOCX deletion warning, upgrade order of
   research R10), `specs/backlog.md` (US-17, US-18), a supersession note in `specs/006-cv/spec.md` (formats now PDF only),
   quickstart and tasks checkboxes
