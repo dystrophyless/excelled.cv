@@ -5,11 +5,11 @@ import pytest
 from tests.cv.helpers import docx_bytes, upload
 
 
-async def test_a_docx_whose_first_kilobyte_mentions_pdf_is_accepted(client, student_with_profile):
+async def test_a_docx_whose_first_kilobyte_mentions_pdf_is_refused_when_renamed(client, student_with_profile):
     data = docx_bytes(members={"word/document.xml": b"%PDF-1.7 pasted text"})
     assert b"%PDF-" in data[:1024]
-    response = await upload(client, student_with_profile, data, "cv.docx")
-    assert (response.status_code, response.json()["format"]) == (201, "docx")
+    response = await upload(client, student_with_profile, data, "cv.pdf")
+    assert (response.status_code, response.json()["detail"]["code"]) == (422, "cv_format_unsupported")
 
 
 @pytest.mark.parametrize(

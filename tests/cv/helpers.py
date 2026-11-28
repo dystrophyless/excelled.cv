@@ -5,15 +5,12 @@ from urllib.parse import quote
 CV_URL = "/api/student/cv"
 MAX_BYTES = 5 * 1024 * 1024
 
-DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-
-
 def pdf_bytes(size: int | None = None) -> bytes:
     data = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
     return data if size is None else data + b" " * (size - len(data))
 
 
-def docx_bytes(*, members: dict[str, bytes] | None = None, omit: tuple[str, ...] = ()) -> bytes:
+def docx_bytes(*, members: dict[str, bytes] | None = None) -> bytes:
     files = {
         "[Content_Types].xml": b"<Types/>",
         "word/document.xml": b"<w:document/>",
@@ -21,8 +18,7 @@ def docx_bytes(*, members: dict[str, bytes] | None = None, omit: tuple[str, ...]
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         for name, content in files.items():
-            if name not in omit:
-                archive.writestr(name, content)
+            archive.writestr(name, content)
     return buffer.getvalue()
 
 

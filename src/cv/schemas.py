@@ -23,7 +23,7 @@ class CvOut(BaseModel):
 
 
 class CvLimits(BaseModel):
-    formats: list[CvFormat] = list(CvFormat)
+    formats: list[CvFormat] = [CvFormat.pdf]
     max_bytes: int = MAX_BYTES
 
 

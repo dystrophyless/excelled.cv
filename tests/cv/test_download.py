@@ -5,7 +5,7 @@ import uuid
 
 import pytest
 
-from tests.cv.helpers import CV_URL, DOCX_MIME, docx_bytes, pdf_bytes, upload
+from tests.cv.helpers import CV_URL, pdf_bytes, upload
 
 
 async def test_the_download_is_byte_identical_with_safe_headers(client, student_with_profile):
@@ -25,14 +25,6 @@ async def test_the_download_is_byte_identical_with_safe_headers(client, student_
     assert disposition.startswith("attachment;")
     assert "filename*=UTF-8''%D0%A0%D0%B5%D0%B7%D1%8E%D0%BC%D0%B5.pdf" in disposition
     assert re.search(r'filename="[A-Za-z0-9 ._()-]+\.pdf"', disposition)
-
-
-async def test_a_docx_has_its_own_media_type(client, student_with_profile):
-    data = docx_bytes()
-    created = (await upload(client, student_with_profile, data, "cv.docx")).json()
-    response = await client.get(f"{CV_URL}/{created['id']}/file", headers=student_with_profile.headers)
-    assert response.content == data
-    assert response.headers["content-type"] == DOCX_MIME
 
 
 async def test_the_media_type_comes_from_the_detected_format_not_the_browser(client, student_with_profile):
@@ -79,7 +71,7 @@ async def test_another_students_id_looks_like_an_unknown_one(client, student_wit
 
     mine = (
         await client.post(
-            CV_URL, content=docx_bytes(), headers={**other_headers, "X-File-Name": "dana.docx"}
+            CV_URL, content=pdf_bytes(1000), headers={**other_headers, "X-File-Name": "dana.pdf"}
         )
     ).json()
     foreign = await client.get(f"{CV_URL}/{created['id']}/file", headers=other_headers)

@@ -14,12 +14,13 @@ MAX_BYTES = 5 * 1024 * 1024
 
 class CvFormat(enum.StrEnum):
     pdf = "pdf"
-    docx = "docx"
+    docx = "docx"  # kept for databases upgrading from 0.7
 
 
 class StudentCv(Base):
     __tablename__ = "student_cvs"
     __table_args__ = (
+        CheckConstraint("format = 'pdf'", name="ck_student_cvs_pdf"),
         CheckConstraint(f"size_bytes BETWEEN 1 AND {MAX_BYTES}", name="ck_student_cvs_size"),
         CheckConstraint("octet_length(content) = size_bytes", name="ck_student_cvs_content_size"),
     )
