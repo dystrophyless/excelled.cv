@@ -40,7 +40,10 @@ export const skillsCvFixture = (overrides: Partial<ApiSkillsCv> = {}): ApiSkills
   id: "cv-1", file_name: "Maya_Akhmetova_CV.pdf", size_bytes: 482 * 1024, uploaded_at: "2026-11-25T09:00:00Z", ...overrides,
 });
 
-export const KNOWN = ["Python", "FastAPI", "Django", "Docker", "SQL", "Git", "Figma", "Excel"];
+/** The shared list: more than the ten an empty query returns, so a match beyond the first ten needs the typed text. */
+export const KNOWN = [
+  "Python", "FastAPI", "Django", "Docker", "SQL", "Git", "Figma", "Excel", "Linux", "Bash", "Kafka", "Kotlin", "Kubernetes", "Keras",
+];
 
 export const stateFixture = (overrides: Partial<ApiSkillsState> = {}): ApiSkillsState => ({
   skills_version: 1,
@@ -95,8 +98,9 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
   };
 
   await page.route("**/api/skills**", (route) => {
-    optionQueries.push(new URL(route.request().url()).searchParams.get("q") ?? "");
-    return json(route, 200, { skills: KNOWN });
+    const q = new URL(route.request().url()).searchParams.get("q") ?? "";
+    optionQueries.push(q);
+    return json(route, 200, { skills: KNOWN.filter((s) => s.toLowerCase().includes(q.toLowerCase())).slice(0, 10) });
   });
 
   await page.route(/\/api\/student\/skills(\/[^?]*)?(\?.*)?$/, async (route) => {

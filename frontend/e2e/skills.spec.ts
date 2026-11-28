@@ -7,7 +7,7 @@ import { skillsServer, skillsCvFixture, T0, type ApiOutcome, type ApiSkillsState
 /*
  * Feature 007-cv-skills, US1 (find skills in the CV): the Skills page /app/profile/skills (ui-spec S2).
  * The API is mocked with page.route (support/skills-api.ts); contract: specs/007-cv-skills/contracts/skills-api.md.
- * Runs on desktop and mobile. Review, edit and save (US2) are only smoke-tested here; the full set follows with US2.
+ * Runs on desktop and mobile. US2 (review, edit, save) is the second half of the file.
  */
 
 const EMAIL = "maya@sdu.edu.kz";
@@ -399,7 +399,7 @@ test.describe("outcomes", () => {
   });
 });
 
-test.describe("editing (smoke; the full set follows with US2)", () => {
+test.describe("editing (smoke)", () => {
   test("a skill typed by hand is unsaved until Save; Save sends the versions and the list in order", async ({ page }) => {
     const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
     await page.getByRole("combobox", { name: "Add a skill" }).fill("Rust");
@@ -441,5 +441,418 @@ test.describe("reduced motion", () => {
     await expect(page.getByTestId("skills-suggestions")).toBeVisible();
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
     await expectNoA11yViolations(page);
+  });
+});
+
+/* ── US2: review the suggestions, edit the list, save once ───────────────────────────────────────── */
+
+const field = (page: Page) => page.getByRole("combobox", { name: "Add a skill" });
+const chips = (page: Page) => page.getByTestId("skills-list").getByRole("listitem");
+const dialog = (page: Page) => page.getByRole("dialog");
+const bar = (page: Page) => page.getByTestId("skills-bar");
+
+async function addByHand(page: Page, name: string) {
+  await field(page).fill(name);
+  await page.keyboard.press("Enter");
+}
+
+const THIRTY = Array.from({ length: 30 }, (_, i) => `Skill ${i + 1}`);
+
+test.describe("US2 review", () => {
+  test("pick two suggestions: unsaved chips, counts, Save stores saved + picked in order and clears the suggestions; a reload keeps them", async ({ page }) => {
+    const server = await open(page, { skills: ["Python", "SQL"], suggestions: SUGGESTED });
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    await page.getByRole("button", { name: "Add Pandas" }).click();
+    await expect(chips(page)).toHaveCount(4);
+    await expect(page.getByTestId("skills-list").locator('[data-skill="Docker"]')).toContainText("(not saved yet)");
+    await expect(page.getByTestId("skills-count")).toHaveText("4");
+    await expect(page.getByTestId("skills-picked-count")).toHaveText("2 of 5 in your list");
+    await expect(bar(page)).toContainText("Unsaved changes");
+    await expect(bar(page)).toContainText("adding 2");
+    await expect(page.getByTestId("skills-said")).toHaveText("Pandas added to your list, not saved yet.");
+    await expectNoA11yViolations(page);
+
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toast(page)).toContainText("Skills saved");
+    expect(server.puts).toEqual([{ skills_version: 1, suggestions_version: 1, skills: ["Python", "SQL", "Docker", "Pandas"] }]);
+    await expect(page.getByTestId("skills-suggestions")).toHaveCount(0); // the ones left out are discarded
+    await expect(bar(page)).toHaveCount(0);
+    await expect(page.getByTestId("skills-count")).toBeFocused();
+    await page.reload();
+    await expect(chips(page)).toHaveCount(4);
+    await expect(page.getByTestId("skills-list")).toContainText("Docker");
+    await expect(page.getByTestId("skills-suggestions")).toHaveCount(0);
+  });
+
+  test("correct a suggestion: the chip's remove puts it back into the panel; nothing is left unsaved", async ({ page }) => {
+    await open(page, { suggestions: SUGGESTED });
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    await expect(bar(page)).toBeVisible();
+    await page.getByRole("button", { name: "Remove Docker" }).click();
+    await expect(page.getByRole("button", { name: "Add Docker" })).toBeVisible();
+    await expect(chips(page)).toHaveCount(0);
+    await expect(bar(page)).toHaveCount(0);
+    await expect(page.getByTestId("skills-picked-count")).toHaveText("0 of 5 in your list");
+  });
+
+  test("Select all takes every suggestion; then the panel says all are in the list and focus goes there", async ({ page }) => {
+    await open(page, { suggestions: SUGGESTED });
+    await page.getByRole("button", { name: "Select all" }).click();
+    await expect(chips(page)).toHaveCount(5);
+    await expect(page.getByTestId("skills-all-in")).toHaveText("All 5 are in your list, not saved yet. Remove one with ✕ to put it back here.");
+    await expect(page.getByTestId("skills-all-in")).toBeFocused();
+    await page.getByRole("button", { name: "Remove Agile" }).click();
+    await expect(page.getByRole("button", { name: "Add Agile" })).toBeVisible();
+  });
+
+  test("a pressed suggestion hands focus to the one that took its place", async ({ page }) => {
+    await open(page, { suggestions: SUGGESTED });
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    await expect(page.getByRole("button", { name: "Add Redis" })).toBeFocused();
+  });
+
+  test("not enough room: Add n takes exactly the free places, the count says the list is full, focus goes to it", async ({ page }) => {
+    const more = ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"];
+    await open(page, { skills: THIRTY.slice(0, 24), suggestions: more });
+    await expect(page.getByTestId("skills-picked-count")).toHaveText("0 of 8 in your list · room for 6 more");
+    await page.getByRole("button", { name: "Add 6" }).click();
+    await expect(chips(page)).toHaveCount(30);
+    await expect(page.getByTestId("skills-picked-count")).toHaveText("6 of 8 in your list · list full");
+    await expect(page.getByTestId("skills-picked-count")).toBeFocused();
+    await expect(field(page)).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Add A7" })).toBeDisabled();
+    await expect(card(page)).toContainText("You have 30 skills, the most a profile can hold. Remove one to add another.");
+  });
+
+  test("a failed save keeps the draft and the choices; a retry saves them", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    await addByHand(page, "Rust");
+    server.failWrite("server");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("skills-save-error")).toContainText("Couldn't save your skills");
+    await expect(page.getByTestId("skills-save-error")).toContainText("Your profile is unchanged and your choices are still here. Try again.");
+    await expect(chips(page)).toHaveCount(3);
+    await expect(bar(page)).toContainText("adding 2");
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toast(page)).toContainText("Skills saved");
+    await expect(page.getByTestId("skills-save-error")).toHaveCount(0);
+    expect(server.puts).toHaveLength(2);
+    expect(server.puts[1].skills).toEqual(["Python", "Rust", "Docker"]);
+  });
+
+  test("a save that never got an answer (network) is a failed save too", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"] });
+    await addByHand(page, "Rust");
+    server.failWrite("network");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("skills-save-error")).toBeVisible();
+    await expect(chips(page)).toHaveCount(2);
+  });
+
+  test("while saving everything is disabled", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"] });
+    await addByHand(page, "Rust");
+    const release = server.hold();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(field(page)).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Discard", exact: true })).toBeDisabled();
+    release();
+    await expect(toast(page)).toContainText("Skills saved");
+  });
+
+  test("409 skills_changed: the current list and the notice; the draft and the picks are dropped", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    await addByHand(page, "Rust");
+    server.elsewhere({ skills: ["Python", "Go"], skills_version: 2 });
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("skills-notice-changed")).toContainText("You are now seeing the current list. Your edits weren't saved, so nothing was overwritten.");
+    await expect(chips(page)).toHaveCount(2);
+    await expect(page.getByTestId("skills-list")).toContainText("Go");
+    await expect(bar(page)).toHaveCount(0);
+    await expect(page.getByTestId("skills-picked-count")).toHaveText("0 of 5 in your list");
+    await expectNoA11yViolations(page);
+    await page.getByTestId("skills-notice-changed").getByRole("button").click();
+    await expect(page.getByTestId("skills-notice-changed")).toHaveCount(0);
+  });
+
+  test("a poll during editing updates the CV panel but never the draft's list or version", async ({ page }) => {
+    const server = await open(page, {
+      skills: ["Python"],
+      analysis: analysis({ running: { id: "run-9", started_at: secondsBefore(T0, 5), sent_at: null } }),
+    });
+    await addByHand(page, "Rust");
+    // another tab saves, and the search ends with suggestions; the next poll sees both
+    server.elsewhere({ skills: ["Python", "Go"], skills_version: 2 });
+    server.finish("found", SUGGESTED);
+    await expect(page.getByTestId("skills-suggestions")).toBeVisible(); // the panel followed the poll
+    await expect(page.getByTestId("skills-list")).toContainText("Rust");
+    await expect(page.getByTestId("skills-list")).not.toContainText("Go"); // the saved list did not move
+    await expect(bar(page)).toContainText("adding 1");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("skills-notice-changed")).toBeVisible();
+    expect(server.puts.map((p) => p.skills_version)).toEqual([1]); // the version the draft started from
+    await expect(page.getByTestId("skills-list")).toContainText("Go");
+  });
+
+  test("suggestions that changed meanwhile do not fail the save: it succeeds and the newer ones stay", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    server.elsewhere({ suggestions: ["Docker", "Kubernetes"], suggestions_version: 2 });
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toast(page)).toContainText("Skills saved");
+    await expect(page.getByRole("button", { name: "Add Kubernetes" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add Docker" })).toHaveCount(0); // saved now
+  });
+});
+
+test.describe("US2 leave and discard dialogs", () => {
+  test("the back link asks first; Keep editing and Esc stay, Leave page goes to My profile", async ({ page }) => {
+    await open(page, { skills: ["Python"] });
+    await addByHand(page, "Rust");
+    await page.getByRole("link", { name: "My profile" }).click();
+    await expect(dialog(page)).toContainText("Leave without saving?");
+    await expect(dialog(page)).toContainText("Your unsaved changes will be lost. Your saved skills and the suggestions stay as they are.");
+    await expect(page.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    await expectNoA11yViolations(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/app\/profile\/skills$/);
+    await expect(chips(page)).toHaveCount(2);
+
+    await page.getByRole("link", { name: "My profile" }).click();
+    await page.getByRole("button", { name: "Leave page" }).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+  });
+
+  test("no prompt without changes", async ({ page }) => {
+    await open(page, { skills: ["Python"] });
+    await page.getByRole("link", { name: "My profile" }).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+  });
+
+  test("any other in-app navigation is blocked too (router blocker); Keep editing cancels it", async ({ page }) => {
+    await open(page, { cv: null });
+    await addByHand(page, "Rust");
+    await page.getByRole("button", { name: "Upload a CV" }).click();
+    await expect(dialog(page)).toContainText("Leave without saving?");
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/skills$/);
+    await page.getByRole("button", { name: "Upload a CV" }).click();
+    await page.getByRole("button", { name: "Leave page" }).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+  });
+
+  test("beforeunload is armed only while something is unsaved", async ({ page }) => {
+    await open(page, { skills: ["Python"] });
+    const armed = () => page.evaluate(() => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(await armed()).toBe(false);
+    await addByHand(page, "Rust");
+    expect(await armed()).toBe(true);
+  });
+
+  test("an ended session does not ask whether to leave", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"], analysis: analysis({ running: { id: "run-9", started_at: secondsBefore(T0, 5), sent_at: null } }) });
+    await addByHand(page, "Rust");
+    server.failGet("unauthorized");
+    await expect(page.getByTestId("skills-session-ended")).toBeVisible();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(bar(page)).toHaveCount(0);
+  });
+
+  test("Discard asks; Keep editing keeps the changes; Discard changes restores the saved list and focuses the count", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
+    await addByHand(page, "Rust");
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await expect(dialog(page)).toContainText("Discard your changes?");
+    await page.getByRole("button", { name: "Keep editing" }).click();
+    await expect(chips(page)).toHaveCount(3);
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await page.getByRole("button", { name: "Discard changes" }).click();
+    await expect(chips(page)).toHaveCount(1);
+    await expect(bar(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add Docker" })).toBeVisible(); // the suggestions stay as they are
+    await expect(page.getByTestId("skills-count")).toBeFocused();
+    expect(server.puts).toHaveLength(0);
+  });
+});
+
+test.describe("US2 dismiss suggestions", () => {
+  test("Dismiss all asks; Keep suggestions cancels; Dismiss suggestions deletes them, says so and focuses Find skills", async ({ page }) => {
+    const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
+    await page.getByRole("button", { name: "Dismiss all" }).click();
+    await expect(dialog(page)).toContainText("Dismiss these suggestions?");
+    await expect(dialog(page)).toContainText("The 5 skills found in your CV will be deleted. Your profile stays as it is, and you can find skills again later.");
+    await expect(page.getByRole("button", { name: "Keep suggestions" })).toBeFocused();
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Keep suggestions" }).click();
+    await expect(page.getByTestId("skills-suggestions")).toBeVisible();
+    expect(server.deletes).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Dismiss all" }).click();
+    await page.getByRole("button", { name: "Dismiss suggestions" }).click();
+    await expect(toast(page)).toContainText("Suggestions dismissed");
+    await expect(page.getByTestId("skills-suggestions")).toHaveCount(0);
+    await expect(find(page)).toBeFocused();
+    expect(server.deletes).toEqual([1]);
+    await expect(page.getByTestId("skills-list")).toContainText("Python"); // the profile stays as it is
+  });
+
+  test("picked suggestions are gone with the dismissal; typed skills stay in the draft", async ({ page }) => {
+    await open(page, { suggestions: SUGGESTED });
+    await addByHand(page, "Rust");
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    await page.getByRole("button", { name: "Dismiss all" }).click();
+    await page.getByRole("button", { name: "Dismiss suggestions" }).click();
+    await expect(page.getByTestId("skills-suggestions")).toHaveCount(0);
+    await expect(chips(page)).toHaveCount(1);
+    await expect(bar(page)).toContainText("adding 1");
+  });
+
+  test("a failed dismissal says so in the dialog and keeps the suggestions; trying again works", async ({ page }) => {
+    const server = await open(page, { suggestions: SUGGESTED });
+    server.failWrite("server");
+    await page.getByRole("button", { name: "Dismiss all" }).click();
+    await page.getByRole("button", { name: "Dismiss suggestions" }).click();
+    await expect(page.getByTestId("skills-dismiss-error")).toHaveText("Couldn't dismiss the suggestions. They are still here.");
+    await expect(dialog(page)).toBeVisible();
+    await page.getByRole("button", { name: "Dismiss suggestions" }).click();
+    await expect(page.getByTestId("skills-suggestions")).toHaveCount(0);
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
+  test("409 suggestions_changed: the dialog closes and the newer suggestions are shown", async ({ page }) => {
+    const server = await open(page, { suggestions: SUGGESTED });
+    server.elsewhere({ suggestions: ["Kubernetes", "NumPy"], suggestions_version: 2 });
+    await page.getByRole("button", { name: "Dismiss all" }).click();
+    await page.getByRole("button", { name: "Dismiss suggestions" }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add Kubernetes" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add Docker" })).toHaveCount(0);
+  });
+});
+
+test.describe("US2 the field", () => {
+  test("Enter adds an unsaved chip, empties the field and keeps focus", async ({ page }) => {
+    await open(page, { skills: ["Python"] });
+    await addByHand(page, "  Rust   lang ");
+    await expect(page.getByTestId("skills-list").locator('[data-skill="Rust lang"]')).toBeVisible();
+    await expect(field(page)).toHaveValue("");
+    await expect(field(page)).toBeFocused();
+    await expect(page.getByTestId("skills-said")).toHaveText("Rust lang added to your list, not saved yet.");
+  });
+
+  test("duplicate (any case): the message names the existing spelling, the text stays, typing clears it", async ({ page }) => {
+    await open(page, { skills: ["Python"] });
+    await addByHand(page, "python");
+    await expect(card(page)).toContainText("Python is already in your list.");
+    await expect(field(page)).toHaveValue("python");
+    await expect(chips(page)).toHaveCount(1);
+    await field(page).press("x");
+    await expect(card(page)).not.toContainText("is already in your list");
+  });
+
+  test("too long: 41 characters are refused with the count; 40 code points are fine even when they take two units each", async ({ page }) => {
+    await open(page);
+    await addByHand(page, "a".repeat(41));
+    await expect(card(page)).toContainText("Use 40 characters or fewer. This name has 41.");
+    await expect(chips(page)).toHaveCount(0);
+    await field(page).fill("");
+    await addByHand(page, "😀".repeat(40));
+    await expect(chips(page)).toHaveCount(1);
+    await addByHand(page, "😀".repeat(41));
+    await expect(card(page)).toContainText("This name has 41.");
+  });
+
+  test("at 30 skills the field is disabled with its hint; removing one enables it", async ({ page }) => {
+    await open(page, { skills: THIRTY });
+    await expect(field(page)).toBeDisabled();
+    await expect(card(page)).toContainText("You have 30 skills, the most a profile can hold. Remove one to add another.");
+    await page.getByRole("button", { name: "Remove Skill 30" }).click();
+    await expect(field(page)).toBeEnabled();
+  });
+
+  test("leaving the field never adds half-typed text: it stays and the hint says so; Enter adds it", async ({ page }) => {
+    await open(page, { skills: ["Python"] });
+    await field(page).fill("kub");
+    await page.getByRole("heading", { name: "Your skills" }).click();
+    await expect(chips(page)).toHaveCount(1);
+    await expect(field(page)).toHaveValue("kub");
+    await expect(card(page)).toContainText("isn't added yet. Press Enter here to add it.");
+    await field(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(chips(page)).toHaveCount(2);
+  });
+
+  test("typing asks the shared list (debounced) and offers a match beyond the first ten; picking it adds it", async ({ page }) => {
+    const server = await open(page);
+    await expect.poll(() => server.optionQueries).toContain(""); // the first ten
+    await field(page).click();
+    await expect(page.getByRole("option", { name: "Kubernetes" })).toHaveCount(0); // the 13th of 14: not in the first ten
+    await field(page).pressSequentially("kube", { delay: 30 });
+    await expect.poll(() => server.optionQueries).toContain("kube");
+    await expect(page.getByRole("option", { name: "Kubernetes" })).toBeVisible();
+    await page.getByRole("option", { name: "Kubernetes" }).click();
+    await expect(page.getByTestId("skills-list").locator('[data-skill="Kubernetes"]')).toBeVisible();
+    // one request per settled text: fast typing is debounced, so no request per key
+    expect(server.optionQueries.filter((q) => q.length > 0 && q !== "kube")).toEqual([]);
+    expect(server.optionQueries.filter((q) => q === "kube")).toHaveLength(1);
+  });
+
+  test("a typed value that is not known is offered as the student's own and added", async ({ page }) => {
+    const server = await open(page);
+    await field(page).fill("Zig");
+    await expect(page.getByRole("option", { name: /Add .Zig. as your own skill/ })).toBeVisible();
+    await page.getByRole("option", { name: /Add .Zig. as your own skill/ }).click();
+    await expect(chips(page)).toHaveCount(1);
+    expect(server.puts).toHaveLength(0);
+  });
+
+  test("already listed skills are not offered again", async ({ page }) => {
+    await open(page, { skills: ["Python"] });
+    await field(page).fill("pyth");
+    await expect(page.getByRole("option", { name: "Python", exact: true })).toHaveCount(0);
+  });
+
+  test("opening the list and typing move nothing on the page", async ({ page }) => {
+    await open(page, { skills: ["Python", "SQL", "Git"], suggestions: SUGGESTED });
+    const spots = () => Promise.all(["skills-count", "skills-list", "skills-find"].map((id) => page.getByTestId(id).boundingBox()));
+    const before = await spots();
+    await field(page).click();
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await field(page).fill("k");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await field(page).fill("kub");
+    await page.waitForTimeout(500);
+    expect(await spots()).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    expect(await spots()).toEqual(before);
+  });
+
+  test("focus after a remove goes to the chip that took its place", async ({ page }) => {
+    await open(page, { skills: ["Python", "SQL", "Git"] });
+    await page.getByRole("button", { name: "Remove Python" }).click();
+    await expect(page.getByRole("button", { name: "Remove SQL" })).toBeFocused();
+    await page.getByRole("button", { name: "Remove Git" }).click();
+    await expect(page.getByRole("button", { name: "Remove SQL" })).toBeFocused(); // the last one: the one before
+    await page.getByRole("button", { name: "Remove SQL" }).click();
+    await expect(field(page)).toBeFocused();
+    await expect(page.getByTestId("skills-empty")).toHaveText("No skills yet. Type one above, or find them in your CV.");
+  });
+
+  test("a dirty page passes axe, with the save bar", async ({ page }) => {
+    await open(page, { skills: ["Python"], suggestions: SUGGESTED });
+    await addByHand(page, "Rust");
+    await page.getByRole("button", { name: "Add Docker" }).click();
+    await expectNoA11yViolations(page);
+    await expectNoHorizontalScroll(page);
   });
 });
