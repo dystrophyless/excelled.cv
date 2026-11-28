@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { meKey, type Account } from "@/features/auth/api";
+import { useAccountId } from "@/features/auth/hooks";
 import { ApiError } from "@/lib/api";
 import { cvKey, getCv } from "./api";
 
@@ -24,8 +25,10 @@ export function handleSessionError(queryClient: QueryClient, error: unknown): bo
 /** The student's CV and the upload limits. Always fresh on mount (the response is no-store); separate from the profile. */
 export function useCv() {
   const queryClient = useQueryClient();
+  const accountId = useAccountId();
   return useQuery({
-    queryKey: cvKey,
+    queryKey: cvKey(accountId),
+    enabled: accountId !== undefined,
     queryFn: ({ signal }) => getCv(signal).catch((error: unknown) => {
       handleSessionError(queryClient, error);
       throw error;

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { cvKey, currentCvOf, downloadCv, removeCv, replaceCv, uploadCv, type CvState } from "./api";
 import { isSkillsQuery } from "@/features/skills/api";
+import { useAccountId } from "@/features/auth/hooks";
 import { handleSessionError, useCv } from "./hooks";
 import { CV_LIMITS, checkCvFile, type CvError, type CvFile, type CvNotice, type CvRefusal } from "./model";
 import type { CvBlockProps } from "./views/CvBlock";
@@ -64,6 +65,8 @@ type Busy = NonNullable<CvBlockProps["busy"]>;
 export function useCvBlock(): CvBlockProps {
   const queryClient = useQueryClient();
   const query = useCv();
+  const accountId = useAccountId();
+  const cvQueryKey = useMemo(() => cvKey(accountId), [accountId]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [askedId, setAskedId] = useState<string | null>(null);
   const [error, setError] = useState<CvError | undefined>();
@@ -91,17 +94,17 @@ export function useCvBlock(): CvBlockProps {
 
   /** Our own result goes into the cache: stop a refetch that started earlier from overwriting it, then write. */
   const apply = useCallback(async (next: CvFile | null): Promise<boolean> => {
-    await queryClient.cancelQueries({ queryKey: cvKey });
+    await queryClient.cancelQueries({ queryKey: cvQueryKey });
     if (!mounted.current) {
-      void queryClient.invalidateQueries({ queryKey: cvKey });
+      void queryClient.invalidateQueries({ queryKey: cvQueryKey });
       return false;
     }
     baseline.current = next?.id ?? null;
     refreshSkills(queryClient);
-    const cached = queryClient.getQueryData<CvState>(cvKey);
-    queryClient.setQueryData<CvState>(cvKey, { cv: next, limits: cached?.limits ?? limits });
+    const cached = queryClient.getQueryData<CvState>(cvQueryKey);
+    queryClient.setQueryData<CvState>(cvQueryKey, { cv: next, limits: cached?.limits ?? limits });
     return true;
-  }, [limits, queryClient]);
+  }, [limits, queryClient, cvQueryKey]);
 
   /**
    * The CV changed under the draft / dialog (a refetch showed another id): drop them and say why. Runs on every cache
@@ -111,7 +114,7 @@ export function useCvBlock(): CvBlockProps {
   const draftRef = useRef(draft);
   useEffect(() => { draftRef.current = draft; });
   const checkChange = useCallback(() => {
-    const data = queryClient.getQueryData<CvState>(cvKey);
+    const data = queryClient.getQueryData<CvState>(cvQueryKey);
     if (!data || running.current || !mounted.current) return;
     const now = data.cv?.id ?? null;
     const before = baseline.current;
@@ -138,23 +141,23 @@ export function useCvBlock(): CvBlockProps {
     setAskedId(null);
     setError(undefined);
     setNotice(before === null ? "added" : now === null ? "removed" : "replaced");
-  }, [queryClient]);
+  }, [queryClient, cvQueryKey]);
   useEffect(() => {
     checkChange();
     return queryClient.getQueryCache().subscribe((event) => {
-      if (event.type === "updated" && event.query.queryKey[0] === cvKey[0]) checkChange();
+      if (event.type === "updated" && event.query.queryKey[1] === accountId && event.query.queryKey[2] === "cv") checkChange();
     });
-  }, [queryClient, checkChange]);
+  }, [queryClient, checkChange, accountId]);
 
   /** The server answered 409: `current` is the CV now. */
   const adopt = useCallback(async (current: CvFile | null | undefined, why: CvNotice) => {
-    if (current === undefined) void queryClient.invalidateQueries({ queryKey: cvKey });
+    if (current === undefined) void queryClient.invalidateQueries({ queryKey: cvQueryKey });
     else if (!(await apply(current))) return;
     setDraft(null);
     setAskedId(null);
     setError(undefined);
     setNotice(why);
-  }, [apply, queryClient]);
+  }, [apply, queryClient, cvQueryKey]);
 
   /** One request at a time. Refetches are cancelled first; a request finishing after unmount only invalidates. */
   const exec = useCallback(async <T,>(
@@ -168,17 +171,17 @@ export function useCvBlock(): CvBlockProps {
     setBusy(kind);
     setError(undefined);
     try {
-      await queryClient.cancelQueries({ queryKey: cvKey });
+      await queryClient.cancelQueries({ queryKey: cvQueryKey });
       let value: T;
       try {
         value = await request();
       } catch (e) {
-        if (!mounted.current) void queryClient.invalidateQueries({ queryKey: cvKey });
+        if (!mounted.current) void queryClient.invalidateQueries({ queryKey: cvQueryKey });
         else if (!handleSessionError(queryClient, e)) await fail(e);
         return;
       }
       if (!mounted.current) {
-        void queryClient.invalidateQueries({ queryKey: cvKey });
+        void queryClient.invalidateQueries({ queryKey: cvQueryKey });
         return;
       }
       await ok(value);
@@ -189,7 +192,7 @@ export function useCvBlock(): CvBlockProps {
         checkChange(); // a refetch during our request may have shown another CV
       }
     }
-  }, [queryClient, checkChange]);
+  }, [queryClient, checkChange, cvQueryKey]);
 
   const onChoose = useCallback(async (file: File) => {
     if (running.current) return;
