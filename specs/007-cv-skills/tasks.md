@@ -147,7 +147,7 @@ errors change nothing.
   research R10), `specs/backlog.md` (US-17, US-18), a supersession note in `specs/006-cv/spec.md` (formats now PDF only),
   quickstart and tasks checkboxes
 - [X] T022 Version 0.8.0 in `pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`
-- [ ] T023 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every e2e
+- [X] T023 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every e2e
   file
 - [X] T024 `code-reviewer` on the branch diff; fix findings as a class
 - [X] T024a (sol) Review fixes, server: `account_id` in State and the account check on PUT / DELETE / POST
