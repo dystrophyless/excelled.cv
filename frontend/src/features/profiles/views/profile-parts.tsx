@@ -176,7 +176,7 @@ const COMING: { id: string; label: string; detail: string; icon: IconName }[] = 
  * missing = "Add" → its Edit profile section) while anything is missing. A finished profile shows no completeness
  * block at all (FR-006a) — only "Coming soon". The CV block (006) sits between the two.
  */
-export function ProfileChecklist({ profile, editTo, cv }: ProfileBlockProps & { cv: ReactNode }) {
+export function ProfileChecklist({ profile, editTo, cv, comingSoon = true }: ProfileBlockProps & { cv: ReactNode; comingSoon?: boolean }) {
   const navigate = useNavigate();
   const items = optionalItems(profile);
   const done = items.filter((i) => i.done).length;
@@ -212,6 +212,8 @@ export function ProfileChecklist({ profile, editTo, cv }: ProfileBlockProps & { 
       )}
       {/* 006: the CV block sits below the checklist, so the checklist never jumps when it changes height */}
       {cv}
+      {comingSoon && (
+      <>
       <div className={styles.divider} />
       <Stack gap={12}>
         <span className={styles.groupLabel}>Coming soon</span>
@@ -227,6 +229,8 @@ export function ProfileChecklist({ profile, editTo, cv }: ProfileBlockProps & { 
           ))}
         </ul>
       </Stack>
+      </>
+      )}
     </Stack>
   );
 }

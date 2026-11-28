@@ -1,0 +1,531 @@
+/* 007-cv-skills: the Skills section of the profile and the Skills page. Tokens only. */
+
+/* ── Profile section (S1) ────────────────────────────── */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chipItem {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.emptyPrompt {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-12);
+}
+
+.emptyText {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--text-reading);
+  line-height: var(--leading-reading);
+  color: var(--color-muted-strong);
+}
+
+/* ── Skills page (S2) ────────────────────────────────── */
+.trayLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted-strong);
+}
+
+.listTitle {
+  margin: 0;
+  font-size: var(--text-h3);
+  line-height: var(--leading-h3);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-h3);
+  color: var(--color-ink);
+}
+
+.cardStack {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+  min-height: 0;
+}
+
+.meta {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.divider {
+  height: 1px;
+  background: var(--color-line-subtle);
+}
+
+.noCvTitle {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+/* Notice + "Find skills" on the panel foot. The notice is body text colour, never muted: it carries the consent. */
+.findBox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  min-width: 0;
+}
+
+.findActions {
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+@media (max-width: 1023.98px) {
+  .findBox {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-8);
+  }
+
+  .findActions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-8);
+  }
+}
+
+.notice {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+}
+
+.noticeIcon {
+  flex: none;
+  margin-top: var(--space-2);
+  color: var(--color-muted-strong);
+}
+
+.footerAction {
+  flex: none;
+}
+
+/* Suggestions */
+.suggest {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+  min-height: 0;
+}
+
+.arrive {
+  animation: arrive var(--duration-slow) var(--ease-out) both;
+}
+
+.suggestTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.suggestHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.sugHeading {
+  margin: 0;
+  font-size: var(--text-h3);
+  line-height: var(--leading-h3);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-h3);
+  color: var(--color-ink);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted-strong);
+}
+
+.hintStrong {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+}
+
+.hint:focus-visible,
+.countStrong:focus-visible {
+  outline: none;
+  border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-focus-halo);
+}
+
+.addChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.addChips:disabled {
+  opacity: 0.5;
+}
+
+.asideRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-8);
+}
+
+.countStrong {
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Your skills */
+.reset {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+  min-height: 0;
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-12);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.groupHead strong {
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.chipRow [data-removable] {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.chipName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Not saved yet: a small accent signal, not a different kind of chip */
+.chipRow [data-unsaved] {
+  background: var(--color-accent-tint);
+  color: var(--color-ink);
+}
+
+.dot {
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+  margin-right: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* Save bar */
+.barText {
+  flex: 1;
+  min-width: 0;
+}
+
+.barMeta {
+  color: var(--color-muted-strong);
+}
+
+/* Desktop: one line, "Unsaved changes · adding 3". One column: the change sits on a second line, no separator. */
+@media (min-width: 1024px) {
+  .barMeta::before { content: " · "; }
+}
+
+@media (max-width: 1023.98px) {
+  .barText { display: grid; font-size: var(--text-sm); line-height: var(--leading-sm); }
+}
+
+.tick {
+  display: inline-block;
+  white-space: pre;
+  animation: tick var(--duration-slow) var(--ease-spring);
+}
+
+.dialogBody {
+  display: grid;
+  gap: var(--space-12);
+}
+
+/* The sticky save bar floats over the bottom of the viewport: a focused control scrolls clear of it */
+.body :is(input, button, a, select, textarea, [tabindex]) {
+  scroll-margin-bottom: calc(var(--space-64) + var(--space-32));
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(var(--space-6)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes tick {
+  from { transform: translateY(var(--space-4)); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrive,
+  .tick { animation: none; }
+}
+
+/* ── One height for the CV panel, in every state ───────────────────────────
+ * --skills-h is the panel's height (and the list card's minimum on desktop). It is computed from the viewport so that the
+ * panel, the room reserved for the save bar and the page padding fit one screen; the panel's own parts never change size:
+ * file row 60, foot 100, the middle scrolls. */
+.body.body {
+  --skills-h: clamp(400px, calc(100dvh - 270px), 480px);
+  --skills-foot: 88px;
+  --skills-bar: 56px;
+  --skills-inset: env(safe-area-inset-bottom, 0px);
+  gap: var(--space-16);
+  padding-bottom: var(--space-16);
+}
+
+@media (max-width: 1023.98px) {
+  .body.body {
+    --skills-h: clamp(460px, calc(100dvh - 270px), 540px);
+    --skills-foot: 124px;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: var(--skills-h);
+  scroll-margin-top: calc(var(--header-height) + var(--space-16));
+}
+
+.panel > :nth-child(2) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-height: 0;
+}
+
+.panel > :nth-child(3) {
+  flex: none;
+  align-items: center;
+  height: var(--skills-foot);
+  box-sizing: border-box;
+  padding-inline: calc(var(--space-16) + 1px);
+}
+
+.panelBody {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-height: 0;
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--color-line-subtle);
+}
+
+/* The hero is centred between the divider and the card's bottom edge (16 below it, so 16 above it too) */
+.panelBody[data-hero] {
+  padding-top: var(--space-16);
+}
+
+/* An outcome or limit message sits 12 under the divider */
+.panelBody[data-alert] {
+  padding-top: var(--space-12);
+}
+
+/* Nothing to scroll or fill: the content sits in the middle of the space, not at the top of a blank card */
+.panelBody[data-center] {
+  justify-content: center;
+}
+
+.emptyPanel {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.footRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-12);
+  width: 100%;
+}
+
+.footRow[data-end] {
+  justify-content: flex-end;
+}
+
+.footText {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted-strong);
+}
+
+/* Content taller than its space scrolls inside it, by whole rows: the scrollport is n rows high and scrolling snaps to rows,
+   so no row is cut at rest. --scroll-ring keeps room for focus rings; it is under half of the row gap, so the next row does
+   not show in it. The gutter of the scrollbar lies outside the width of the chips (in the card's padding). */
+.scrollWrap {
+  --scroll-row: 26px;
+  --scroll-gap: var(--space-6);
+  --scroll-offset: var(--space-4);
+  --scroll-ring: 3px;
+
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.scrollWrap[data-flush] {
+  --scroll-row: var(--chip-height);
+  --scroll-gap: var(--space-8);
+  --scroll-offset: -3px;
+}
+
+.scroll {
+  max-height:
+    calc(
+      round(down, 100cqh - var(--scroll-offset) - 2 * var(--scroll-ring) + var(--scroll-gap), var(--scroll-row) + var(--scroll-gap))
+      - var(--scroll-gap) + 2 * var(--scroll-ring)
+    );
+  margin: var(--scroll-offset) calc(-1 * var(--space-14)) 0 calc(-1 * var(--scroll-ring));
+  padding: var(--scroll-ring);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scroll-padding-block: var(--scroll-ring);
+  scrollbar-gutter: stable;
+  border-radius: var(--radius-chip);
+}
+
+.scroll > * {
+  width: 100cqw;
+}
+
+.scroll :is(li, .addChips > button) {
+  scroll-snap-align: start;
+}
+
+/* One column: the list card grows with its chips, so there is nothing to scroll */
+@media (max-width: 1023.98px) {
+  .scrollWrap[data-flush] {
+    container-type: inline-size;
+  }
+
+  .scrollWrap[data-flush] > .scroll {
+    max-height: none;
+    padding-bottom: 7px;
+    overflow: visible;
+  }
+}
+
+/* The field's list keeps the height it had; its hint and messages keep the same room, so nothing below moves */
+.skillField [role="listbox"] {
+  max-height: 200px;
+}
+
+@media (max-width: 522.98px) {
+  .skillField > :last-child { min-height: calc(2 * var(--leading-sm)); }
+}
+
+.listCard {
+  display: flex;
+  flex-direction: column;
+  min-height: auto;
+}
+
+@media (min-width: 1024px) {
+  .listCard { height: var(--skills-h); }
+}
+
+/* Reserved room of the save bar: in flow at the end of the page, and stuck to the bottom when the page is longer */
+.barSlot {
+  position: sticky;
+  bottom: calc(var(--space-16) + var(--skills-inset));
+  z-index: var(--z-sticky);
+  height: var(--skills-bar);
+  margin-bottom: var(--skills-inset);
+}
+
+.barSlot > * {
+  position: static;
+}
+
+/* Phones: whatever the foot holds starts at its top, like the notice (the foot is 124 in every state) */
+@media (max-width: 1023.98px) {
+  .panel > :nth-child(3) {
+    align-items: flex-start;
+    padding-top: var(--space-8);
+  }
+}
