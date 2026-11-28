@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.7.0-2f6bff)
+![Version](https://img.shields.io/badge/version-0.8.0-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.8.0** | CV skills: find skills in the PDF CV, review and save them, or add them by hand; CV uploads are PDF only |
 | **0.7.0** | Student CV: upload, download, replace and remove one private PDF or DOCX |
 | **0.6.0** | Public landing page; the role is chosen explicitly at the start of sign-up |
 | **0.5.0** | Student opportunities: browse, search, filter and open active vacancies; the Research type |
@@ -33,7 +34,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 | **0.2.0** | Sign up, sign in and password reset for students and employers |
 | **0.1.0** | Design system, reference page templates and the design workflow |
 
-Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): extracting skills from the CV, then
+Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): the profile analysis, then
 matching. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
@@ -51,9 +52,16 @@ matching. See [CHANGELOG.md](CHANGELOG.md).
 - Accounts without a profile go through onboarding first; the API refuses vacancy actions without a company profile.
 
 **Student CV** (`specs/006-cv`)
-- A student with a profile uploads one CV (PDF or DOCX, up to 5 MB) on the profile page, and can download, replace or remove it.
+- A student with a profile uploads one CV (PDF only, up to 5 MB) on the profile page, and can download, replace or remove it.
 - The file type is checked by content as well as by name; replacing and removing ask for confirmation.
 - Only the student can see and download the CV; employers cannot. The file is stored in the database.
+
+**CV skills** (`specs/007-cv-skills`)
+- On `/app/profile/skills` the student starts an analysis of the stored PDF CV. The file is sent to the external
+  ScaleDown Extract service; the found skills are suggestions that enter the profile only after the student reviews and saves them.
+- Skills can also be added and removed by hand (up to 30, 40 characters each, with suggestions of known skills). My profile shows them.
+- Limits: 5 analyses per rolling 24 hours, CV of at most 10 pages. Password-protected, unreadable or too long PDFs are refused before sending and not counted.
+- Replacing or removing the CV clears its suggestions; saved skills stay.
 
 **Student opportunities** (`specs/004-student-opportunities`)
 - One list of active internships, vacancies and research opportunities, with a details page for each.
@@ -125,9 +133,10 @@ Open <http://localhost:5173/sign-up>, choose a role and register. The verificati
 | `RESEND_FROM_EMAIL` | sender address (default: Resend's test sender) |
 | `ENVIRONMENT` | `development` allows the session cookie over plain HTTP on localhost; default is `production` |
 | `FRONTEND_ORIGIN` | origin allowed to make state-changing requests (default `http://localhost:5173`) |
+| `SCALEDOWN_API_KEY` | optional; key for the ScaleDown Extract service. Without it, CV analysis is unavailable and skills can still be edited by hand |
 
 Upgrading from an older checkout: `uv run python -m src.scripts.create_tables` adds new tables and migrates data
-(0.7.0: the `student_cvs` table; 0.4.0: profile tables; vacancies with the old "Data" field move to "Data Analytics"; 0.5.0: the "Research" opportunity type; vacancy salaries become monthly amounts with a currency, and an old text salary that is a plain number such as "200 000 ₸" becomes that amount in tenge, other texts stay in the old column and are listed in the output); it is safe to run again. Add
+(0.8.0: four skills tables, and **stored DOCX CVs are deleted** because CVs are PDF only — back up first and follow the upgrade order in the [changelog](CHANGELOG.md); 0.7.0: the `student_cvs` table; 0.4.0: profile tables; vacancies with the old "Data" field move to "Data Analytics"; 0.5.0: the "Research" opportunity type; vacancy salaries become monthly amounts with a currency, and an old text salary that is a plain number such as "200 000 ₸" becomes that amount in tenge, other texts stay in the old column and are listed in the output); it is safe to run again. Add
 `--reset-auth` only if the auth tables changed and you can lose development accounts.
 
 ## Tests and checks

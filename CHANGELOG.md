@@ -5,6 +5,35 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-29
+
+Feature `007-cv-skills`.
+
+### Upgrade order
+This release is breaking: the upgrade **deletes stored DOCX CVs** (the output says how many). Follow this order.
+1. Stop the old backend.
+2. Back up the database and check that the backup opens (`pg_restore --list` on it).
+3. Run `uv run python -m src.scripts.create_tables`. It adds four tables and deletes stored DOCX CVs.
+4. Uncomment `SCALEDOWN_API_KEY` in `.env` (it was commented out because 0.7.0 refuses unknown settings).
+5. Start the backend and the frontend.
+
+### Added
+- CV skills: on `/app/profile/skills` a student starts an analysis of the stored PDF CV. The file is sent to the external
+  ScaleDown Extract service. Found skills are only suggestions; they enter the profile after the student reviews and
+  saves them.
+- Skills can also be added and removed by hand: up to 30 skills, 40 characters each, with suggestions of known skills
+  while typing.
+- Limits: 5 analyses per rolling 24 hours and a CV of at most 10 pages. Password-protected, unreadable or too long PDFs
+  are refused before anything is sent and are not counted.
+- My profile shows a Skills section.
+- `SCALEDOWN_API_KEY` setting (optional). Without it, analysis is unavailable and manual editing still works.
+- New runtime dependencies: `httpx`, `pypdfium2`.
+
+### Changed
+- BREAKING: CV uploads are PDF only. Stored DOCX CVs are deleted by the upgrade.
+- Replacing or removing the CV clears its suggestions; saved skills stay.
+- The "Coming soon: Skills" placeholder on My profile is gone. Skills are not edited in Edit profile.
+
 ## [0.7.0] - 2026-11-25
 
 Feature `006-cv`.
@@ -149,7 +178,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.4.0...v0.5.0
