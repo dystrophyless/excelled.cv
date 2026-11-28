@@ -117,12 +117,12 @@ errors change nothing.
   characters); order kept; stale versions; save before and after an analysis finishes, in both orders; concurrent saves;
   dismiss and its conflict; profile edit and skills save in either order; access for PUT and DELETE (guest, employer, no
   profile, other student, foreign origin, all with no-store); the shared `skills` table unchanged after saving own names
-- [ ] T016 [US2] (ui-builder) S2 wiring of the field (add, own value, duplicate / too long / limit messages, half-typed text
+- [X] T016 [US2] (ui-builder) S2 wiring of the field (add, own value, duplicate / too long / limit messages, half-typed text
   kept, 30-skill disabled field, code-point length in `frontend/src/features/skills/model.ts`) and review: pick, Select all /
   Add n, ✕ back to the panel, Save, Discard, Dismiss all (S2b; rejecting everything uses it), leave guard (S2a: router blocker
   and `beforeunload`, not on session end), save failed keeps the draft, 409 per research R11, toasts; after Save and after
   Discard changes focus moves to `skills-count` (ui-spec §5). Depends on T014 for the mutation shapes
-- [ ] T017 [US2] (ui-builder) e2e in `frontend/e2e/skills.spec.ts`: review flow and reload; correct a suggestion; failed save keeps
+- [X] T017 [US2] (ui-builder) e2e in `frontend/e2e/skills.spec.ts`: review flow and reload; correct a suggestion; failed save keeps
   choices; 409 shows the current list and the notice; a poll during editing does not move the draft's version; leave and
   discard dialogs; dismiss and its failure; focus after each action; dropdown open and typing move nothing; axe
 
