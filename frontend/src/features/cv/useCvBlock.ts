@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { cvKey, currentCvOf, downloadCv, removeCv, replaceCv, uploadCv, type CvState } from "./api";
+import { isSkillsQuery } from "@/features/skills/api";
 import { handleSessionError, useCv } from "./hooks";
 import { CV_LIMITS, checkCvFile, type CvError, type CvFile, type CvNotice, type CvRefusal } from "./model";
 import type { CvBlockProps } from "./views/CvBlock";
@@ -15,6 +16,10 @@ const REFUSALS: Record<string, CvRefusal> = {
   cv_too_large: "too-large",
   cv_name_invalid: "format",
 };
+
+/** A CV upload, replace or remove changes what the skills page offers (its file, its suggestions): refetch it. */
+const refreshSkills = (queryClient: ReturnType<typeof useQueryClient>) =>
+  void queryClient.invalidateQueries({ predicate: (q) => isSkillsQuery(q.queryKey) });
 
 export const CV_TOASTS = { uploaded: "CV uploaded", replaced: "CV replaced", removed: "CV removed" } as const;
 
@@ -92,6 +97,7 @@ export function useCvBlock(): CvBlockProps {
       return false;
     }
     baseline.current = next?.id ?? null;
+    refreshSkills(queryClient);
     const cached = queryClient.getQueryData<CvState>(cvKey);
     queryClient.setQueryData<CvState>(cvKey, { cv: next, limits: cached?.limits ?? limits });
     return true;
@@ -111,6 +117,7 @@ export function useCvBlock(): CvBlockProps {
     const before = baseline.current;
     baseline.current = now;
     if (before === undefined || before === now) return;
+    refreshSkills(queryClient);
     if (now === null && lostRemove.current === before) {
       // our own removal arrived although its answer was lost
       lostRemove.current = null;
