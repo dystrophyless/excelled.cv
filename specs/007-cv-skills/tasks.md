@@ -130,13 +130,13 @@ errors change nothing.
 
 **Independent test**: without a CV add and remove skills, save, reload; invalid values refused.
 
-- [ ] T018 [US3] (ui-builder) S1 in `frontend/src/features/profiles/StudentProfilePage.tsx`: pass `skills` to
+- [X] T018 [US3] (ui-builder) S1 in `frontend/src/features/profiles/StudentProfilePage.tsx`: pass `skills` to
   `StudentProfileView` (loading, error, none, waiting), then make the prop required and remove the "Coming soon: Skills"
   fallback; CV mutations invalidate the skills query (the nudge disappears after removal); default skills mocks in
   `frontend/e2e/support/profiles-api.ts` so `profiles.spec.ts`, `cv.spec.ts` and `opportunities.spec.ts` keep working
-- [ ] T019 [US3] (ui-builder) e2e: manual add / remove / save / reload without a CV, every invalid value, 30 skills, profile
+- [X] T019 [US3] (ui-builder) e2e: manual add / remove / save / reload without a CV, every invalid value, 30 skills, profile
   section states, session expiry and account switch show no other account's data, axe
-- [ ] T020 (ui-builder) S3: `frontend/e2e/cv.spec.ts` and `frontend/e2e/support/cv-api.ts` updated to PDF only (copy, DOCX
+- [X] T020 (ui-builder) S3: `frontend/e2e/cv.spec.ts` and `frontend/e2e/support/cv-api.ts` updated to PDF only (copy, DOCX
   refused by the client and the server); the styleguide sample in `frontend/src/pages/styleguide/templates/form.tsx` accepts
   `.pdf`; the `FileUpload` doc comment example says `.pdf`
 
