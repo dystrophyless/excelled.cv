@@ -38,7 +38,7 @@ and the sanitized fixtures, never the network; Playwright + axe with a mocked AP
 
 ## Phase 2: Foundational
 
-- [ ] T003 (sol) Models in `src/student_skills/models.py`, registered in `src/models.py`, `src/scripts/create_tables.py`,
+- [X] T003 (sol) Models in `src/student_skills/models.py`, registered in `src/models.py`, `src/scripts/create_tables.py`,
   `tests/conftest.py`, exactly per data-model.md: `student_skills` (PK `profile_id`+`key`; `key` varchar(80) =
   `skill_key(name)`; `name` varchar(40) not null; `position` smallint 0..29); `student_skill_suggestions` (same, `position`
   0..49, plus `cv_id` uuid); `student_skill_states` (`profile_id` PK; `skills_version` and `suggestions_version` integer not
@@ -47,7 +47,7 @@ and the sanitized fixtures, never the network; Playwright + axe with a mocked AP
   (`found`, `nothing_found`, `protected`, `unreadable`, `too_long`, `cv_changed`, `unavailable`, `failed`) nullable; check
   `(finished_at IS NULL) = (outcome IS NULL)`; partial unique index on `profile_id` where `finished_at IS NULL`); every FK to
   `student_profiles.id` `ON DELETE CASCADE`; no reference to the shared `skills` table
-- [ ] T004 (sol) PDF only and the DOCX deletion (research R10): `src/cv/formats.py` and `src/cv/router.py` accept only `.pdf`
+- [X] T004 (sol) PDF only and the DOCX deletion (research R10): `src/cv/formats.py` and `src/cv/router.py` accept only `.pdf`
   with PDF content, message "Upload a PDF file. The file must match its extension.", `limits.formats: ["pdf"]`; `StudentCv`
   declares `CheckConstraint("format = 'pdf'", name="ck_student_cvs_pdf")`; `create_tables` upgrade in one transaction with
   `LOCK TABLE student_cvs IN EXCLUSIVE MODE`: delete DOCX rows, add the check if missing, print the count after commit, roll
@@ -64,11 +64,11 @@ and the sanitized fixtures, never the network; Playwright + axe with a mocked AP
   422, other 422, wrong shape); outcome mapping exactly as the R7 table; a transport-level test decodes the sent document and
   checks it equals the invented PDF, the URL is the constant, and no file name, email, account or profile id is in the request;
   failures are logged by type only
-- [ ] T007 [P] (sol) `src/student_skills/pdf_check.py` with tests (research R3): child process with `pypdfium2` via
+- [X] T007 [P] (sol) `src/student_skills/pdf_check.py` with tests (research R3): child process with `pypdfium2` via
   `subprocess.run` in a thread; minimal environment (no database URL, keys or secrets — asserted in a test); 10 s wall clock then
   killed; process-wide limit of two; Linux `RLIMIT_AS` 512 MB and `RLIMIT_CPU` 10 s; results for invented PDFs generated in the
   test: normal, password, damaged, 11 pages, permissions-only restriction (passes), image-only scan (passes)
-- [ ] T008 (sol) `src/student_skills/repository.py` and changes in `src/cv/repository.py` / `src/cv/router.py`: helpers that take
+- [X] T008 (sol) `src/student_skills/repository.py` and changes in `src/cv/repository.py` / `src/cv/router.py`: helpers that take
   the locks in the R5 order; the `State` snapshot in one `REPEATABLE READ, READ ONLY` transaction with every contract field
   (`cv` with size and date, `running` with id, `last` rules, `remaining`, `resets_at`, `now`); CV upload, replace and remove use
   the same lock order; replace and remove delete the CV's suggestions and bump `suggestions_version` in the same transaction
