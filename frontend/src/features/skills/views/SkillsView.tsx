@@ -16,7 +16,7 @@ import styles from "./skills.module.css";
 export type { SkillsConfirm, SkillsViewProps } from "./types";
 
 /**
- * S2 — /app/profile/skills. Archetype: Detail (own profile) structure, as the approved profile page: TwoColumn end 360 sticky,
+ * S2 — /app/profile/skills. Archetype: Detail (own profile) structure, as the approved profile page: TwoColumn sticky, aside 420,
  * main Card + aside Tray, PageHeader with a back link; no new component.
  *
  *   Main  = "Your skills": the field, and every skill as a chip. Saved chips are plain; anything not saved yet (typed, or taken
@@ -257,7 +257,7 @@ export function SkillsView(p: SkillsViewProps) {
         <PageBody className={styles.body}>
           <p className="sr-only" role="status" data-testid="skills-said">{said}</p>
           {p.state === "loading" && (
-            <TwoColumn
+            <TwoColumn sticky asideWidth={420}
               aside={<Tray className={styles.panel} aria-busy="true" header={<h2 className={styles.trayLabel}><Icon name="cv" size={14} />From your CV</h2>}><Skeleton height={72} radius="var(--radius-control)" /></Tray>}
               main={
                 <Card padding="lg" className={styles.listCard} aria-busy="true">
