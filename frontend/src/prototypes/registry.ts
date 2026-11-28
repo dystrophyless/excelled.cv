@@ -18,6 +18,7 @@ import {
   AccountDetailsPrototype, DETAILS_STATES as ACCOUNT_DETAILS_STATES, LANDING_STATES, LandingPrototype, ROLE_STATES, RoleStepPrototype,
 } from "./005-landing-role-choice";
 import { CV_STATES, CvProfilePrototype } from "./006-cv";
+import { PROFILE_STATES as SKILLS_PROFILE_STATES, SKILLS_STATES, SkillsPrototype, SkillsProfilePrototype } from "./007-cv-skills";
 
 /*
  * Feature prototypes, added by the ui-designer during /speckit-design.
@@ -87,6 +88,14 @@ export const PROTOTYPES: PrototypeEntry[] = [
     title: "Student CV",
     screens: {
       profile: { title: "My profile with CV", states: CV_STATES, Component: CvProfilePrototype },
+    },
+  },
+  {
+    id: "007-cv-skills",
+    title: "CV skills",
+    screens: {
+      profile: { title: "My profile: Skills section and PDF-only CV", states: SKILLS_PROFILE_STATES, Component: SkillsProfilePrototype },
+      skills: { title: "Skills: find, review, edit", states: SKILLS_STATES, Component: SkillsPrototype },
     },
   },
 ];
