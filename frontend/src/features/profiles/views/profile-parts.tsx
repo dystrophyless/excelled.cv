@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Stack } from "@/components/layout";
-import { BrandIcon, Icon, type IconName } from "@/components/icons";
+import { BrandIcon, Icon } from "@/components/icons";
 import { Button, ExternalLink, Skeleton } from "@/components/ui";
 import { contactRows, displayWebsite, formatGpa, optionLabel, type Option, type StudentContacts, type StudentProfile } from "../model";
 import { findUniversity } from "../universities";
@@ -167,16 +167,12 @@ export const optionalItems = (pr: StudentProfile) => [
 ];
 
 /** Features that don't exist yet: listed so the student knows what's next, never as working controls. */
-const COMING: { id: string; label: string; detail: string; icon: IconName }[] = [
-  { id: "skills", label: "Skills", detail: "Get matched with vacancies", icon: "skill" },
-];
-
 /**
  * Owner panel content: "Complete your profile · n of 6 added" + every optional item (added = muted with a check,
  * missing = "Add" → its Edit profile section) while anything is missing. A finished profile shows no completeness
- * block at all (FR-006a) — only "Coming soon". The CV block (006) sits between the two.
+ * block at all (FR-006a). The CV block (006) sits below it.
  */
-export function ProfileChecklist({ profile, editTo, cv, comingSoon = true }: ProfileBlockProps & { cv: ReactNode; comingSoon?: boolean }) {
+export function ProfileChecklist({ profile, editTo, cv }: ProfileBlockProps & { cv: ReactNode }) {
   const navigate = useNavigate();
   const items = optionalItems(profile);
   const done = items.filter((i) => i.done).length;
@@ -212,25 +208,6 @@ export function ProfileChecklist({ profile, editTo, cv, comingSoon = true }: Pro
       )}
       {/* 006: the CV block sits below the checklist, so the checklist never jumps when it changes height */}
       {cv}
-      {comingSoon && (
-      <>
-      <div className={styles.divider} />
-      <Stack gap={12}>
-        <span className={styles.groupLabel}>Coming soon</span>
-        <ul className={styles.soonList}>
-          {COMING.map((c) => (
-            <li key={c.id} className={styles.soonRow}>
-              <span className={styles.lineIcon} aria-hidden="true"><Icon name={c.icon} size={16} /></span>
-              <span className={styles.entryText}>
-                <span className={styles.soonTitle}>{c.label}</span>
-                <span className={styles.entryMeta}>{c.detail}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Stack>
-      </>
-      )}
     </Stack>
   );
 }

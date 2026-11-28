@@ -157,6 +157,7 @@ function Inner({ state }: { state: CvPreviewState }) {
       routes={{ edit: ROUTES.edit }}
       onRetry={() => navigate(ROUTES.profile)}
       cv={cv}
+      skills={{ state: "ready", skills: [], suggestionCount: 0, hasCv: false, routes: { skills: "/app/profile/skills" } }}
     />
   );
 }

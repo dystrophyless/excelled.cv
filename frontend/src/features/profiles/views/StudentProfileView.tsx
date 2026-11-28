@@ -25,8 +25,8 @@ export type StudentProfileViewProps = {
   onRetry?: () => void;
   /** 006: the CV block of the owner panel */
   cv: CvBlockProps;
-  /** 007: the Skills section of the card. Without it the owner panel keeps "Coming soon: Skills" (fallback while unapproved) */
-  skills?: ProfileSkillsProps;
+  /** 007: the Skills section of the card */
+  skills: ProfileSkillsProps;
 };
 
 /** The line under the name: "{Major} · {Degree}, {n} year" + the student's city. University and GPA live in Education. */
@@ -39,7 +39,7 @@ function identityFacts(pr: StudentProfile, catalog: ProfileCatalog): Fact[] {
 }
 
 /** The card's sections under the identity, in order; empty optional ones are left out (the owner panel lists them). */
-function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: string, skills?: ProfileSkillsProps): ReactNode[] {
+function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: string, skills: ProfileSkillsProps): ReactNode[] {
   // Languages and Contacts are separate full-width sections (owner, round 14)
   const languages = pr.languages.length > 0 && (
     <Section key="languages" title="Languages"><LanguageList profile={pr} levels={catalog.languageLevels} /></Section>
@@ -49,7 +49,7 @@ function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: st
     <Section key="looking-for" title="Looking for"><LookingForEntry profile={pr} fields={catalog.fields} types={catalog.types} /></Section>,
     <Section key="about" title="About"><AboutBlock profile={pr} editTo={editTo} /></Section>,
     <Section key="education" title="Education"><EducationEntry profile={pr} /></Section>,
-    skills && <ProfileSkillsSection key="skills" {...skills} />,
+    <ProfileSkillsSection key="skills" {...skills} />,
     pr.projects.length > 0 && <Section key="projects" title="Projects"><ProjectList profile={pr} /></Section>,
     languages,
     contacts,
@@ -61,7 +61,7 @@ function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: st
  * PageHeader "My profile" + the one primary "Edit profile" (aligned with the h1) · TwoColumn end 360 sticky ·
  * main Card = the profile (identity · Looking for · About · Education · Projects · Languages | Contacts; each fact once;
  * empty optional sections are not drawn) · aside Tray = owner panel (header: privacy · card: "Complete your profile" with
- * Add while something optional is missing — nothing when all is filled — + "Coming soon" · footer: "Updated …").
+ * Add while something optional is missing — nothing when all is filled — · footer: "Updated …").
  * Below 1024 the owner panel follows the profile card (the profile is what the page is about).
  */
 export function StudentProfileView(p: StudentProfileViewProps) {
@@ -98,7 +98,7 @@ export function StudentProfileView(p: StudentProfileViewProps) {
                   header={<PrivateNote />}
                   footer={loading || !pr ? <Skeleton width={140} height={12} /> : <span>Updated {formatDate(pr.updatedAt)}</span>}
                 >
-                  {loading || !pr ? <LinesSkeleton lines={4} /> : <ProfileChecklist profile={pr} editTo={p.routes.edit} cv={<CvBlock {...p.cv} />} comingSoon={!p.skills} />}
+                  {loading || !pr ? <LinesSkeleton lines={4} /> : <ProfileChecklist profile={pr} editTo={p.routes.edit} cv={<CvBlock {...p.cv} />} />}
                 </Tray>
               }
               main={
