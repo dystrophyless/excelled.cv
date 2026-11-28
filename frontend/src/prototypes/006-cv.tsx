@@ -24,7 +24,7 @@ export const CV_STATES = [
   "changed-added", "changed-replaced", "changed-removed",
   "downloading", "download-failed", "long-name", "cyrillic-name",
 ] as const;
-type CvPreviewState = (typeof CV_STATES)[number];
+export type CvPreviewState = (typeof CV_STATES)[number];
 
 type Model = {
   load: CvLoadState;
@@ -69,7 +69,7 @@ function initial(s: CvPreviewState): Model {
 
 const SERVER_MS = 1100;
 
-function useCvModel(start: CvPreviewState) {
+export function useCvModel(start: CvPreviewState) {
   const [m, setM] = useState<Model>(() => initial(start));
   const failOnce = useRef(true);
   const set = (patch: Partial<Model>) => setM((x) => ({ ...x, ...patch }));
