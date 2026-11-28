@@ -95,13 +95,14 @@ Logs hold the analysis id, outcome, status code and duration; never the key, the
 are logged by type only. No automatic retry: a retry is the student's decision.
 
 ## R8. One rule for names (suggestions and the student's own)
-- `normalize(name)`: NFC; characters of categories Cc, Cf, Cs removed; whitespace collapsed; trimmed. Length is counted in Unicode
+- `normalize(name)`: characters of categories Cc, Cf, Cs removed; then NFC; whitespace collapsed; trimmed. Length is counted in Unicode
   code points after that (the browser counts `[...name].length`, not UTF-16 units). Valid: 1 to 40.
 - `skill_key(name)` (existing, lower-cased) decides duplicates, for both the list and suggestions.
 - Suggestions additionally: spoken languages are dropped (English, Russian, Kazakh, German, French, Chinese, Turkish,
   Spanish, Arabic, Korean, Japanese, Italian, and their Russian and Kazakh forms: «английский», «русский», «казахский»,
   «ағылшын», «орыс», «қазақ», with or without «язык» / «тілі»); names already saved are dropped; a name whose key exists in the
-  shared `skills` table takes that spelling; the first 50 in the order received.
+  shared `skills` table takes that spelling; the first 50 in the order received. Candidates are deduplicated by key and capped at 200 before any
+  database lookup.
 - Not checked against the CV's text: the service returns none (owner's decision). Suggestions start unselected. No confidence
   threshold: correct answers came with 0.23. Text in the CV can only change which names are suggested; nothing in the answer is
   executed or followed.
@@ -121,8 +122,12 @@ are logged by type only. No automatic retry: a retry is the student's decision.
 
 ## R11. Client data
 - Query keys are scoped to the account (`["me", userId, "skills"]`, same for CV). CV upload, replace and remove invalidate the
-  skills query; save, dismiss and start update it from the response. Responses for another account or an older request are
-  ignored. Sign-in and sign-out clear all private queries.
+  skills query; save, dismiss and start update it from the response. The student profile and CV keys are account-scoped the same way. State
+  carries `account_id`; a state for another account is dropped and the account refetched; writes send the expected
+  `account_id` and the server refuses a mismatch (`account_changed`). Responses to an older request are ignored. Sign-in,
+  sign-out and any change of the signed-in account clear all private queries.
+- A start that fails without a server answer (network error, 5xx) refetches the state instead of showing an outcome. When
+  the daily limit is reached, the state is refetched once at `resets_at`.
 - 401 on load, poll or a mutation shows the approved "Your session ended" state on S2 without leaving the page, without cached
   data, and without the leave prompt; S1 follows the existing 401 rule.
 - Draft rule: once the student edits, the draft keeps its own `skills_version`; polling still updates the CV panel (running,
