@@ -38,7 +38,10 @@ export type SkillsError = "save-failed" | "dismiss-failed";
 /** The state changed in another tab (409 skills_changed); explains why the last action was not applied. */
 export type SkillsNotice = "changed";
 
-const collapse = (s: string) => s.trim().replace(/\s+/g, " ");
+/** The server's `normalize` (research R8): NFC, control / format / surrogate characters removed, whitespace collapsed, trimmed. */
+const collapse = (s: string) => s.normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "").replace(/\s+/g, " ").trim();
+/** Length in code points, as the server counts it (not UTF-16 units). */
+export const skillLength = (s: string) => [...s].length;
 const key = (s: string) => collapse(s).toLowerCase();
 
 /** The client's copy of the server's rule: names are trimmed and inner whitespace is collapsed first. */
@@ -50,7 +53,7 @@ export const hasSkill = (list: readonly string[], name: string) => list.some((s)
 export function checkSkill(raw: string, list: readonly string[], limits = SKILL_LIMITS): SkillAddError | null {
   const name = collapse(raw);
   if (!name) return { reason: "empty", name };
-  if (name.length > limits.maxLength) return { reason: "too_long", name };
+  if (skillLength(name) > limits.maxLength) return { reason: "too_long", name };
   if (hasSkill(list, name)) return { reason: "duplicate", name: list.find((x) => sameSkill(x, name)) ?? name };
   if (list.length >= limits.maxSkills) return { reason: "too_many", name };
   return null;
@@ -60,7 +63,7 @@ export function checkSkill(raw: string, list: readonly string[], limits = SKILL_
 export function skillAddErrorText(e: SkillAddError, limits = SKILL_LIMITS): string {
   switch (e.reason) {
     case "empty": return "Enter a skill name.";
-    case "too_long": return `Use ${limits.maxLength} characters or fewer. This name has ${e.name.length}.`;
+    case "too_long": return `Use ${limits.maxLength} characters or fewer. This name has ${skillLength(e.name)}.`;
     case "duplicate": return `${e.name} is already in your list.`;
     case "too_many": return `A profile holds up to ${limits.maxSkills} skills. Remove one to add another.`;
   }

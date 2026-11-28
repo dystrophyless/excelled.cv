@@ -42,7 +42,8 @@ export function useSkillsPage(): SkillsViewProps {
   const key = skillsKey(accountId);
   const [ended, setEnded] = useState(false);
   const query = useSkills(!ended);
-  const options = useSkillOptions();
+  const [typed, setTyped] = useState("");
+  const { options, loading: optionsLoading } = useSkillOptions(typed);
   const data = query.data;
 
   const [edit, setEdit] = useState<Edit | null>(null);
@@ -245,7 +246,8 @@ export function useSkillsPage(): SkillsViewProps {
         if (!mounted.current || handled(e)) return;
         const body = e instanceof ApiError ? stateOf(e.detail) : undefined;
         if (e instanceof ApiError && e.code === "suggestions_changed" && body) {
-          await put(body); // the current suggestions replace the ones the student was looking at
+          await put(body); // the current suggestions replace the ones the student was looking at; the picks are dropped
+          setEdit((e) => (e ? { ...e, picked: [] } : e));
           setConfirm(null);
         } else {
           setError("dismiss-failed");
@@ -296,6 +298,8 @@ export function useSkillsPage(): SkillsViewProps {
     cv: data?.cv ?? null,
     analysis: data?.analysis ?? EMPTY_ANALYSIS,
     options,
+    onQuery: setTyped,
+    optionsLoading,
     draft,
     picked,
     addError,
