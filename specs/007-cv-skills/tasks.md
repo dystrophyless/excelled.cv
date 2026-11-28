@@ -150,7 +150,7 @@ errors change nothing.
 - [ ] T023 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every e2e
   file
 - [ ] T024 `code-reviewer` on the branch diff; fix findings as a class
-- [ ] T024a (sol) Review fixes, server: `account_id` in State and the account check on PUT / DELETE / POST
+- [X] T024a (sol) Review fixes, server: `account_id` in State and the account check on PUT / DELETE / POST
   (`account_changed`); PUT body read after releasing the connection, 16 KB cap, timeout; `last` rule of the contract;
   candidates deduplicated and capped at 200 before lookup; `normalize` removes characters before NFC; tests for each
 - [ ] T024b (ui-builder) Review fixes, client: profile and CV keys account-scoped; private queries cleared when the signed-in
