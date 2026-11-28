@@ -4,20 +4,23 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, select, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
 from src.cv.models import CvFormat, StudentCv
 from src.cv.schemas import CvOut
+from src.student_skills.repository import invalidate_cv_suggestions, lock_profile_state
 
 
 class CvExists(Exception):
-    """The profile already has a CV (unique profile_id)."""
+    """The current CV as observed under the profile/state locks."""
+
+    def __init__(self, current: CvOut):
+        self.current = current
 
 
 class ProfileGone(Exception):
-    """The profile was deleted while the body was arriving (foreign key)."""
+    """The profile was deleted before the write was locked."""
 
 
 async def get_current(db: AsyncSession, profile_id: int) -> StudentCv | None:
@@ -37,30 +40,28 @@ async def get_with_content(db: AsyncSession, profile_id: int, cv_id: uuid.UUID) 
 
 
 async def create(db: AsyncSession, profile_id: int, name: str, fmt: CvFormat, content: bytes) -> StudentCv:
-    """Inserts and commits. The row is not read back: id and date are generated here."""
+    """Check and insert under the profile/state locks; do not read back any content."""
+    if await lock_profile_state(db, profile_id) is None:
+        await db.rollback()
+        raise ProfileGone
+    if (current := await get_current(db, profile_id)) is not None:
+        snapshot = CvOut.model_validate(current)
+        await db.rollback()
+        raise CvExists(snapshot)
     cv = StudentCv(profile_id=profile_id, file_name=name, format=fmt, size_bytes=len(content), content=content)
     db.add(cv)
-    try:
-        await db.commit()
-    except IntegrityError as error:
-        await db.rollback()
-        detail = str(error.orig)
-        if "student_cvs_profile_id_key" in detail:
-            raise CvExists from None
-        if "student_cvs_profile_id_fkey" in detail:
-            raise ProfileGone from None
-        raise
+    await db.commit()
     return cv
 
 
 async def replace(
     db: AsyncSession, profile_id: int, cv_id: uuid.UUID, name: str, fmt: CvFormat, content: bytes
 ) -> CvOut | None:
-    """One conditional UPDATE (research R5): None when `cv_id` is not the profile's current CV.
-
-    Under READ COMMITTED a concurrent replacement makes the second statement re-check its WHERE against the new id.
-    Nothing is read back; content is never loaded.
-    """
+    """Replace the CV and invalidate suggestions in the same transaction."""
+    state = await lock_profile_state(db, profile_id)
+    if state is None:
+        await db.rollback()
+        raise ProfileGone
     values = {
         "id": uuid.uuid4(),
         "file_name": name,
@@ -77,15 +78,24 @@ async def replace(
     if result.rowcount == 0:
         await db.rollback()
         return None
+    await invalidate_cv_suggestions(db, state, cv_id)
     await db.commit()
     return CvOut(**values)
 
 
 async def remove(db: AsyncSession, profile_id: int, cv_id: uuid.UUID) -> bool:
+    state = await lock_profile_state(db, profile_id)
+    if state is None:
+        await db.rollback()
+        return False
     result = await db.execute(
         delete(StudentCv)
         .where(StudentCv.id == cv_id, StudentCv.profile_id == profile_id)
         .execution_options(synchronize_session=False)
     )
+    if result.rowcount == 0:
+        await db.rollback()
+        return False
+    await invalidate_cv_suggestions(db, state, cv_id)
     await db.commit()
-    return result.rowcount > 0
+    return True

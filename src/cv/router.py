@@ -25,11 +25,11 @@ ProfileId = Annotated[int, Depends(require_student_profile(PROFILE_MESSAGE))]
 Db = Annotated[AsyncSession, Depends(get_session)]
 
 
-def _json(cv: StudentCv | None) -> dict | None:
+def _json(cv: StudentCv | CvOut | None) -> dict | None:
     return None if cv is None else CvOut.model_validate(cv).model_dump(mode="json")
 
 
-def cv_exists(current: StudentCv):
+def cv_exists(current: CvOut):
     return api_error(
         status.HTTP_409_CONFLICT, "cv_exists", "You already have a CV. Replace it instead.", cv=_json(current)
     )
@@ -48,7 +48,7 @@ def _unsupported():
     return api_error(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         "cv_format_unsupported",
-        "Upload a PDF or DOCX file. The file must match its extension.",
+        "Upload a PDF file. The file must match its extension.",
     )
 
 
@@ -106,15 +106,10 @@ async def upload_cv(request: Request, account: Student, _access: ProfileId, db: 
     profile_id = await student_profile_id(db, account.user.id)
     if profile_id is None:
         raise profile_required(PROFILE_MESSAGE)
-    if (current := await repository.get_current(db, profile_id)) is not None:
-        raise cv_exists(current)
     try:
         return await repository.create(db, profile_id, name, claimed, data)
-    except repository.CvExists:
-        current = await repository.get_current(db, profile_id)
-        if current is None:
-            raise
-        raise cv_exists(current) from None
+    except repository.CvExists as error:
+        raise cv_exists(error.current) from None
     except repository.ProfileGone:
         raise profile_required(PROFILE_MESSAGE) from None
 
@@ -127,7 +122,7 @@ async def download_cv(cv_id: uuid.UUID, profile_id: ProfileId, db: Db):
         raise cv_changed(await repository.get_current(db, profile_id))
     return RawResponse(
         content=cv.content,
-        media_type=formats.MEDIA_TYPES[cv.format],
+        media_type=formats.PDF_MEDIA_TYPE,
         headers={
             "Content-Disposition": formats.content_disposition(cv.file_name),
             "X-Content-Type-Options": "nosniff",
@@ -147,7 +142,10 @@ async def replace_cv(cv_id: uuid.UUID, request: Request, account: Student, _acce
     profile_id = await student_profile_id(db, account.user.id)
     if profile_id is None:
         raise profile_required(PROFILE_MESSAGE)
-    replaced = await repository.replace(db, profile_id, cv_id, name, claimed, data)
+    try:
+        replaced = await repository.replace(db, profile_id, cv_id, name, claimed, data)
+    except repository.ProfileGone:
+        raise profile_required(PROFILE_MESSAGE) from None
     if replaced is None:
         raise cv_changed(await repository.get_current(db, profile_id))
     return replaced

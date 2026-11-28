@@ -26,17 +26,17 @@ async def replace(client, account, cv_id, data, name: str = "new.pdf", **headers
 
 async def test_a_replacement_becomes_the_only_cv(client, db, student_with_profile):
     old = (await upload(client, student_with_profile, pdf_bytes(), "old.pdf")).json()
-    data = docx_bytes()
+    data = pdf_bytes(1000)
 
-    response = await replace(client, student_with_profile, old["id"], data, "new.docx")
+    response = await replace(client, student_with_profile, old["id"], data, "new.pdf")
     assert response.status_code == 200
     new = response.json()
     assert new["id"] != old["id"]
-    assert (new["file_name"], new["format"], new["size_bytes"]) == ("new.docx", "docx", len(data))
+    assert (new["file_name"], new["format"], new["size_bytes"]) == ("new.pdf", "pdf", len(data))
     assert new["uploaded_at"] >= old["uploaded_at"]
 
     (row,) = await stored(db)  # the old bytes are gone
-    assert (str(row.id), row.content, row.format.value) == (new["id"], data, "docx")
+    assert (str(row.id), row.content, row.format.value) == (new["id"], data, "pdf")
     assert (await client.get(CV_URL, headers=student_with_profile.headers)).json()["cv"] == new
 
 
@@ -63,7 +63,7 @@ async def test_exactly_five_megabytes_replace(client, student_with_profile):
         (b"", "new.pdf", "cv_empty", 422),
         (b"junk", "new.pdf", "cv_format_unsupported", 422),
         (docx_bytes(), "new.pdf", "cv_format_unsupported", 422),
-        (docx_bytes(members={"word/vbaProject.bin": b"x"}), "new.docx", "cv_format_unsupported", 422),
+        (docx_bytes(), "new.docx", "cv_format_unsupported", 422),
         (pdf_bytes(), "new.txt", "cv_format_unsupported", 422),
     ],
 )
