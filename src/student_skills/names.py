@@ -14,8 +14,8 @@ _LANGUAGE_KEYS = {skill_key(f'{name}{suffix}') for name in _LANGUAGES for suffix
 
 
 def normalize(name: str) -> str:
-    name = unicodedata.normalize('NFC', name)
-    return clean_name(''.join(c for c in name if unicodedata.category(c) not in {'Cc', 'Cf', 'Cs'}))
+    name = ''.join(c for c in name if unicodedata.category(c) not in {'Cc', 'Cf', 'Cs'})
+    return clean_name(unicodedata.normalize('NFC', name))
 
 
 def filter_suggestions(names: Iterable[str], saved: Iterable[str], known: Mapping[str, str]) -> list[str]:
