@@ -29,9 +29,9 @@ and the sanitized fixtures, never the network; Playwright + axe with a mocked AP
 
 ## Phase 1: Setup
 
-- [ ] T001 Dependencies: move `httpx` from the dev group to runtime and add `pypdfium2` in `pyproject.toml` with `uv add`,
+- [X] T001 Dependencies: move `httpx` from the dev group to runtime and add `pypdfium2` in `pyproject.toml` with `uv add`,
   updating `uv.lock`; no version bump here
-- [ ] T002 Settings in `src/config.py`: optional secret `scaledown_api_key: SecretStr | None = None` (env
+- [X] T002 Settings in `src/config.py`: optional secret `scaledown_api_key: SecretStr | None = None` (env
   `SCALEDOWN_API_KEY`); the endpoint is a constant in `src/student_skills/scaledown.py`, not a setting (R1, R2);
   `src/database.py` engine gets `hide_parameters=True`; `.env.example` gets a commented `SCALEDOWN_API_KEY=` line with a
   one-line explanation; `tests/conftest.py` forces the key empty

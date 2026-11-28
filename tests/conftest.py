@@ -12,6 +12,7 @@ if TEST_DATABASE_URL:
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
 os.environ.setdefault("RESEND_API_KEY", "re_test_key")
+os.environ["SCALEDOWN_API_KEY"] = ""
 os.environ["FRONTEND_ORIGIN"] = "http://localhost:5173"
 os.environ["ENVIRONMENT"] = "development"  # plain-HTTP test client: no Secure cookie flag
 
