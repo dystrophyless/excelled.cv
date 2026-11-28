@@ -77,6 +77,7 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
     gate: null as Promise<void> | null,
     heldGet: null as { release: () => void } | null,
     nextRun: 1,
+    rejections: [] as { reason: string; name?: string }[],
   };
   const puts: { skills_version: number; suggestions_version: number; skills: string[] }[] = [];
   const deletes: number[] = [];
@@ -129,6 +130,8 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
       const body = request.postDataJSON() as { skills_version: number; suggestions_version: number; skills: string[] };
       puts.push(body);
       if (await refuse(route, control.writeFailures.shift())) return;
+      const rejection = control.rejections.shift();
+      if (rejection) return err(route, 422, "skills_invalid", rejection);
       if (body.skills_version !== state.skills_version) return err(route, 409, "skills_changed", { state: snapshot() });
       const seen = new Set<string>();
       for (const raw of body.skills) {
@@ -202,6 +205,8 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
     optionQueries,
     failGet: (...kinds: Failure[]) => { control.getFailures.push(...kinds); },
     failWrite: (...kinds: Failure[]) => { control.writeFailures.push(...kinds); },
+    /** The next save is refused with 422 `skills_invalid` (the server checks again, FR-016). */
+    rejectSave: (reason: string, name?: string) => { control.rejections.push({ reason, name }); },
     failStart: (...kinds: StartFailure[]) => { control.startFailures.push(...kinds); },
     /** Holds every PUT / DELETE / POST answer until `release()`. */
     hold: () => {
@@ -240,5 +245,8 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
 }
 
 export const mockSkills = {
+  /** Default for every page that shows My profile: no skills, no suggestions, and the CV the spec's own mock decides on. */
+  none: (page: Page, overrides: Partial<ApiSkillsState> = {}) =>
+    page.route(/\/api\/student\/skills(\?.*)?$/, (r) => (r.request().method() === "GET" ? json(r, 200, stateFixture({ cv: null, ...overrides })) : r.fallback())),
   serverError: (page: Page) => page.route(/\/api\/student\/skills(\?.*)?$/, (r) => err(r, 500, "server_error")),
 };

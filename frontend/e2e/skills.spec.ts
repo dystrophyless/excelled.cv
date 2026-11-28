@@ -1,8 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoA11yViolations, trackConsoleErrors } from "./support/a11y";
-import { signedInAs as signedIn } from "./support/auth-api";
-import { mockStudentProfile } from "./support/profiles-api";
-import { skillsServer, skillsCvFixture, T0, type ApiOutcome, type ApiSkillsState } from "./support/skills-api";
+import { account, mockSignOut, signedInAs as signedIn } from "./support/auth-api";
+import { mockProfileCatalog, mockStudentProfile } from "./support/profiles-api";
+import { cvFixture, cvServer } from "./support/cv-api";
+import { mockOpportunities } from "./support/opportunities-api";
+import { skillsServer, skillsCvFixture, stateFixture, T0, type ApiOutcome, type ApiSkillsState } from "./support/skills-api";
 
 /*
  * Feature 007-cv-skills, US1 (find skills in the CV): the Skills page /app/profile/skills (ui-spec S2).
@@ -854,5 +856,282 @@ test.describe("US2 the field", () => {
     await page.getByRole("button", { name: "Add Docker" }).click();
     await expectNoA11yViolations(page);
     await expectNoHorizontalScroll(page);
+  });
+});
+
+/* ── US3: manage skills by hand; the profile section; sessions and accounts ─────────────────────────── */
+
+const section = (page: Page) => page.getByTestId("profile-skills-section");
+
+/** The profile page of a student with the given skills state (and, optionally, a stored CV for the CV block). */
+async function openProfile(page: Page, initial: Partial<ApiSkillsState> = {}, storedCv = false) {
+  await signedInAs(page, "student", EMAIL);
+  await mockProfileCatalog.ok(page);
+  await mockStudentProfile.ok(page);
+  const server = await skillsServer(page, initial);
+  const cv = await cvServer(page, storedCv ? cvFixture() : null);
+  await page.goto("/app/profile");
+  await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
+  return { server, cv };
+}
+
+test.describe("US3 by hand, without a CV", () => {
+  test("add, remove, save, reload: the list is stored; nothing about a CV is asked", async ({ page }) => {
+    const server = await open(page, { cv: null, skills: ["Python", "Git"] });
+    await addByHand(page, "Rust");
+    await addByHand(page, "SQL");
+    await page.getByRole("button", { name: "Remove Git" }).click();
+    await expect(bar(page)).toContainText("adding 2");
+    await expect(bar(page)).toContainText("removing 1");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toast(page)).toContainText("Skills saved");
+    expect(server.puts).toEqual([{ skills_version: 1, suggestions_version: 1, skills: ["Python", "Rust", "SQL"] }]);
+    expect(server.posts).toHaveLength(0);
+    await page.reload();
+    await expect(chips(page)).toHaveCount(3);
+    for (const name of ["Python", "Rust", "SQL"]) await expect(page.getByTestId("skills-list").locator(`[data-skill="${name}"]`)).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("removing every skill and saving stores an empty list", async ({ page }) => {
+    const server = await open(page, { cv: null, skills: ["Python"] });
+    await page.getByRole("button", { name: "Remove Python" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toast(page)).toContainText("Skills saved");
+    expect(server.puts[0].skills).toEqual([]);
+    await expect(page.getByTestId("skills-empty")).toHaveText("No skills yet. Type one above.");
+  });
+
+  test("30 skills typed one by one: the thirtieth disables the field, Save stores all 30, a reload shows them", async ({ page }) => {
+    const server = await open(page, { cv: null });
+    for (const name of THIRTY) await addByHand(page, name);
+    await expect(chips(page)).toHaveCount(30);
+    await expect(field(page)).toBeDisabled();
+    await expect(page.getByTestId("skills-count")).toBeFocused();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toast(page)).toContainText("Skills saved");
+    expect(server.puts[0].skills).toEqual(THIRTY);
+    await page.reload();
+    await expect(chips(page)).toHaveCount(30);
+    await expect(field(page)).toBeDisabled();
+  });
+
+  for (const [reason, name, text] of [
+    ["duplicate", "Python", "Python is already in your list."],
+    ["too_long", "x".repeat(41), "Use 40 characters or fewer. This name has 41."],
+    ["too_many", "Rust", "A profile holds up to 30 skills. Remove one to add another."],
+    ["empty", "", "Enter a skill name."],
+  ] as const) {
+    test(`the server refuses a save with ${reason}: the message under the field, the draft stays, nothing is stored`, async ({ page }) => {
+      const server = await open(page, { cv: null, skills: ["Python"] });
+      await addByHand(page, "Rust");
+      server.rejectSave(reason, name);
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(card(page)).toContainText(text);
+      await expect(page.getByTestId("skills-save-error")).toBeVisible();
+      await expect(chips(page)).toHaveCount(2);
+      await expect(bar(page)).toBeVisible();
+      expect(server.state.skills).toEqual(["Python"]);
+    });
+  }
+
+  test("a malformed save is a plain failed save", async ({ page }) => {
+    const server = await open(page, { cv: null, skills: ["Python"] });
+    await addByHand(page, "Rust");
+    server.rejectSave("malformed");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("skills-save-error")).toBeVisible();
+    await expect(chips(page)).toHaveCount(2);
+  });
+
+  test("empty text never reaches the server: Enter in an empty field does nothing", async ({ page }) => {
+    const server = await open(page, { cv: null });
+    await field(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(chips(page)).toHaveCount(0);
+    await expect(bar(page)).toHaveCount(0);
+    expect(server.puts).toHaveLength(0);
+  });
+});
+
+test.describe("US3 the Skills section of My profile (S1)", () => {
+  test("skills: plain chips and Edit skills; no nudge; the owner panel has no Coming soon row", async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    await openProfile(page, { skills: ["Python", "SQL", "Git"] });
+    await expect(page.getByTestId("profile-skills").getByRole("listitem")).toHaveCount(3);
+    await expect(section(page).getByRole("button", { name: "Edit skills" })).toBeVisible();
+    await expect(page.getByTestId("profile-skills-waiting")).toHaveCount(0);
+    await expect(page.getByText("Coming soon")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+    await section(page).getByRole("button", { name: "Edit skills" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/skills$/);
+    expect(errors).toEqual([]);
+  });
+
+  test("none, with a CV: the invitation mentions the CV; Add skills leads to the page", async ({ page }) => {
+    await openProfile(page, { skills: [], cv: skillsCvFixture() });
+    await expect(page.getByTestId("profile-skills-empty")).toContainText("Type them yourself, or let Novio suggest some from your CV.");
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Add skills" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/skills$/);
+  });
+
+  test("none, without a CV: the other invitation", async ({ page }) => {
+    await openProfile(page, { skills: [], cv: null });
+    await expect(page.getByTestId("profile-skills-empty")).toContainText("There are no levels, just yes or no.");
+  });
+
+  test("suggestions waiting: the pointer with the count, never chips; Review skills leads to the page", async ({ page }) => {
+    await openProfile(page, { skills: ["Python"], suggestions: SUGGESTED });
+    const waiting = page.getByTestId("profile-skills-waiting");
+    await expect(waiting).toContainText("5 skills found in your CV");
+    await expect(waiting).toContainText("They aren't on your profile until you review and save them.");
+    await expect(page.getByTestId("profile-skills").getByRole("listitem")).toHaveCount(1);
+    await expect(section(page)).not.toContainText("Docker");
+    await expectNoA11yViolations(page);
+    await waiting.getByRole("button", { name: "Review skills" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/skills$/);
+  });
+
+  test("suggestions only: the pointer alone, no empty invitation", async ({ page }) => {
+    await openProfile(page, { skills: [], suggestions: ["Docker"] });
+    await expect(page.getByTestId("profile-skills-waiting")).toContainText("1 skill found in your CV");
+    await expect(page.getByTestId("profile-skills-empty")).toHaveCount(0);
+  });
+
+  test("loading: pill skeletons while the rest of the page is real", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+    await mockStudentProfile.ok(page);
+    await skillsServer(page, { skills: ["Python"] });
+    let open!: () => void;
+    const gate = new Promise<void>((r) => { open = r; });
+    await page.route(/\/api\/student\/skills(\?.*)?$/, async (route) => {
+      if (route.request().method() === "GET") await gate;
+      return route.fallback();
+    });
+    await page.goto("/app/profile");
+    await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
+    await expect(page.getByTestId("profile-skills-loading")).toBeVisible();
+    open();
+    await expect(page.getByTestId("profile-skills")).toBeVisible();
+  });
+
+  test("load error: an inline alert with Try again, never 'no skills'; the profile stays usable", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+    await mockStudentProfile.ok(page);
+    const server = await skillsServer(page, { skills: ["Python"] });
+    server.failGet("server", "server");
+    await page.goto("/app/profile");
+    await expect(page.getByTestId("profile-skills-error")).toContainText("Couldn't load your skills");
+    await expect(page.getByTestId("profile-skills-empty")).toHaveCount(0);
+    await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByTestId("profile-skills")).toContainText("Python");
+  });
+
+  test("removing the CV removes the nudge: the skills are read again", async ({ page }) => {
+    const { server } = await openProfile(page, { skills: ["Python"], suggestions: SUGGESTED }, true);
+    await expect(page.getByTestId("profile-skills-waiting")).toBeVisible();
+    const reads = server.gets.length;
+    // the server deletes a removed CV's suggestions together with it
+    server.elsewhere({ cv: null, suggestions: [], suggestions_version: 2 });
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByRole("button", { name: "Remove CV" }).click();
+    await expect(page.getByTestId("cv-none")).toBeVisible();
+    await expect(page.getByTestId("profile-skills-waiting")).toHaveCount(0);
+    expect(server.gets.length).toBeGreaterThan(reads);
+    await expect(page.getByTestId("profile-skills")).toContainText("Python");
+  });
+
+  test("the session ended: a 401 on the skills read sends the profile to sign-in like the rest of the app", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+    await mockStudentProfile.ok(page);
+    const server = await skillsServer(page);
+    server.failGet("unauthorized");
+    await mockSignOut.ok(page);
+    await page.goto("/app/profile");
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+});
+
+test.describe("session and account", () => {
+  test("session expiry on the Skills page shows no data of the account", async ({ page }) => {
+    const server = await open(page, { skills: ["Python-A-Only"], suggestions: ["Docker-A-Only"] });
+    await expect(page.getByTestId("skills-list")).toContainText("Python-A-Only");
+    server.failWrite("unauthorized");
+    await addByHand(page, "Rust");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("skills-session-ended")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("Python-A-Only");
+    await expect(page.locator("body")).not.toContainText("Docker-A-Only");
+    await expect(dialog(page)).toHaveCount(0);
+  });
+
+  test("account switch: after A signs out and B signs in, A's data is never shown, not even while B's is loading", async ({ page }) => {
+    test.skip(page.viewportSize()!.width < 1024, "the account menu is in the header on desktop only");
+    const A = { ...account("student", "maya@sdu.edu.kz"), id: 42 };
+    const B = { ...account("student", "dana@sdu.edu.kz"), id: 43 };
+    let current: typeof A | null = A;
+    const A_DATA = { skills: ["Python-A-Only"], suggestions: ["Docker-A-Only"], cv: skillsCvFixture({ file_name: "A_private_CV.pdf" }) };
+    const B_DATA = { skills: ["Figma-B-Only"], suggestions: [], cv: null };
+
+    await signedIn(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+    await mockStudentProfile.ok(page);
+    await mockSignOut.ok(page);
+    await mockOpportunities.empty(page);
+    await page.route("**/api/auth/me", (r) =>
+      current
+        ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ account: current }) })
+        : r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ detail: { code: "not_signed_in", message: "x" } }) }));
+    await page.route("**/api/auth/sign-out", (r) => {
+      current = null;
+      return r.fulfill({ status: 204 });
+    });
+    await page.route("**/api/auth/token", (r) => {
+      current = B;
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ account: B }) });
+    });
+    // one skills endpoint that answers by who is signed in; B's answer is held until released
+    let releaseB!: () => void;
+    const gateB = new Promise<void>((r) => { releaseB = r; });
+    await page.route(/\/api\/student\/skills(\?.*)?$/, async (route) => {
+      const who = current?.id;
+      if (who === 43) await gateB;
+      const data = who === 43 ? B_DATA : A_DATA;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...stateFixture(data), skills_version: who === 43 ? 7 : 1 }) });
+    });
+
+    await page.goto("/app/profile/skills");
+    await expect(page.getByTestId("skills-list")).toContainText("Python-A-Only");
+    await expect(page.getByTestId("skills-file")).toContainText("A_private_CV.pdf");
+
+    await page.getByTestId("account-menu").click();
+    await page.getByRole("menuitem", { name: /log out|sign out/i }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.getByLabel("Email").fill("dana@sdu.edu.kz");
+    await page.getByLabel("Password", { exact: true }).fill("Correct-horse-9");
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page).toHaveURL(/\/app\/opportunities$/);
+
+    // client-side to the Skills page: nothing but a cache could show A's data while B's read is held
+    await page.evaluate(() => {
+      history.pushState({}, "", "/app/profile/skills");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await expect(page.locator("[aria-busy=true]")).toHaveCount(2); // both containers are skeletons
+    await expect(page.locator("body")).not.toContainText("Python-A-Only");
+    await expect(page.locator("body")).not.toContainText("Docker-A-Only");
+    await expect(page.locator("body")).not.toContainText("A_private_CV");
+    releaseB();
+    await expect(page.getByTestId("skills-list")).toContainText("Figma-B-Only");
+    await expect(page.locator("body")).not.toContainText("Python-A-Only");
+    await expect(page.getByTestId("skills-no-cv")).toBeVisible();
+    await expectNoA11yViolations(page);
   });
 });

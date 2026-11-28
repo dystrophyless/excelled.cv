@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockSkills as mockStudentSkills } from "./support/skills-api";
 import { expectNoA11yViolations } from "./support/a11y";
 import { mockCv } from "./support/cv-api";
 import { mockSignOut, signedInAs, signedOut } from "./support/auth-api";
@@ -423,6 +424,7 @@ test.describe("S2 My profile", () => {
   test("loading shows the skeleton with Edit disabled", async ({ page }) => {
     let release!: () => void;
     const held = new Promise<void>((r) => { release = r; });
+    await mockStudentSkills.none(page); // 007: My profile also asks for the skills
     await page.route("**/api/student/profile", async (r) => {
       await held;
       await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(studentProfileFixture()) });
