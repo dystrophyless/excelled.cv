@@ -140,7 +140,8 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - The analysis is started twice, or in two tabs: one analysis runs, and it counts once.
 - The daily limit is reached: the student is told when analysis is available again; adding by hand still works.
 - The AI service is not configured or out of funds: analysis says it is unavailable, without technical details.
-- The page is closed during analysis: a finished result waits for review; an unfinished one leaves no trace.
+- The page is closed during analysis: a finished result waits for review; an unfinished one ends as failed by the 60-second
+  limit and changes nothing.
 - Skills cannot be loaded: the rest of the profile is usable, with a retry, without claiming there are none.
 - The session ends: the student is led to sign in; saved data is unchanged.
 
@@ -162,16 +163,19 @@ A student sees, adds and removes skills in the profile, with or without a CV.
   or answer cannot harm the service.
 - **FR-007**: Suggestions MUST be 1 to 40 characters, unique regardless of letter case and spacing, not already in the profile,
   at most 50, and unselected at first. Names of skills the platform knows MUST be used in their known form.
-- **FR-008**: An unreadable file MUST have its own message, different from a service failure, and MUST change nothing. A file
-  that can be recognised as unreadable before sending MUST NOT be sent.
+- **FR-008**: A file that cannot be opened (password, damaged) or is too long MUST have its own message, different from a
+  service failure, and MUST change nothing; when this is known before sending, it MUST NOT be sent. A file the service reads
+  without finding skills (for example a blank page) is "nothing found", not an error. A scan is not refused for lacking text.
 - **FR-024**: Uploading and replacing a CV MUST accept only PDF, checked as in 006 with the same size limit; every text that
   names the accepted formats MUST say PDF only.
 - **FR-025**: The database upgrade of this version MUST permanently delete stored DOCX files and nothing else, report how
   many, and be safe to run again. The release notes MUST announce the deletion.
-- **FR-009**: An analysis MUST end within 60 seconds, as a success or an error; a failed one MUST change nothing.
-- **FR-010**: A student MUST be able to start at most 5 analyses in any 24 hours, one at a time. Analyses that were never
-  sent to the AI service MUST NOT count.
-- **FR-011**: A result MUST be kept only if the CV that was analysed is still the current one.
+- **FR-009**: An analysis MUST end within 60 seconds from its start, as a success or an error, also when the server restarts
+  meanwhile; a failed one MUST change nothing.
+- **FR-010**: A student MUST be able to have at most 5 analyses sent in any 24 hours, one at a time. Analyses that were never
+  sent to the AI service MUST NOT count; one whose delivery is unknown counts.
+- **FR-011**: A result MUST be kept only if the CV that was analysed is still the current one; the file MUST NOT be sent after
+  the CV was replaced or removed or the profile deleted.
 
 **Skills and suggestions**
 
@@ -216,9 +220,7 @@ A student sees, adds and removes skills in the profile, with or without a CV.
   the notice should be reviewed by a lawyer before the platform has real users.
 - The owner provides the ScaleDown key in the server's `.env`; it never reaches the browser, the repository or the logs.
 - Automated tests use a stand-in for the AI service. SC-002 is measured separately with the owner's key and invented CVs.
-- The chosen model has one provider: while it is down, analysis is unavailable. A check through
-  OpenRouter with the text of three short
-  invented CVs found 39 of 40 expected skills (English 13 of 13, Russian 14 of 14, Kazakh 12 of 13); files are not
-  checked yet.
+- The chosen model has one provider: while it is down, analysis is unavailable. The check of 2026-11-25 with invented PDFs is
+  recorded in Clarifications.
 - Employer access, matching, profile analysis, skill levels, onboarding steps and
   text recognition of our own are out of scope.

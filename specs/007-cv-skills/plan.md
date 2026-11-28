@@ -39,7 +39,7 @@ key stays on the server; English UI
 | Principle | Status |
 |---|---|
 | I. Spec-driven delivery | Pass: the spec is approved |
-| II. One design system | Pass: Form and Detail archetypes, existing Combobox / Tag; no new archetype expected |
+| II. One design system | Pass: Detail (own profile) structure and Modal, kit components only; no new archetype (ui-spec approved 2026-11-28) |
 | III. Owner approves design | Pass: `/speckit-design` follows this plan |
 | IV. Every state designed | Pass: states listed below |
 | V. Verify, then claim | Pass: [quickstart.md](./quickstart.md) |
@@ -51,7 +51,7 @@ Re-checked after Phase 1: no violations.
 | Screen | Route | Role | Archetype (proposed) | API it needs |
 |--------|-------|------|----------------------|--------------|
 | S1 Skills section on My profile (changed) | `/app/profile` | Student | Detail (own profile) | `GET /student/skills` |
-| S2 Skills: find, review, edit | `/app/profile/skills` | Student | Form | [skills-api.md](./contracts/skills-api.md) |
+| S2 Skills: find, review, edit | `/app/profile/skills` | Student | Detail (own profile) structure | [skills-api.md](./contracts/skills-api.md) |
 | S2a Leave with unsaved changes | dialog on S2 | Student | — | — |
 | S2b Dismiss suggestions | dialog on S2 | Student | — | `DELETE …/suggestions` |
 | S3 CV block, PDF only (changed 006 S1) | `/app/profile` | Student | Detail | existing |
@@ -88,13 +88,18 @@ specs/007-cv-skills/
 
 ```text
 src/student_skills/{__init__,models,schemas,repository,router,analysis,scaledown,pdf_check,names}.py
+tests/student_skills/fixtures/                             # sanitized service answers (research R1)
 src/cv/{formats,models,repository,router,schemas}.py       # PDF only; suggestions deleted with the CV
 src/config.py, src/main.py, src/models.py, src/scripts/create_tables.py, .env.example
 tests/student_skills/, tests/cv/, tests/conftest.py
-frontend/src/features/skills/{api,hooks,model,mocks}.ts, SkillsPage.tsx, views/
+frontend/src/features/skills/{api,hooks,model,mocks}.ts
+frontend/src/features/skills/SkillsPage.tsx
+frontend/src/features/skills/views/                         # approved views
 frontend/src/features/profiles/, frontend/src/features/cv/
 frontend/src/prototypes/007-cv-skills.tsx
-frontend/e2e/skills.spec.ts, frontend/e2e/{cv,profiles}.spec.ts
+frontend/e2e/skills.spec.ts, frontend/e2e/{cv,profiles,opportunities}.spec.ts
+frontend/e2e/support/{skills-api,cv-api,profiles-api}.ts
+frontend/src/pages/styleguide/templates/form.tsx            # accepted formats sample
 design-system/ia.md, README.md, CHANGELOG.md, specs/backlog.md, specs/006-cv (PDF-only note)
 pyproject.toml, uv.lock, frontend/package.json, frontend/package-lock.json   # 0.8.0
 ```

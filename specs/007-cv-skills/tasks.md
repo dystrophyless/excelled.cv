@@ -9,8 +9,8 @@ description: "Task list for 007-cv-skills: CV Skills"
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/skills-api.md, quickstart.md, ui-spec.md
 (**Approved 2026-11-28**)
 
-**Tests**: REQUIRED (constitution IV, V): API tests on `novio_test` (`TEST_DATABASE_URL`) with a stand-in AI client, never the
-network; Playwright + axe with a mocked API per story, one suite at a time in the foreground.
+**Tests**: REQUIRED (constitution IV, V): API tests on `novio_test` (`TEST_DATABASE_URL`) with an injected `httpx.MockTransport`
+and the sanitized fixtures, never the network; Playwright + axe with a mocked API per story, one suite at a time in the foreground.
 
 ## Novio UI rules for tasks
 
@@ -19,6 +19,9 @@ network; Playwright + axe with a mocked API per story, one suite at a time in th
   Screens: ui-spec S1 (profile section), S2 (skills page) with S2a / S2b dialogs, S3 (CV block). Tasks marked
   **(ui-builder)** go to the `ui-builder` agent; tasks marked **(sol)** go to `implementer-sol`; the rest to `implementer`.
 - Invented data only. The real AI service is never called by tests or agents.
+- Rules that apply to every task: lock order and versions research R5; names research R8; no-store on every
+  `/api/student/skills` response; nothing from students enters the shared `skills` table (R9); no key, file, name or service
+  body in logs (R2, R7).
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -27,120 +30,141 @@ network; Playwright + axe with a mocked API per story, one suite at a time in th
 ## Phase 1: Setup
 
 - [ ] T001 Dependencies: move `httpx` from the dev group to runtime and add `pypdfium2` in `pyproject.toml` with `uv add`,
-  updating `uv.lock`; nothing else changes version here
-- [ ] T002 Settings in `src/config.py`: optional secret `scaledown_api_key: SecretStr | None = None` (env `SCALEDOWN_API_KEY`),
-  `scaledown_url` default `https://api.scaledown.xyz/v1/chat/completions`; `.env.example` gets a commented
-  `SCALEDOWN_API_KEY=` line with a one-line explanation; `tests/conftest.py` forces it empty (research R2)
+  updating `uv.lock`; no version bump here
+- [ ] T002 Settings in `src/config.py`: optional secret `scaledown_api_key: SecretStr | None = None` (env
+  `SCALEDOWN_API_KEY`); the endpoint is a constant in `src/student_skills/scaledown.py`, not a setting (R1, R2);
+  `src/database.py` engine gets `hide_parameters=True`; `.env.example` gets a commented `SCALEDOWN_API_KEY=` line with a
+  one-line explanation; `tests/conftest.py` forces the key empty
 
 ## Phase 2: Foundational
 
 - [ ] T003 (sol) Models in `src/student_skills/models.py`, registered in `src/models.py`, `src/scripts/create_tables.py`,
   `tests/conftest.py`, exactly per data-model.md: `student_skills` (PK `profile_id`+`key`; `key` varchar(80) =
-  `skill_key(name)`; `name` varchar(40) not null, not empty; `position` smallint 0..29); `student_skill_suggestions` (same,
-  `position` 0..49, plus `cv_id` uuid); `student_skill_states` (`profile_id` PK, `version` integer not null default 1);
-  `cv_analyses` (`id` uuid PK from the application; `profile_id` indexed; `cv_id` uuid without FK; `started_at` timestamptz
-  not null; `sent_at` and `finished_at` nullable; `outcome` enum `cv_analysis_outcome` (`found`, `nothing_found`, `protected`,
-  `unreadable`, `too_long`, `cv_changed`, `unavailable`, `failed`) nullable; partial unique index on `profile_id` where
-  `finished_at IS NULL`); every FK to `student_profiles.id` `ON DELETE CASCADE`; no reference to the shared `skills` table (R9)
-- [ ] T004 (sol) PDF only (research R10): `src/cv/formats.py` accepts only `.pdf` with PDF content; error message "Upload a PDF
-  file. The file must match its extension."; `GET /api/student/cv` returns `limits.formats: ["pdf"]`; `create_tables` deletes
-  `student_cvs` rows with `format = 'docx'`, prints how many, then adds check `ck_student_cvs_pdf` (`format = 'pdf'`); both
-  steps idempotent; update `tests/cv/*` (DOCX now refused with 422 `cv_format_unsupported`; the upgrade deletes only DOCX rows,
-  reports the count, a second run reports 0, PDF rows byte-identical)
-- [ ] T005 [P] `src/student_skills/names.py` with unit tests in `tests/student_skills/test_names.py` (R8): NFC, control and
-  invisible characters removed, `clean_name`, empty and over 40 characters dropped, duplicates by `skill_key`, spoken
-  languages (English, Russian, Kazakh forms) dropped, names already in the profile dropped, the known spelling from `skills`
-  used, first 50 in order received
-- [ ] T006 [P] `src/student_skills/scaledown.py` with unit tests (R1, R7): one async call through `httpx` to the configured URL
-  with `x-api-key`, model `extract`, base64 `document`, `document_mime_type: application/pdf`, the placeholder message and the
-  four-field schema; no redirects; answer over 1 MB or of the wrong shape = `failed`; status mapping exactly as research R7;
-  the key, the file and the service's body are never logged; an interface the tests replace (no network in tests)
-- [ ] T007 [P] (sol) `src/student_skills/pdf_check.py` with tests (R3): child process with `pypdfium2`, run through
-  `subprocess.run` in a thread, 10 s limit then killed, at most two at a time, no rendering; returns page count or `protected`
-  / `unreadable`; over 10 pages = `too_long`; tests with invented PDFs generated in the test (normal, password, damaged, 11
-  pages, permissions-only restriction which must pass)
-- [ ] T008 (sol) `src/student_skills/repository.py`: every writer locks the `student_skill_states` row first (`FOR UPDATE`,
-  inserted with `ON CONFLICT DO NOTHING`) in one lock order (R5); state read for `GET` (contract `State`, including `running`
-  with `started_at` / `sent_at`, `now`, `last`, `remaining`, `resets_at`); CV replace and remove in `src/cv/repository.py`
-  delete the profile's suggestions and bump the version in the same transaction
+  `skill_key(name)`; `name` varchar(40) not null; `position` smallint 0..29); `student_skill_suggestions` (same, `position`
+  0..49, plus `cv_id` uuid); `student_skill_states` (`profile_id` PK; `skills_version` and `suggestions_version` integer not
+  null default 1); `cv_analyses` (`id` uuid PK from the application; `profile_id` indexed; `cv_id` uuid without FK;
+  `started_at` and `deadline_at` timestamptz not null; `sent_at`, `finished_at` nullable; `outcome` enum `cv_analysis_outcome`
+  (`found`, `nothing_found`, `protected`, `unreadable`, `too_long`, `cv_changed`, `unavailable`, `failed`) nullable; check
+  `(finished_at IS NULL) = (outcome IS NULL)`; partial unique index on `profile_id` where `finished_at IS NULL`); every FK to
+  `student_profiles.id` `ON DELETE CASCADE`; no reference to the shared `skills` table
+- [ ] T004 (sol) PDF only and the DOCX deletion (research R10): `src/cv/formats.py` and `src/cv/router.py` accept only `.pdf`
+  with PDF content, message "Upload a PDF file. The file must match its extension.", `limits.formats: ["pdf"]`; `StudentCv`
+  declares `CheckConstraint("format = 'pdf'", name="ck_student_cvs_pdf")`; `create_tables` upgrade in one transaction with
+  `LOCK TABLE student_cvs IN EXCLUSIVE MODE`: delete DOCX rows, add the check if missing, print the count after commit, roll
+  back everything on error; enum label kept. Tests in `tests/cv/`: DOCX refused (422 `cv_format_unsupported`); a legacy-shaped
+  table on `novio_test` (constraint dropped, a DOCX and a PDF row inserted with raw SQL) → first run deletes 1 and adds the
+  check, PDF row and profile byte-identical, second run deletes 0; a fresh `create_all` database is a no-op; a failing DDL step
+  leaves the DOCX row in place
+- [ ] T005 [P] `src/student_skills/names.py` with unit tests `tests/student_skills/test_names.py` (research R8): `normalize`
+  (NFC, Cc/Cf/Cs removed, whitespace collapsed, trimmed; length in code points); suggestion filter (spoken languages in every
+  listed form, already saved, known spelling from `skills`, first 50, order kept); instruction-like text in names is just a name
+- [ ] T006 [P] `src/student_skills/scaledown.py` with unit tests (research R1, R7): request exactly as R1 through a client built
+  with `verify=True, follow_redirects=False, trust_env=False` and an injectable transport; streamed answer refused at 1 MB raw
+  or decoded before parsing; parsing of the fixture shapes in `tests/student_skills/fixtures/` (found, empty entities, password
+  422, other 422, wrong shape); outcome mapping exactly as the R7 table; a transport-level test decodes the sent document and
+  checks it equals the invented PDF, the URL is the constant, and no file name, email, account or profile id is in the request;
+  failures are logged by type only
+- [ ] T007 [P] (sol) `src/student_skills/pdf_check.py` with tests (research R3): child process with `pypdfium2` via
+  `subprocess.run` in a thread; minimal environment (no database URL, keys or secrets — asserted in a test); 10 s wall clock then
+  killed; process-wide limit of two; Linux `RLIMIT_AS` 512 MB and `RLIMIT_CPU` 10 s; results for invented PDFs generated in the
+  test: normal, password, damaged, 11 pages, permissions-only restriction (passes), image-only scan (passes)
+- [ ] T008 (sol) `src/student_skills/repository.py` and changes in `src/cv/repository.py` / `src/cv/router.py`: helpers that take
+  the locks in the R5 order; the `State` snapshot in one `REPEATABLE READ, READ ONLY` transaction with every contract field
+  (`cv` with size and date, `running` with id, `last` rules, `remaining`, `resets_at`, `now`); CV upload, replace and remove use
+  the same lock order; replace and remove delete the CV's suggestions and bump `suggestions_version` in the same transaction
 
 ## Phase 3: User Story 1 - Find skills in the CV (P1) 🎯 MVP
 
 **Independent test**: upload a readable PDF, start, see suggestions; profile skills unchanged; unreadable files and service
 errors change nothing.
 
-- [ ] T009 [US1] (sol) `src/student_skills/analysis.py` (R4, R6): `POST /api/student/skills/analysis` validates in contract
-  order (access, key, current CV, running, limits: 5 sent and 20 started in 24 h, `resets_at`), inserts the row, starts an
-  in-process task, returns 202; the task releases the connection during the check and the call, sets `sent_at` under the lock
-  right before sending, enforces 55 s overall, finishes under the lock comparing the current CV id (`cv_changed`) and
-  recomputing suggestions against current skills; unfinished after 75 s counts as `failed`; shutdown cancels tasks; rows
-  older than 24 h deleted on the next start; logs hold only id, outcome and duration
-- [ ] T010 [US1] Router `src/student_skills/router.py` + `schemas.py`, registered in `src/main.py` under `/api/student/skills`:
-  `GET` and `POST /analysis` exactly per contracts/skills-api.md, `Cache-Control: no-store`, 503 `analysis_unavailable` without
-  a key, errors `{detail: {code, message, ...}}`
-- [ ] T011 [US1] API tests `tests/student_skills/test_analysis.py` and `test_access.py` with the stand-in client: every status
-  and code of the POST; outcomes mapping (R7); a check failure is not sent and not counted; limits and `resets_at`; two starts
-  at once give one analysis; CV replaced or removed during the call gives `cv_changed` and keeps nothing; stuck row after 75 s;
-  suggestions skip skills already saved and spoken languages; `running` / `now` in GET; guest 401, employer 403, no profile
-  403, other student never sees data, foreign origin 403; profile deletion removes skills, suggestions and analyses
-- [ ] T012 [US1] (ui-builder) `frontend/src/features/skills/{api,hooks}.ts` and `SkillsPage.tsx`, route `/app/profile/skills` in
-  `frontend/src/app/router.tsx`: wire ui-spec S2 (states, outcomes, limit, not available, running with `started_at` /
-  `sent_at` / `now`, polling every 1.5 s while running, phone scroll-into-view) to the real API; API mapping as ui-spec §4
+- [ ] T009 [US1] (sol) Analysis service `src/student_skills/analysis.py` (research R4, R6): start (insert with `deadline_at`,
+  commit, then schedule on a task-owned session; tasks kept on `app.state` and cancelled and awaited in the lifespan of
+  `src/main.py` before the engine is disposed); admission limit 4 (`analysis_busy`); check → locked dispatch claim → call with
+  the remaining time → conditional finish on job id, unfinished and deadline; retirement of expired rows; counting and
+  `resets_at`; pruning of finished rows older than 24 h; `sent_at` cleared only on a connect error before sending
+- [ ] T010 [US1] (sol) Router `src/student_skills/router.py` + `schemas.py`, registered in `src/main.py` under
+  `/api/student/skills`: `GET /` and `POST /analysis` exactly per contracts/skills-api.md (order of checks, every 409/429 body
+  with `state`, 503 codes); `Cache-Control: no-store` on every response under the base, also errors from the origin middleware,
+  the session dependency and validation
+- [ ] T011 [US1] API tests `tests/student_skills/test_analysis.py` and `test_access.py` with the injected transport and a
+  controllable clock: every POST status and code; outcome mapping; failed checks not sent and not counted; CV replaced,
+  removed or profile deleted **before** the dispatch claim → not sent, `cv_changed` or gone; CV replaced **during** the call →
+  `cv_changed`, nothing kept; a late finish after the deadline or after a new start is discarded; expired row reported as
+  `failed` by GET and retired by POST; restart recovery (row left unfinished); two starts at once → one analysis; window edges
+  of the limit and `resets_at`; connect error not counted, timeout counted; a failed analysis keeps older suggestions; empty
+  entities clear them; guest 401, employer 403, no profile 403, other student never sees data, foreign origin 403 with
+  no-store; profile and account deletion remove skills, suggestions and analyses; the shared `skills` table is unchanged
+- [ ] T012 [US1] (ui-builder) `frontend/src/features/skills/{api,hooks}.ts` and `frontend/src/features/skills/SkillsPage.tsx`,
+  route `/app/profile/skills` under the student layout and profile guard in `frontend/src/app/router.tsx`: wire ui-spec S2
+  (load, retry, session ended, running with `started_at` / `sent_at` / `now`, polling every 1.5 s while running, every
+  outcome, limit, not available, busy, phone scroll-into-view) per research R11 (account-scoped keys, panel and foot priority,
+  ignoring stale responses, 409 `analysis_running` adoption, the failed-with-older-suggestions toast)
 - [ ] T013 [US1] (ui-builder) `frontend/e2e/skills.spec.ts` + `frontend/e2e/support/skills-api.ts`: find → running (both phases,
-  reload continues the timer) → suggestions; every outcome; limit; not available; no CV; notice visible beside Find skills;
-  reduced motion; axe; desktop and mobile
+  reload continues the timer) → suggestions; every outcome; fifth result plus limit; failure with older suggestions; busy;
+  not available; no CV; notice visible beside Find skills; load error and retry; session ended; reduced motion; axe; desktop
+  and mobile
 
 ## Phase 4: User Story 2 - Review the suggestions (P1)
 
 **Independent test**: with suggestions waiting, keep some, correct one, add one, save, reload; cancel, failed save, other tab.
 
-- [ ] T014 [US2] (sol) `PUT /api/student/skills` and `DELETE /api/student/skills/suggestions?version=` per contract: names
-  cleaned, 422 `skills_invalid` with `reason` (`empty`, `too_long`, `duplicate`, `too_many`) and `name`; 409 `skills_changed`
-  with `state` on a stale version; all-or-nothing; suggestions cleared on save; profile form version untouched (FR-018)
-- [ ] T015 [US2] Tests `tests/student_skills/test_save.py`: every refusal; saved list exactly as sent and ordered; stale version;
-  concurrent saves; save during an analysis; dismiss; profile edit and skills save in either order do not conflict
-- [ ] T016 [US2] (ui-builder) S2 review wiring: pick, Select all / Add n, ✕ back to the panel, Save, Discard, Dismiss all (S2b),
-  leave guard (S2a: router blocker and `beforeunload`), save failed, changed elsewhere, toasts; after Save and after Discard
-  changes move focus to `skills-count` (ui-spec §5 open point)
-- [ ] T017 [US2] (ui-builder) e2e in `frontend/e2e/skills.spec.ts`: review flow and reload, correct-a-suggestion, failed save
-  keeps choices, 409 shows the current state, leave and discard dialogs, dismiss and its failure, focus after each action, axe
+- [ ] T014 [US2] (sol) `PUT /api/student/skills` and `DELETE /api/student/skills/suggestions?suggestions_version=` per contract
+  and research R5: `normalize` then 422 `skills_invalid` (`empty`, `too_long`, `duplicate`, `too_many`, `malformed`, with
+  `name`); 409 `skills_changed` / `suggestions_changed` with `state`; a stale `suggestions_version` on PUT saves and keeps the
+  newer suggestions; all-or-nothing; profile form version untouched (FR-018)
+- [ ] T015 [US2] Tests `tests/student_skills/test_save.py`: every refusal and malformed body (wrong types, NUL, 101 names, 201
+  characters); order kept; stale versions; save before and after an analysis finishes, in both orders; concurrent saves;
+  dismiss and its conflict; profile edit and skills save in either order; access for PUT and DELETE (guest, employer, no
+  profile, other student, foreign origin, all with no-store); the shared `skills` table unchanged after saving own names
+- [ ] T016 [US2] (ui-builder) S2 wiring of the field (add, own value, duplicate / too long / limit messages, half-typed text
+  kept, 30-skill disabled field, code-point length in `frontend/src/features/skills/model.ts`) and review: pick, Select all /
+  Add n, ✕ back to the panel, Save, Discard, Dismiss all (S2b; rejecting everything uses it), leave guard (S2a: router blocker
+  and `beforeunload`, not on session end), save failed keeps the draft, 409 per research R11, toasts; after Save and after
+  Discard changes focus moves to `skills-count` (ui-spec §5). Depends on T014 for the mutation shapes
+- [ ] T017 [US2] (ui-builder) e2e in `frontend/e2e/skills.spec.ts`: review flow and reload; correct a suggestion; failed save keeps
+  choices; 409 shows the current list and the notice; a poll during editing does not move the draft's version; leave and
+  discard dialogs; dismiss and its failure; focus after each action; dropdown open and typing move nothing; axe
 
 ## Phase 5: User Story 3 - Manage skills by hand (P2)
 
 **Independent test**: without a CV add and remove skills, save, reload; invalid values refused.
 
-- [ ] T018 [US3] (ui-builder) S2 field wiring (no CV and with CV): known skills from `GET /api/skills` as options, own value,
-  duplicate / too long / limit messages, half-typed text kept with its hint, 30-skill disabled field, row-snapped scroll on
-  desktop; S1 in `frontend/src/features/profiles/StudentProfilePage.tsx`: pass `skills` to `StudentProfileView` (loading,
-  error, none, waiting), then make the prop required and remove the "Coming soon: Skills" fallback
-- [ ] T019 [US3] (ui-builder) e2e: manual add / remove / save / reload, every invalid value, dropdown open and typing move
-  nothing, 30 skills, profile section states in `frontend/e2e/profiles.spec.ts` (skills mock defaults for specs that open the
-  profile), axe
-- [ ] T020 (ui-builder) S3: `frontend/e2e/cv.spec.ts` and `support/cv-api.ts` updated to PDF only (copy, DOCX refused by the
-  client and the server)
+- [ ] T018 [US3] (ui-builder) S1 in `frontend/src/features/profiles/StudentProfilePage.tsx`: pass `skills` to
+  `StudentProfileView` (loading, error, none, waiting), then make the prop required and remove the "Coming soon: Skills"
+  fallback; CV mutations invalidate the skills query (the nudge disappears after removal); default skills mocks in
+  `frontend/e2e/support/profiles-api.ts` so `profiles.spec.ts`, `cv.spec.ts` and `opportunities.spec.ts` keep working
+- [ ] T019 [US3] (ui-builder) e2e: manual add / remove / save / reload without a CV, every invalid value, 30 skills, profile
+  section states, session expiry and account switch show no other account's data, axe
+- [ ] T020 (ui-builder) S3: `frontend/e2e/cv.spec.ts` and `frontend/e2e/support/cv-api.ts` updated to PDF only (copy, DOCX
+  refused by the client and the server); the styleguide sample in `frontend/src/pages/styleguide/templates/form.tsx` accepts
+  `.pdf`; the `FileUpload` doc comment example says `.pdf`
 
 ## Phase 6: Polish
 
 - [ ] T021 [P] Documentation (`docs-sync`): `design-system/ia.md` (`/app/profile/skills`; skills not in Edit profile),
-  `README.md` (version table, badge, ScaleDown key, PDF only), `CHANGELOG.md` 0.8.0 (DOCX deletion warning, back up first),
-  `specs/backlog.md` (US-17, US-18), `specs/006-cv` PDF-only note, quickstart and tasks checkboxes
+  `README.md` (version table, badge, ScaleDown key, PDF only), `CHANGELOG.md` 0.8.0 (DOCX deletion warning, upgrade order of
+  research R10), `specs/backlog.md` (US-17, US-18), a supersession note in `specs/006-cv/spec.md` (formats now PDF only),
+  quickstart and tasks checkboxes
 - [ ] T022 Version 0.8.0 in `pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`
-- [ ] T023 Run the quickstart checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every e2e file
+- [ ] T023 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every e2e
+  file
 - [ ] T024 `code-reviewer` on the branch diff; fix findings as a class
 - [ ] T025 Design QA (`/speckit-design-qa`) and its fixes
-- [ ] T026 The owner restores `SCALEDOWN_API_KEY` in `.env` (commented out for 0.7.0), runs `create_tables` after a backup, and
-  checks quickstart rows 3–18 with invented CVs
+- [ ] T026 The owner follows the quickstart upgrade order, checks manual rows 1–19 with invented CVs and records SC-002
+- [ ] T027 After the owner's confirmation: push and open the PR (description as PR #7). After the merge and the owner's
+  confirmation: annotated tag `v0.8.0` on the merge commit and the GitHub release with the 0.8.0 changelog section
 
 ## Dependencies
 
-T001–T002 → T003 → T004, T005–T008 → T009 → T010 → T011 → T014 → T015. Frontend: T012 needs T010's contract (mocked API is
-enough) → T013 → T016 → T017 → T018 → T019; T020 after T004. Backend and frontend touch different files and may proceed side
-by side; heavy checks run one at a time.
+T001–T002 → T003 → T004, T005–T008 → T009 → T010 → T011 → T014 → T015. Frontend: T012 needs the contract (mocked API is
+enough) → T013 → T016 (after T014) → T017 → T018 → T019; T020 after T004. Backend and frontend touch different files and may
+proceed side by side; heavy checks run one at a time.
 
 ## Parallel examples
 
 - T005, T006, T007: separate files, no shared state.
-- T021 alongside T023 once code is final.
+- T021 alongside T023 once the code is final.
 
 ## Strategy
 
