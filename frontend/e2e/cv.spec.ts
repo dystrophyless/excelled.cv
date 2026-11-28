@@ -45,7 +45,7 @@ test.describe("US1 upload", () => {
     await expect(block(page).getByRole("heading", { name: "CV" })).toBeVisible();
     await expect(page.getByTestId("cv-none")).toHaveText("No CV yet");
     await expect(page.getByTestId("cv-zone")).toContainText("Choose a file");
-    await expect(page.getByTestId("cv-zone")).toContainText("PDF or DOCX, up to 5 MB.");
+    await expect(page.getByTestId("cv-zone")).toContainText("PDF only, up to 5 MB.");
     await expect(page.getByRole("button", { name: "Download" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Replace" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
@@ -79,11 +79,11 @@ test.describe("US1 upload", () => {
     await expect(page.getByTestId("cv-stored")).toContainText("Maya_Akhmetova_CV_2026.pdf"); // survives a reload
   });
 
-  test("a DOCX with a Cyrillic name travels percent-encoded and comes back whole", async ({ page }) => {
+  test("a PDF with a Cyrillic name travels percent-encoded and comes back whole", async ({ page }) => {
     const server = await open(page);
-    const name = "Резюме Майя Ахметова 2026.docx";
-    await choose(page, docxFile(name, 4096));
-    await expect(page.getByTestId("cv-chosen")).toContainText("DOCX · 4 KB");
+    const name = "Резюме Майя Ахметова 2026.pdf";
+    await choose(page, pdfFile(name, 4096));
+    await expect(page.getByTestId("cv-chosen")).toContainText("PDF · 4 KB");
     await upload(page).click();
     await expect(page.getByTestId("cv-stored")).toHaveAccessibleName(`Your CV: ${name}`);
     expect(server.posts[0].name).toBe(name);
@@ -129,25 +129,54 @@ test.describe("US1 upload", () => {
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await expect(block(page)).toContainText("This file is damaged or not a real PDF or DOCX.");
+    await expect(block(page)).toContainText("This file is damaged or not a real PDF.");
     await expect(page.getByTestId("cv-chosen")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });
 
 test.describe("US1 refusals", () => {
+  test("a DOCX is refused by the client, whatever it contains: nothing is sent, the rules stay", async ({ page }) => {
+    const server = await open(page);
+    await choose(page, docxFile("Maya_Akhmetova_CV.docx"));
+    await expect(block(page).getByRole("alert")).toContainText("This isn't a PDF. Save your CV as a PDF and upload that.");
+    await expect(page.getByTestId("cv-zone")).toContainText("PDF only, up to 5 MB.");
+    await expect(page.getByTestId("cv-chosen")).toHaveCount(0);
+    expect(server.posts).toHaveLength(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("a DOCX beside a stored CV: refused, the stored CV is unchanged, no dialog", async ({ page }) => {
+    const server = await open(page, cvFixture());
+    await chooseReplacement(page, docxFile("New.docx"));
+    await expect(page.getByTestId("cv-error")).toContainText("This isn't a PDF. Save your CV as a PDF and upload that.");
+    await expect(block(page)).toContainText("PDF only, up to 5 MB.");
+    await expect(page.getByTestId("cv-stored")).toContainText("Maya_Akhmetova_CV.pdf");
+    await expect(replaceDialog(page)).toBeHidden();
+    expect(server.puts).toHaveLength(0);
+  });
+
+  test("the server refuses a DOCX that got past the client (cv_format_unsupported): damaged-PDF wording", async ({ page }) => {
+    const server = await open(page);
+    server.failPost("format");
+    await choose(page, pdfFile("Renamed.pdf"));
+    await upload(page).click();
+    await expect(block(page).getByRole("alert")).toContainText("This file is damaged or not a real PDF.");
+    expect(server.posts).toHaveLength(1);
+  });
+
   const CLIENT: [string, () => TestFile, string][] = [
-    ["format", () => textFile("cv.txt"), "This isn't a PDF or DOCX file."],
+    ["format", () => textFile("cv.txt"), "This isn't a PDF. Save your CV as a PDF and upload that."],
     ["empty", () => emptyFile(), "This file is empty."],
     ["too large", () => bigPdf(), "This file is larger than 5 MB."],
-    ["content", () => fakePdf(), "This file is damaged or not a real PDF or DOCX."],
+    ["content", () => fakePdf(), "This file is damaged or not a real PDF."],
   ];
 
   for (const [label, make, text] of CLIENT) {
     test(`client check, ${label}: refused beside the zone, rules stay visible, nothing is sent`, async ({ page }) => {
       const server = await open(page);
       await choose(page, make());
-      await expect(page.getByTestId("cv-zone")).toContainText("PDF or DOCX, up to 5 MB.");
+      await expect(page.getByTestId("cv-zone")).toContainText("PDF only, up to 5 MB.");
       await expect(block(page).getByRole("alert")).toContainText(text);
       await expect(page.getByTestId("cv-chosen")).toHaveCount(0);
       expect(server.posts).toHaveLength(0);
@@ -166,9 +195,9 @@ test.describe("US1 refusals", () => {
 
   const SERVER: [string, "empty" | "format" | "too-large" | "name", string][] = [
     ["cv_empty", "empty", "This file is empty."],
-    ["cv_format_unsupported", "format", "This file is damaged or not a real PDF or DOCX."],
+    ["cv_format_unsupported", "format", "This file is damaged or not a real PDF."],
     ["cv_too_large", "too-large", "This file is larger than 5 MB."],
-    ["cv_name_invalid", "name", "This isn't a PDF or DOCX file."],
+    ["cv_name_invalid", "name", "This isn't a PDF. Save your CV as a PDF and upload that."],
   ];
 
   for (const [code, kind, text] of SERVER) {
@@ -178,7 +207,7 @@ test.describe("US1 refusals", () => {
       await choose(page, pdfFile());
       await upload(page).click();
       await expect(block(page).getByRole("alert")).toContainText(text);
-      await expect(page.getByTestId("cv-zone")).toContainText("PDF or DOCX, up to 5 MB.");
+      await expect(page.getByTestId("cv-zone")).toContainText("PDF only, up to 5 MB.");
       await expect(page.getByTestId("cv-chosen")).toHaveCount(0);
       await expect(zoneInput(page)).toBeFocused();
       expect(server.posts).toHaveLength(1);
@@ -225,12 +254,12 @@ test.describe("US1 failure and retry", () => {
   test("another tab added a CV meanwhile: the current CV is shown with a notice, the draft is dropped", async ({ page }) => {
     const server = await open(page);
     await choose(page, pdfFile("Maya_Akhmetova_CV_2026.pdf"));
-    server.elsewhere(cvFixture({ id: "cv-9", file_name: "Other_tab_CV.docx", format: "docx", size_bytes: 20_000 }));
+    server.elsewhere(cvFixture({ id: "cv-9", file_name: "Other_tab_CV.pdf", format: "pdf", size_bytes: 20_000 }));
     await upload(page).click();
     const notice = page.getByTestId("cv-notice");
     await expect(notice).toContainText("A CV was added in another tab");
     await expect(notice).toContainText("This is the current CV. Nothing was overwritten.");
-    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.docx");
+    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.pdf");
     await expect(page.getByTestId("cv-chosen")).toHaveCount(0);
     expect(server.current()!.id).toBe("cv-9"); // not overwritten
     await expectNoA11yViolations(page);
@@ -265,7 +294,7 @@ test.describe("US1 load", () => {
     const held = new Promise<void>((r) => { release = r; });
     await page.route(/\/api\/student\/cv(\?.*)?$/, async (r) => {
       await held;
-      await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cv: cvFixture(), limits: { formats: ["pdf", "docx"], max_bytes: 5242880 } }) });
+      await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cv: cvFixture(), limits: { formats: ["pdf"], max_bytes: 5242880 } }) });
     });
     await page.goto("/app/profile");
     await expect(block(page)).toHaveAttribute("aria-busy", "true");
@@ -357,10 +386,10 @@ test.describe("US1 download", () => {
 
   test("cv_changed (replaced in another tab): the current CV and a notice", async ({ page }) => {
     const server = await open(page, cvFixture());
-    server.elsewhere(cvFixture({ id: "cv-7", file_name: "Newer_CV.docx", format: "docx" }));
+    server.elsewhere(cvFixture({ id: "cv-7", file_name: "Newer_CV.pdf", format: "pdf" }));
     await page.getByRole("button", { name: "Download" }).click();
     await expect(page.getByTestId("cv-notice")).toContainText("Your CV was replaced in another tab");
-    await expect(page.getByTestId("cv-stored")).toContainText("Newer_CV.docx");
+    await expect(page.getByTestId("cv-stored")).toContainText("Newer_CV.pdf");
     await expectNoA11yViolations(page);
   });
 
@@ -379,8 +408,8 @@ test.describe("US1 download", () => {
 
 test.describe("US1 layout", () => {
   test("a 100-character Cyrillic name does not scroll the page sideways", async ({ page }) => {
-    const name = `${"Резюме_Майя_Ахметова_".repeat(5).slice(0, 95)}.docx`;
-    await open(page, cvFixture({ file_name: name, format: "docx" }));
+    const name = `${"Резюме_Майя_Ахметова_".repeat(5).slice(0, 95)}.pdf`;
+    await open(page, cvFixture({ file_name: name, format: "pdf" }));
     await expect(page.getByTestId("cv-stored")).toHaveAccessibleName(`Your CV: ${name}`);
     await expectNoHorizontalScroll(page);
     await expectNoA11yViolations(page);
@@ -424,7 +453,7 @@ const refetchNow = (page: Page) => page.evaluate(() => {
   window.dispatchEvent(new Event("offline"));
   window.dispatchEvent(new Event("online"));
 });
-const OTHER = () => cvFixture({ id: "cv-9", file_name: "Other_tab_CV.docx", format: "docx", size_bytes: 20_000 });
+const OTHER = () => cvFixture({ id: "cv-9", file_name: "Other_tab_CV.pdf", format: "pdf", size_bytes: 20_000 });
 
 test.describe("US2 replace", () => {
   test("a valid file opens the dialog naming both files; Replace CV replaces, announces and focuses the new CV", async ({ page }) => {
@@ -452,10 +481,10 @@ test.describe("US2 replace", () => {
 
   test("Keep current CV and Esc cancel without sending anything", async ({ page }) => {
     const server = await open(page, cvFixture());
-    await chooseReplacement(page, docxFile("New.docx"));
+    await chooseReplacement(page, pdfFile("New.pdf"));
     await replaceDialog(page).getByRole("button", { name: "Keep current CV" }).click();
     await expect(replaceDialog(page)).toBeHidden();
-    await chooseReplacement(page, docxFile("New.docx"));
+    await chooseReplacement(page, pdfFile("New.pdf"));
     await expect(replaceDialog(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(replaceDialog(page)).toBeHidden();
@@ -466,8 +495,8 @@ test.describe("US2 replace", () => {
   test("an invalid file: error in the block, the old CV stays, no dialog", async ({ page }) => {
     const server = await open(page, cvFixture());
     await chooseReplacement(page, textFile());
-    await expect(page.getByTestId("cv-error")).toContainText("This isn't a PDF or DOCX file.");
-    await expect(block(page)).toContainText("PDF or DOCX, up to 5 MB.");
+    await expect(page.getByTestId("cv-error")).toContainText("This isn't a PDF. Save your CV as a PDF and upload that.");
+    await expect(block(page)).toContainText("PDF only, up to 5 MB.");
     await expect(page.getByTestId("cv-stored")).toContainText("Maya_Akhmetova_CV.pdf");
     await expect(replaceDialog(page)).toBeHidden();
     await expectNoA11yViolations(page);
@@ -489,7 +518,7 @@ test.describe("US2 replace", () => {
     expect(server.puts.map((p) => p.id)).toEqual(["cv-1", "cv-1"]);
   });
 
-  for (const [kind, text] of [["empty", "This file is empty."], ["format", "This file is damaged or not a real PDF or DOCX."], ["too-large", "This file is larger than 5 MB."]] as const) {
+  for (const [kind, text] of [["empty", "This file is empty."], ["format", "This file is damaged or not a real PDF."], ["too-large", "This file is larger than 5 MB."]] as const) {
     test(`the server refuses (${kind}): the dialog closes, the refusal shows in the block, the old CV stays`, async ({ page }) => {
       const server = await open(page, cvFixture());
       server.failPut(kind);
@@ -534,7 +563,7 @@ test.describe("US2 replace", () => {
     await confirmReplace(page).click();
     await expect(replaceDialog(page)).toBeHidden();
     await expect(page.getByTestId("cv-notice")).toContainText("Your CV was replaced in another tab");
-    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.docx");
+    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.pdf");
     expect(server.current()!.id).toBe("cv-9");
     await expectNoA11yViolations(page);
   });
@@ -557,7 +586,7 @@ test.describe("US2 replace", () => {
     await refetchNow(page);
     await expect(replaceDialog(page)).toBeHidden();
     await expect(page.getByTestId("cv-notice")).toContainText("Your CV was replaced in another tab");
-    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.docx");
+    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.pdf");
     expect(server.puts).toHaveLength(0);
   });
 
@@ -567,7 +596,7 @@ test.describe("US2 replace", () => {
     server.elsewhere(OTHER());
     await refetchNow(page);
     await expect(page.getByTestId("cv-notice")).toContainText("A CV was added in another tab");
-    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.docx");
+    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.pdf");
     await expect(page.getByTestId("cv-chosen")).toHaveCount(0);
     await expect(replaceDialog(page)).toBeHidden();
     expect(server.posts).toHaveLength(0);
@@ -694,7 +723,7 @@ test.describe("US3 remove", () => {
     await confirmRemove(page).click();
     await expect(removeDialog(page)).toBeHidden();
     await expect(page.getByTestId("cv-notice")).toContainText("Your CV was replaced in another tab");
-    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.docx");
+    await expect(page.getByTestId("cv-stored")).toContainText("Other_tab_CV.pdf");
     expect(server.current()!.id).toBe("cv-9"); // never deleted
     await expectNoA11yViolations(page);
   });
@@ -825,7 +854,7 @@ test.describe("races", () => {
     await page.route(/\/api\/student\/cv(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       await gate;
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cv: null, limits: { formats: ["pdf", "docx"], max_bytes: 5242880 } }) });
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ cv: null, limits: { formats: ["pdf"], max_bytes: 5242880 } }) });
     });
     release();
     await page.waitForTimeout(500); // the stale response arrives here
@@ -845,7 +874,7 @@ test.describe("races", () => {
     server.failPost("format");
     await choose(page, pdfFile());
     await upload(page).click();
-    await expect(block(page).getByRole("alert")).toContainText("This file is damaged or not a real PDF or DOCX.");
+    await expect(block(page).getByRole("alert")).toContainText("This file is damaged or not a real PDF.");
   });
 });
 

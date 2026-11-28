@@ -60,7 +60,7 @@ export function FormTemplate() {
                 <Combobox label="Skills" multiple value={skills} onChange={setSkills} options={SKILL_OPTIONS} allowCreate hint={`${skills.length} skills`} />
               </FormSection>
               <FormSection title="CV and links">
-                <FileUpload label="CV" accept=".pdf,.docx" value={cv} onChange={setCv} />
+                <FileUpload label="CV" accept=".pdf" value={cv} onChange={setCv} />
                 <TextField label="Portfolio or GitHub" optional type="url" placeholder="https://"
                   defaultValue={state === "error" ? "github/maya" : ""} error={state === "error" ? "Enter a full link starting with https://" : undefined} />
               </FormSection>

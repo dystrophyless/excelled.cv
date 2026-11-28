@@ -11,7 +11,7 @@ import type { CvBlockProps } from "./views/CvBlock";
 /** The server's refusal codes (413 / 422) as the model's errors. A refused request stores nothing. */
 const REFUSALS: Record<string, CvRefusal> = {
   cv_empty: "empty",
-  // the client already accepted the extension, so the server saying "not PDF/DOCX" means the content disagrees with it
+  // the client already accepted the extension, so the server saying "not a PDF" means the content disagrees with it
   cv_format_unsupported: "content",
   cv_too_large: "too-large",
   cv_name_invalid: "format",
