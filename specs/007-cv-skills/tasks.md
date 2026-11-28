@@ -146,7 +146,7 @@ errors change nothing.
   `README.md` (version table, badge, ScaleDown key, PDF only), `CHANGELOG.md` 0.8.0 (DOCX deletion warning, upgrade order of
   research R10), `specs/backlog.md` (US-17, US-18), a supersession note in `specs/006-cv/spec.md` (formats now PDF only),
   quickstart and tasks checkboxes
-- [ ] T022 Version 0.8.0 in `pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`
+- [X] T022 Version 0.8.0 in `pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`
 - [ ] T023 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every e2e
   file
 - [ ] T024 `code-reviewer` on the branch diff; fix findings as a class
