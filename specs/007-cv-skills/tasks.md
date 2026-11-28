@@ -78,12 +78,12 @@ and the sanitized fixtures, never the network; Playwright + axe with a mocked AP
 **Independent test**: upload a readable PDF, start, see suggestions; profile skills unchanged; unreadable files and service
 errors change nothing.
 
-- [ ] T009 [US1] (sol) Analysis service `src/student_skills/analysis.py` (research R4, R6): start (insert with `deadline_at`,
+- [X] T009 [US1] (sol) Analysis service `src/student_skills/analysis.py` (research R4, R6): start (insert with `deadline_at`,
   commit, then schedule on a task-owned session; tasks kept on `app.state` and cancelled and awaited in the lifespan of
   `src/main.py` before the engine is disposed); admission limit 4 (`analysis_busy`); check → locked dispatch claim → call with
   the remaining time → conditional finish on job id, unfinished and deadline; retirement of expired rows; counting and
   `resets_at`; pruning of finished rows older than 24 h; `sent_at` cleared only on a connect error before sending
-- [ ] T010 [US1] (sol) Router `src/student_skills/router.py` + `schemas.py`, registered in `src/main.py` under
+- [X] T010 [US1] (sol) Router `src/student_skills/router.py` + `schemas.py`, registered in `src/main.py` under
   `/api/student/skills`: `GET /` and `POST /analysis` exactly per contracts/skills-api.md (order of checks, every 409/429 body
   with `state`, 503 codes); `Cache-Control: no-store` on every response under the base, also errors from the origin middleware,
   the session dependency and validation
@@ -109,7 +109,7 @@ errors change nothing.
 
 **Independent test**: with suggestions waiting, keep some, correct one, add one, save, reload; cancel, failed save, other tab.
 
-- [ ] T014 [US2] (sol) `PUT /api/student/skills` and `DELETE /api/student/skills/suggestions?suggestions_version=` per contract
+- [X] T014 [US2] (sol) `PUT /api/student/skills` and `DELETE /api/student/skills/suggestions?suggestions_version=` per contract
   and research R5: `normalize` then 422 `skills_invalid` (`empty`, `too_long`, `duplicate`, `too_many`, `malformed`, with
   `name`); 409 `skills_changed` / `suggestions_changed` with `state`; a stale `suggestions_version` on PUT saves and keeps the
   newer suggestions; all-or-nothing; profile form version untouched (FR-018)
