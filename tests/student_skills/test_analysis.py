@@ -3,7 +3,7 @@
 import asyncio
 import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -130,6 +130,7 @@ async def replace(client, account, old_id):
 
 
 async def test_cv_replaced_before_dispatch_is_not_sent(client, student_with_profile, cv_id, service):
+    service.clock = lambda: datetime.now(UTC)  # `last` compares with the CV's database upload time
     checked, release, calls = asyncio.Event(), asyncio.Event(), []
 
     async def paused(_):
@@ -159,7 +160,7 @@ async def test_profile_deleted_before_dispatch_is_not_sent(client, student_with_
     service.transport = httpx.MockTransport(lambda r: calls.append(r) or found_response())
     assert (await start(client, student_with_profile, cv_id)).status_code == 202
     await asyncio.wait_for(checked.wait(), timeout=5)
-    await db.execute(delete(StudentProfile).where(StudentProfile.user_id == student_with_profile.user.id))
+    await db.execute(delete(StudentProfile).where(StudentProfile.user_id == student_with_profile.id))
     await db.commit()
     release.set()
     await settle(service)
@@ -169,6 +170,7 @@ async def test_profile_deleted_before_dispatch_is_not_sent(client, student_with_
 
 
 async def test_cv_replaced_during_call_keeps_nothing(client, student_with_profile, cv_id, service):
+    service.clock = lambda: datetime.now(UTC)  # `last` compares with the CV's database upload time
     account = student_with_profile
 
     async def handler(_):

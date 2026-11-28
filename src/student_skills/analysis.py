@@ -79,7 +79,7 @@ class AnalysisService:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def start(self, db: AsyncSession, profile_id: int, cv_id: uuid.UUID, key: SecretStr) -> dict:
+    async def start(self, db: AsyncSession, profile_id: int, account_id: int, cv_id: uuid.UUID, key: SecretStr) -> dict:
         if await repository.lock_profile_state(db, profile_id) is None:
             await db.rollback()
             raise StartRefused("student_profile_required")
@@ -128,7 +128,7 @@ class AnalysisService:
             await db.commit()
             try:
                 # Take the 202 snapshot before a fast worker can finish the row.
-                return await repository.read_state(profile_id, available=True, now=self.clock())
+                return await repository.read_state(profile_id, account_id=account_id, available=True, now=self.clock())
             finally:
                 task = asyncio.create_task(self._run(job, key))
                 self.tasks.add(task)
@@ -225,8 +225,24 @@ class AnalysisService:
             return outcome
 
 
+MAX_CANDIDATES = 200
+
+
+def _capped(candidates: list[str]) -> list[str]:
+    """Deduplicated by key, in the order received, at most MAX_CANDIDATES (research R8)."""
+    unique: dict[str, str] = {}
+    for name in candidates:
+        key = skill_key(normalize(name))
+        if key and key not in unique:
+            unique[key] = name
+            if len(unique) == MAX_CANDIDATES:
+                break
+    return list(unique.values())
+
+
 async def _suggestions(db: AsyncSession, profile_id: int, candidates: list[str]) -> list[str]:
     saved = (await db.scalars(select(StudentSkill.name).where(StudentSkill.profile_id == profile_id))).all()
+    candidates = _capped(candidates)
     keys = {skill_key(normalize(name)) for name in candidates}
     known = dict((await db.execute(select(Skill.key, Skill.name).where(Skill.key.in_(keys)))).tuples().all())
     return filter_suggestions(candidates, saved, known)

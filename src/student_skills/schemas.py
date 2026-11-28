@@ -12,12 +12,14 @@ from src.student_skills.models import CvAnalysisOutcome
 class AnalysisIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    account_id: StrictInt
     cv_id: UUID
 
 
 class SaveSkillsIn(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
+    account_id: StrictInt
     skills_version: StrictInt
     suggestions_version: StrictInt
     skills: Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=100)]
@@ -59,6 +61,7 @@ class LimitsOut(BaseModel):
 
 
 class StateOut(BaseModel):
+    account_id: int
     skills_version: int
     suggestions_version: int
     skills: list[str]

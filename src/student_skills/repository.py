@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, or_, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,17 +61,19 @@ async def analysis_allowance(db: AsyncSession, profile_id: int, now: datetime) -
     return DAILY_ANALYSES - count, None
 
 
-async def read_state(profile_id: int, *, available: bool, now: datetime | None = None) -> dict:
+async def read_state(profile_id: int, *, account_id: int, available: bool, now: datetime | None = None) -> dict:
     """Read the contract State on a fresh connection/transaction, not the auth or write session.
 
     Call after a writer has committed or rolled back. `now` can be injected for deterministic tests.
     """
     async with SessionMaker.begin() as db:
         await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
-        return await _read_snapshot(db, profile_id, available=available, now=now)
+        return await _read_snapshot(db, profile_id, account_id=account_id, available=available, now=now)
 
 
-async def _read_snapshot(db: AsyncSession, profile_id: int, *, available: bool, now: datetime | None) -> dict:
+async def _read_snapshot(
+    db: AsyncSession, profile_id: int, *, account_id: int, available: bool, now: datetime | None
+) -> dict:
     if now is None:
         now = await db.scalar(select(func.transaction_timestamp()))
     now = now.astimezone(UTC)
@@ -106,25 +108,31 @@ async def _read_snapshot(db: AsyncSession, profile_id: int, *, available: bool, 
         .where(
             CvAnalysis.profile_id == profile_id,
             CvAnalysis.finished_at.is_not(None),
-            or_(CvAnalysis.cv_id == cv_id, CvAnalysis.outcome == CvAnalysisOutcome.cv_changed),
         )
         .order_by(CvAnalysis.finished_at.desc(), CvAnalysis.started_at.desc(), CvAnalysis.id.desc())
         .limit(1)
     )
     running = last = None
-    if latest is not None:
-        last = dict(id=latest.id, cv_id=latest.cv_id, outcome=latest.outcome,
-                    finished_at=latest.finished_at.astimezone(UTC))
+    # The latest finished analysis of the profile, an expired pending one counted as failed (contract: `last`).
+    finished = None if latest is None else dict(
+        id=latest.id, cv_id=latest.cv_id, outcome=latest.outcome, finished_at=latest.finished_at.astimezone(UTC))
     if pending is not None:
         if pending.deadline_at > now:
             running = dict(id=pending.id, started_at=pending.started_at.astimezone(UTC),
                            sent_at=None if pending.sent_at is None else pending.sent_at.astimezone(UTC))
-        elif pending.cv_id == cv_id and (latest is None or pending.deadline_at >= latest.finished_at):
-            last = dict(id=pending.id, cv_id=pending.cv_id, outcome=CvAnalysisOutcome.failed,
-                        finished_at=pending.deadline_at.astimezone(UTC))
+        elif finished is None or pending.deadline_at.astimezone(UTC) >= finished["finished_at"]:
+            finished = dict(id=pending.id, cv_id=pending.cv_id, outcome=CvAnalysisOutcome.failed,
+                            finished_at=pending.deadline_at.astimezone(UTC))
+    if finished is not None and (
+        finished["cv_id"] == cv_id
+        or (finished["outcome"] == CvAnalysisOutcome.cv_changed
+            and (cv is None or finished["finished_at"] >= cv["uploaded_at"].astimezone(UTC)))
+    ):
+        last = finished
 
     remaining, resets_at = await analysis_allowance(db, profile_id, now)
     return {
+        "account_id": account_id,
         "skills_version": skills_version,
         "suggestions_version": suggestions_version,
         "skills": list(skills),

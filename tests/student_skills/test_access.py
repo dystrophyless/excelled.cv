@@ -8,14 +8,14 @@ from tests.conftest import Account, cookie
 from tests.student_skills.test_skill_endpoints import BASE, cv_id, error, runner, start  # noqa: F401
 
 FOREIGN = {"Origin": "https://foreign.test"}
-SAVE_BODY = {"skills_version": 1, "suggestions_version": 1, "skills": ["Rust"]}
+SAVE_BODY = {"account_id": 1, "skills_version": 1, "suggestions_version": 1, "skills": ["Rust"]}
 
 
 def call(client, method, headers=None):
-    url = f"{BASE}/suggestions?suggestions_version=1" if method == "DELETE" else BASE
+    url = f"{BASE}/suggestions?suggestions_version=1&account_id=1" if method == "DELETE" else BASE
     if method == "POST":
         url = f"{BASE}/analysis"
-    body = {"POST": {"cv_id": str(uuid.uuid4())}, "PUT": SAVE_BODY}.get(method)
+    body = {"POST": {"account_id": 1, "cv_id": str(uuid.uuid4())}, "PUT": SAVE_BODY}.get(method)
     return client.request(method, url, headers=headers, json=body)
 
 
@@ -56,12 +56,13 @@ async def test_another_student_never_sees_the_data(
     client, student_with_profile, cv_id, runner, make_user, make_session, make_student_profile
 ):
     mine = student_with_profile
-    saved = {"skills_version": 1, "suggestions_version": 1, "skills": ["Rust", "SQL"]}
+    saved = {"account_id": mine.id, "skills_version": 1, "suggestions_version": 1, "skills": ["Rust", "SQL"]}
     assert (await client.put(BASE, headers=mine.headers, json=saved)).status_code == 200
 
     other_user = await make_user(email="other@sdu.edu.kz")
+    other_id = other_user.id
     _, raw = await make_session(other_user)
-    other = Account(user=other_user, headers=cookie(raw))
+    other = Account(user=other_user, headers=cookie(raw), id=other_id)
     await make_student_profile(other_user)
     theirs = (await client.get(BASE, headers=other.headers)).json()
     assert theirs["skills"] == [] and theirs["cv"] is None and theirs["skills_version"] == 1
@@ -70,5 +71,5 @@ async def test_another_student_never_sees_the_data(
     error(await start(client, other, cv_id), 409, "cv_changed")
     # their save does not touch mine
     assert (await client.put(BASE, headers=other.headers,
-                             json={**saved, "skills": ["Go"]})).status_code == 200
+                             json={**saved, "account_id": other_id, "skills": ["Go"]})).status_code == 200
     assert (await client.get(BASE, headers=mine.headers)).json()["skills"] == ["Rust", "SQL"]

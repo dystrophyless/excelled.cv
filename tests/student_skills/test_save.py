@@ -27,6 +27,8 @@ def body(skills, skills_version=1, suggestions_version=1):
 
 
 async def put(client, account, payload):
+    if isinstance(payload, dict):
+        payload = {"account_id": account.id, **payload}
     return await client.put(BASE, headers=account.headers, json=payload)
 
 
@@ -155,21 +157,22 @@ async def test_dismiss_and_its_conflicts(client, student_with_profile, cv_id, db
     account = student_with_profile
     await add_suggestions(db, account, cv_id, ["Rust"])
     url = f"{BASE}/suggestions"
-    error(await client.delete(f"{url}?suggestions_version=1", headers=account.headers), 409, "suggestions_changed")
-    for bad in ("", "?suggestions_version=abc", "?suggestions_version="):
+    error(await client.delete(f"{url}?suggestions_version=1&account_id={account.id}", headers=account.headers), 409, "suggestions_changed")
+    for bad in ("", "?suggestions_version=abc&account_id=1", "?suggestions_version=&account_id=1",
+                "?suggestions_version=2", "?suggestions_version=2&account_id=x"):
         response = await client.delete(url + bad, headers=account.headers)
         assert response.status_code == 422 and response.headers["Cache-Control"] == "no-store"
-    done = await client.delete(f"{url}?suggestions_version=2", headers=account.headers)
+    done = await client.delete(f"{url}?suggestions_version=2&account_id={account.id}", headers=account.headers)
     assert done.status_code == 200 and done.headers["Cache-Control"] == "no-store"
     assert done.json()["suggestions"] == [] and done.json()["suggestions_version"] == 3
-    error(await client.delete(f"{url}?suggestions_version=2", headers=account.headers), 409, "suggestions_changed")
+    error(await client.delete(f"{url}?suggestions_version=2&account_id={account.id}", headers=account.headers), 409, "suggestions_changed")
 
 
 async def test_dismiss_leaves_saved_skills(client, student_with_profile, cv_id, db):
     account = student_with_profile
     assert (await put(client, account, body(["Mine"]))).status_code == 200
     await add_suggestions(db, account, cv_id, ["Rust"], version=2)
-    done = await client.delete(f"{BASE}/suggestions?suggestions_version=2", headers=account.headers)
+    done = await client.delete(f"{BASE}/suggestions?suggestions_version=2&account_id={account.id}", headers=account.headers)
     assert done.json()["skills"] == ["Mine"] and done.json()["skills_version"] == 2
 
 
@@ -185,7 +188,7 @@ async def test_concurrent_saves_one_wins(client, student_with_profile):
 async def test_concurrent_dismisses_one_wins(client, student_with_profile, cv_id, db):
     account = student_with_profile
     await add_suggestions(db, account, cv_id, ["Rust"])
-    url = f"{BASE}/suggestions?suggestions_version=2"
+    url = f"{BASE}/suggestions?suggestions_version=2&account_id={account.id}"
     results = await asyncio.gather(client.delete(url, headers=account.headers),
                                    client.delete(url, headers=account.headers))
     assert sorted(r.status_code for r in results) == [200, 409]

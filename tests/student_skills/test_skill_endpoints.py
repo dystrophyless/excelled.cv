@@ -48,7 +48,8 @@ async def cv_id(client, student_with_profile):
 
 
 async def start(client, account, cv_id):
-    return await client.post(f"{BASE}/analysis", json={"cv_id": cv_id}, headers=account.headers)
+    return await client.post(f"{BASE}/analysis", json={"account_id": account.id, "cv_id": cv_id},
+                             headers=account.headers)
 
 
 async def state(client, account):
@@ -62,7 +63,7 @@ def error(response, status, code):
     assert response.headers["Cache-Control"] == "no-store"
     detail = response.json()["detail"]
     assert detail["code"] == code
-    if status in (409, 429):
+    if status in (409, 429) and code != "account_changed":  # that one carries no state (contract)
         assert "state" in detail
     return detail
 
@@ -169,7 +170,8 @@ async def test_unavailable_access_and_validation_not_cacheable(client, student_w
     error(await start(client, employer, bogus), 403, "wrong_role")
     error(await start(client, student, bogus), 403, "student_profile_required")
     error(await client.post(f"{BASE}/analysis", headers={"Origin": "https://foreign.test"}), 403, "origin_not_allowed")
-    response = await client.post(f"{BASE}/analysis", headers=student_with_profile.headers, json={"cv_id": "invalid"})
+    response = await client.post(f"{BASE}/analysis", headers=student_with_profile.headers,
+                                 json={"account_id": student_with_profile.id, "cv_id": "invalid"})
     assert response.status_code == 422 and response.headers["Cache-Control"] == "no-store"
 
 
@@ -185,7 +187,8 @@ async def test_unavailable_access_and_validation_not_cacheable(client, student_w
 async def test_save_refuses_invalid_names(client, student_with_profile, names, reason, name):
     account = student_with_profile
     response = await client.put(BASE, headers=account.headers,
-                                json={"skills_version": 1, "suggestions_version": 1, "skills": names})
+                                json={"account_id": account.id, "skills_version": 1, "suggestions_version": 1,
+                                      "skills": names})
     detail = error(response, 422, "skills_invalid")
     assert detail["reason"] == reason
     if name is not None:
@@ -202,7 +205,8 @@ async def test_save_with_stale_suggestions_then_dismiss(client, student_with_pro
         db.add(StudentSkillSuggestion(profile_id=profile_id, cv_id=uuid.UUID(cv_id),
                                       key=name.lower(), name=name, position=position))
     await db.commit()
-    body = {"skills_version": 1, "suggestions_version": 1, "skills": ["  rust ", "Own  Skill"]}
+    body = {"account_id": account.id, "skills_version": 1, "suggestions_version": 1,
+            "skills": ["  rust ", "Own  Skill"]}
     response = await client.put(BASE, json=body, headers=account.headers)
     assert response.status_code == 200
     saved = response.json()
@@ -210,8 +214,8 @@ async def test_save_with_stale_suggestions_then_dismiss(client, student_with_pro
     assert (saved["skills_version"], saved["suggestions_version"]) == (2, 3)
     assert await db.scalar(select(func.count()).select_from(Skill)) == 0
     error(await client.put(BASE, json=body, headers=account.headers), 409, "skills_changed")
-    error(await client.delete(f"{BASE}/suggestions?suggestions_version=2", headers=account.headers),
+    error(await client.delete(f"{BASE}/suggestions?suggestions_version=2&account_id={account.id}", headers=account.headers),
           409, "suggestions_changed")
-    response = await client.delete(f"{BASE}/suggestions?suggestions_version=3", headers=account.headers)
+    response = await client.delete(f"{BASE}/suggestions?suggestions_version=3&account_id={account.id}", headers=account.headers)
     assert response.status_code == 200 and response.json()["suggestions"] == []
     assert response.json()["skills"] == saved["skills"]

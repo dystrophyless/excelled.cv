@@ -106,12 +106,14 @@ class Account:
 
     user: User
     headers: dict[str, str]
+    id: int = 0  # the user's id, read while the row is loaded (a later commit expires `user`)
 
 
 async def _signed_in(make_user, make_session, email: str, role: UserRole) -> Account:
     user = await make_user(email=email, role=role)
+    user_id = user.id
     _, raw = await make_session(user)
-    return Account(user=user, headers=cookie(raw))
+    return Account(user=user, headers=cookie(raw), id=user_id)
 
 
 @pytest.fixture
