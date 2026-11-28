@@ -4,6 +4,7 @@ import type { SkillsAnalysis, SkillsCv, SkillsOutcome } from "./model";
 /* Typed calls for specs/007-cv-skills/contracts/skills-api.md + the API <-> view-model mapping. */
 
 export type ApiSkillsState = {
+  account_id: number;
   skills_version: number;
   suggestions_version: number;
   skills: string[];
@@ -22,6 +23,8 @@ export type ApiSkillsState = {
 
 /** What the skills query caches (camelCase). `runningId` stays here, the view does not need it. */
 export type SkillsState = {
+  /** The account the state belongs to; a state for any other account is dropped (research R11) */
+  accountId: number;
   skillsVersion: number;
   suggestionsVersion: number;
   skills: string[];
@@ -43,6 +46,7 @@ export const isSkillsQuery = (key: readonly unknown[]) => key[0] === "me" && key
 const BASE = "/api/student/skills";
 
 export const toSkillsState = (s: ApiSkillsState): SkillsState => ({
+  accountId: s.account_id,
   skillsVersion: s.skills_version,
   suggestionsVersion: s.suggestions_version,
   skills: s.skills,
@@ -65,17 +69,17 @@ export const stateOf = (detail: Record<string, unknown> | undefined): SkillsStat
 
 export const getSkills = async (signal?: AbortSignal): Promise<SkillsState> => toSkillsState(await api<ApiSkillsState>(BASE, { signal }));
 
-export const saveSkills = async (body: { skillsVersion: number; suggestionsVersion: number; skills: string[] }): Promise<SkillsState> =>
+export const saveSkills = async (body: { accountId: number; skillsVersion: number; suggestionsVersion: number; skills: string[] }): Promise<SkillsState> =>
   toSkillsState(await api<ApiSkillsState>(BASE, {
     method: "PUT",
-    json: { skills_version: body.skillsVersion, suggestions_version: body.suggestionsVersion, skills: body.skills },
+    json: { account_id: body.accountId, skills_version: body.skillsVersion, suggestions_version: body.suggestionsVersion, skills: body.skills },
   }));
 
-export const dismissSuggestions = async (suggestionsVersion: number): Promise<SkillsState> =>
-  toSkillsState(await api<ApiSkillsState>(`${BASE}/suggestions?suggestions_version=${suggestionsVersion}`, { method: "DELETE" }));
+export const dismissSuggestions = async (accountId: number, suggestionsVersion: number): Promise<SkillsState> =>
+  toSkillsState(await api<ApiSkillsState>(`${BASE}/suggestions?suggestions_version=${suggestionsVersion}&account_id=${accountId}`, { method: "DELETE" }));
 
-export const startAnalysis = async (cvId: string): Promise<SkillsState> =>
-  toSkillsState(await api<ApiSkillsState>(`${BASE}/analysis`, { method: "POST", json: { cv_id: cvId } }));
+export const startAnalysis = async (accountId: number, cvId: string): Promise<SkillsState> =>
+  toSkillsState(await api<ApiSkillsState>(`${BASE}/analysis`, { method: "POST", json: { account_id: accountId, cv_id: cvId } }));
 
 /** Known skills for the "Add a skill" field (any signed-in account; the shared catalogue). */
 export const getSkillOptions = async (q: string, signal?: AbortSignal): Promise<string[]> =>

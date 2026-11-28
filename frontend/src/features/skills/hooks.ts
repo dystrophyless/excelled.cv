@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { meKey } from "@/features/auth/api";
 import { useMe } from "@/features/auth/hooks";
 import { ApiError } from "@/lib/api";
 import { getSkillOptions, getSkills, skillOptionsKey, skillsKey, type SkillsState } from "./api";
@@ -17,11 +18,16 @@ export function useSkills(enabled = true) {
   const me = useMe();
   const accountId = me.data?.id;
   const key = skillsKey(accountId);
-  return useQuery({
+  const query = useQuery({
     queryKey: key,
     enabled: enabled && accountId !== undefined,
     queryFn: async ({ signal }): Promise<SkillsState> => {
       const next = await getSkills(signal);
+      if (next.accountId !== accountId) {
+        // a state of another account is dropped, and the account is read again (research R11)
+        void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
+        throw new ApiError({ status: 0, code: "account_mismatch", message: "The state belongs to another account." });
+      }
       const cached = queryClient.getQueryData<SkillsState>(key);
       return cached && Date.parse(cached.now) > Date.parse(next.now) ? cached : next;
     },
@@ -33,6 +39,20 @@ export function useSkills(enabled = true) {
     },
     retry: (count, error) => !(error instanceof ApiError && error.status < 500 && error.status > 0) && count < 1,
   });
+
+  // The daily limit lifts at `resetsAt`: the state is read once more then, so Find skills comes back without a reload
+  const { data, dataUpdatedAt, refetch } = query;
+  const resetsAt = data && data.analysis.remaining <= 0 ? data.analysis.resetsAt : null;
+  const serverNow = data?.now;
+  useEffect(() => {
+    if (!resetsAt || !serverNow) return;
+    const wait = Math.max(0, Date.parse(resetsAt) - Date.parse(serverNow) - (Date.now() - dataUpdatedAt));
+    const id = window.setTimeout(() => void refetch(), wait);
+    return () => window.clearTimeout(id);
+    // one timer per limit: a new state with the same reset time must not push it back
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetsAt, refetch]);
+  return query;
 }
 
 function useDebounced<T>(value: T, ms: number): T {

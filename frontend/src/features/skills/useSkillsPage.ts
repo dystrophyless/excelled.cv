@@ -89,6 +89,11 @@ export function useSkillsPage(): SkillsViewProps {
       sessionEnded();
       return true;
     }
+    if (e instanceof ApiError && e.code === "account_changed") {
+      // the page was built for another account: nothing is written, the account is read again (the guards follow it)
+      void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
+      return true;
+    }
     return handleSessionError(queryClient, e);
   }, [queryClient, sessionEnded]);
   useEffect(() => {
@@ -98,10 +103,16 @@ export function useSkillsPage(): SkillsViewProps {
   const sessionOver = ended || (query.error instanceof ApiError && query.error.status === 401);
 
   /** Our own result goes into the cache: a refetch that started earlier must not overwrite it. */
-  const put = useCallback(async (next: SkillsState) => {
+  const put = useCallback(async (next: SkillsState): Promise<boolean> => {
+    if (next.accountId !== accountId) {
+      // a state of another account is never kept (research R11): read the account again
+      void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
+      return false;
+    }
     await queryClient.cancelQueries({ queryKey: key });
     queryClient.setQueryData<SkillsState>(key, next);
-  }, [queryClient, key]);
+    return true;
+  }, [queryClient, key, accountId]);
 
   // ── leaving with unsaved changes: router blocker + beforeunload ──────────────────
   const allowLeave = useRef(false);
@@ -126,7 +137,7 @@ export function useSkillsPage(): SkillsViewProps {
 
   // ── analysis: start ─────────────────────────────────────────────────────────────
   /** A search that did not run: the old suggestions stay; with some waiting, a toast says so, else the outcome says it. */
-  const searchFailed = (outcome: "failed" | "unavailable") => {
+  const searchFailed = (outcome: "unavailable") => {
     const current = queryClient.getQueryData<SkillsState>(key);
     if (!current) return;
     if (current.suggestions.length > 0) toast.error(SKILLS_TOASTS.searchFailed);
@@ -136,26 +147,27 @@ export function useSkillsPage(): SkillsViewProps {
   const starting = useRef(false);
   const onFind = () => {
     const cv = data?.cv;
-    if (!cv || data.analysis.running || starting.current) return;
+    if (accountId === undefined || !cv || data.analysis.running || starting.current) return;
     starting.current = true;
     void (async () => {
       try {
-        await put(await startAnalysis(cv.id));
+        await put(await startAnalysis(accountId, cv.id));
       } catch (e) {
         if (!mounted.current || handled(e)) return;
         const body = e instanceof ApiError ? stateOf(e.detail) : undefined;
         if (e instanceof ApiError && e.status === 409 && body) {
-          await put(body); // analysis_running (adopt it, the poll follows) and cv_changed: the current state
+          if (!(await put(body))) return; // analysis_running (adopt it, the poll follows) and cv_changed: the current state
         } else if (e instanceof ApiError && e.status === 429 && body) {
           const resets = typeof e.detail?.resets_at === "string" ? e.detail.resets_at : body.analysis.resetsAt;
-          await put({ ...body, analysis: { ...body.analysis, remaining: 0, resetsAt: resets } });
+          if (!(await put({ ...body, analysis: { ...body.analysis, remaining: 0, resetsAt: resets } }))) return;
         } else if (e instanceof ApiError && e.code === "analysis_unavailable") {
           const current = queryClient.getQueryData<SkillsState>(key);
           if (current) queryClient.setQueryData<SkillsState>(key, { ...current, analysis: { ...current.analysis, available: false } });
         } else if (e instanceof ApiError && e.code === "analysis_busy") {
-          searchFailed("unavailable");
+          searchFailed("unavailable"); // the one confirmed refusal that gets an outcome of its own
         } else {
-          searchFailed("failed");
+          // no answer from the server (network, 5xx): the search may have started. Read the state, invent no outcome.
+          void queryClient.invalidateQueries({ queryKey: key });
         }
       } finally {
         starting.current = false;
@@ -196,18 +208,19 @@ export function useSkillsPage(): SkillsViewProps {
 
   // ── save ─────────────────────────────────────────────────────────────────────────
   const onSave = () => {
-    if (!active || !data || busy) return;
+    if (!active || !data || busy || accountId === undefined) return;
     setBusy("saving");
     setError(undefined);
     void (async () => {
       try {
         const next = await saveSkills({
+          accountId,
           skillsVersion: active.base.version,
           suggestionsVersion: data.suggestionsVersion,
           skills: [...active.draft, ...picks],
         });
         if (!mounted.current) return;
-        await put(next);
+        if (!(await put(next))) return;
         setEdit(null);
         setRefocus((n) => n + 1);
         toast.success(SKILLS_TOASTS.saved);
@@ -215,7 +228,7 @@ export function useSkillsPage(): SkillsViewProps {
         if (!mounted.current || handled(e)) return;
         const body = e instanceof ApiError ? stateOf(e.detail) : undefined;
         if (e instanceof ApiError && e.code === "skills_changed" && body) {
-          await put(body);
+          if (!(await put(body))) return;
           setEdit(null);
           setNotice("changed");
         } else if (e instanceof ApiError && e.code === "skills_invalid" && REASONS.includes(e.detail?.reason as SkillReason)) {
@@ -232,21 +245,21 @@ export function useSkillsPage(): SkillsViewProps {
 
   // ── dismiss the suggestions ─────────────────────────────────────────────────────────
   const dismiss = () => {
-    if (!data || busy) return;
+    if (!data || busy || accountId === undefined) return;
     setBusy("dismissing");
     setError(undefined);
     void (async () => {
       try {
-        const next = await dismissSuggestions(data.suggestionsVersion);
+        const next = await dismissSuggestions(accountId, data.suggestionsVersion);
         if (!mounted.current) return;
-        await put(next);
+        if (!(await put(next))) return;
         setConfirm(null);
         toast.success(SKILLS_TOASTS.dismissed);
       } catch (e) {
         if (!mounted.current || handled(e)) return;
         const body = e instanceof ApiError ? stateOf(e.detail) : undefined;
         if (e instanceof ApiError && e.code === "suggestions_changed" && body) {
-          await put(body); // the current suggestions replace the ones the student was looking at; the picks are dropped
+          if (!(await put(body))) return; // the current suggestions replace the ones the student was looking at; the picks are dropped
           setEdit((e) => (e ? { ...e, picked: [] } : e));
           setConfirm(null);
         } else {

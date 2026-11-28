@@ -38,8 +38,8 @@ export type SkillsError = "save-failed" | "dismiss-failed";
 /** The state changed in another tab (409 skills_changed); explains why the last action was not applied. */
 export type SkillsNotice = "changed";
 
-/** The server's `normalize` (research R8): NFC, control / format / surrogate characters removed, whitespace collapsed, trimmed. */
-const collapse = (s: string) => s.normalize("NFC").replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "").replace(/\s+/g, " ").trim();
+/** The server's `normalize` (research R8): control / format / surrogate characters removed, then NFC, whitespace collapsed, trimmed. */
+const collapse = (s: string) => s.replace(/[\p{Cc}\p{Cf}\p{Cs}]/gu, "").normalize("NFC").replace(/\s+/g, " ").trim();
 /** Length in code points, as the server counts it (not UTF-16 units). */
 export const skillLength = (s: string) => [...s].length;
 const key = (s: string) => collapse(s).toLowerCase();
