@@ -222,7 +222,7 @@ the zone: no extra message. `cv_format_unsupported` from the server (content dis
 - Reused feature view: `CvFileRow` (006).
 - **Feature views** (not kit): `SkillsView`, `parts.tsx` (notice, field, chips, save bar, dialogs, `ScrollArea`), `waiting.tsx` (`DocumentHero`), `ProfileSkillsSection` (`ProfileSkills.tsx`), with `skills.module.css` and `waiting.module.css` (tokens only). If a second feature needs the waiting treatment or the row-snapped scroll region, promote them then.
 - **New kit components**: none. **NEW-ARCHETYPE**: not needed.
-- Changed existing views: `StudentProfileView` gets an optional `skills` prop (without it, "Coming soon: Skills" stays); `ProfileChecklist` gets `comingSoon`.
+- Changed existing views: `StudentProfileView` takes a required `skills` prop; the "Coming soon: Skills" fallback and `ProfileChecklist`'s `comingSoon` were removed in implementation (T018). `SkillField` got two optional props, `onQuery` and `optionsLoading`, so known skills are searched as the student types (FR-015); the look is unchanged.
 
 ## 4. Data contract for views
 
