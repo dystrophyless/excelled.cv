@@ -158,7 +158,7 @@ errors change nothing.
   `account_changed` refetches the account; an ambiguous start failure refetches instead of inventing an outcome; one refetch
   at `resets_at`; `normalize` order as on the server; e2e for each, including session expiry then another account
 - [X] T025 Design QA (`/speckit-design-qa`) and its fixes
-- [ ] T026 The owner follows the quickstart upgrade order, checks manual rows 1–19 with invented CVs and records SC-002
+- [X] T026 The owner follows the quickstart upgrade order, checks manual rows 1–19 with invented CVs and records SC-002
 - [ ] T027 After the owner's confirmation: push and open the PR (description as PR #7). After the merge and the owner's
   confirmation: annotated tag `v0.8.0` on the merge commit and the GitHub release with the 0.8.0 changelog section
 
