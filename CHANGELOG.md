@@ -34,6 +34,9 @@ This release is breaking: the upgrade **deletes stored DOCX CVs** (the output sa
 - Replacing or removing the CV clears its suggestions; saved skills stay.
 - The "Coming soon: Skills" placeholder on My profile is gone. Skills are not edited in Edit profile.
 
+### Fixed
+- Saving a student profile that kept one of its languages failed with a server error; it now saves.
+
 ## [0.7.0] - 2026-11-25
 
 Feature `006-cv`.
