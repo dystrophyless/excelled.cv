@@ -582,6 +582,21 @@ test.describe("US2 review", () => {
     await expect(page.getByTestId("skills-list")).toContainText("Go");
   });
 
+  test("a draft started while a search runs keeps its suggestions_version: the suggestions the poll brought stay after Save", async ({ page }) => {
+    const server = await open(page, {
+      skills: ["Python"],
+      analysis: analysis({ running: { id: "run-9", started_at: secondsBefore(T0, 5), sent_at: null } }),
+    });
+    await addByHand(page, "Rust"); // the draft starts here, at suggestions_version 1
+    server.finish("found", ["Kubernetes", "NumPy"]); // the search ends: suggestions_version 2
+    await expect(page.getByRole("button", { name: "Add Kubernetes" })).toBeVisible(); // a poll delivered them
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(toast(page)).toContainText("Skills saved");
+    expect(server.puts).toEqual([{ account_id: 42, skills_version: 1, suggestions_version: 1, skills: ["Python", "Rust"] }]);
+    await expect(page.getByRole("button", { name: "Add Kubernetes" })).toBeVisible(); // still waiting
+    await expect(page.getByRole("button", { name: "Add NumPy" })).toBeVisible();
+  });
+
   test("suggestions that changed meanwhile do not fail the save: it succeeds and the newer ones stay", async ({ page }) => {
     const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
     await page.getByRole("button", { name: "Add Docker" }).click();
@@ -590,6 +605,27 @@ test.describe("US2 review", () => {
     await expect(toast(page)).toContainText("Skills saved");
     await expect(page.getByRole("button", { name: "Add Kubernetes" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add Docker" })).toHaveCount(0); // saved now
+  });
+
+  test("coming back to the tab while a search runs reads the state at once", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-11-25T09:00:00Z") });
+    const server = await open(page, {
+      skills: ["Python"],
+      analysis: analysis({ running: { id: "run-9", started_at: secondsBefore(T0, 5), sent_at: null } }),
+    });
+    await page.clock.pauseAt(new Date("2026-11-25T09:05:00Z")); // time stands still: the 1.5 s poll cannot fire
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    const before = server.gets.length;
+    await page.waitForTimeout(2000); // real time passes, the page's clock does not: no poll
+    expect(server.gets.length).toBe(before);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect.poll(() => server.gets.length, { timeout: 1000 }).toBeGreaterThan(before); // only the listener can have asked
   });
 });
 
@@ -777,11 +813,16 @@ test.describe("US2 the field", () => {
   });
 
   test("typing asks the shared list (debounced) and offers a match beyond the first ten; picking it adds it", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-11-25T09:00:00Z") });
     const server = await open(page);
     await expect.poll(() => server.optionQueries).toContain(""); // the first ten
     await field(page).click();
     await expect(page.getByRole("option", { name: "Kubernetes" })).toHaveCount(0); // the 13th of 14: not in the first ten
+    await page.clock.pauseAt(new Date("2026-11-25T09:05:00Z")); // time stands still: the 250 ms pause cannot end while typing
     await field(page).pressSequentially("kube", { delay: 30 });
+    expect(server.optionQueries.filter((q) => q.length > 0)).toEqual([]); // nothing asked yet
+    await page.clock.runFor(300); // the pause is over
+    await page.clock.resume();
     await expect.poll(() => server.optionQueries).toContain("kube");
     await expect(page.getByRole("option", { name: "Kubernetes" })).toBeVisible();
     await page.getByRole("option", { name: "Kubernetes" }).click();
