@@ -32,6 +32,8 @@ export function useSkills(enabled = true) {
       return cached && Date.parse(cached.now) > Date.parse(next.now) ? cached : next;
     },
     staleTime: 0,
+    // a hidden tab throttles timers, so the poll keeps going and a tab that comes back reads the state at once (below)
+    refetchIntervalInBackground: true,
     refetchInterval: (query) => {
       const failed = query.state.error;
       if (failed instanceof ApiError && failed.status === 401) return false;
@@ -39,6 +41,22 @@ export function useSkills(enabled = true) {
     },
     retry: (count, error) => !(error instanceof ApiError && error.status < 500 && error.status > 0) && count < 1,
   });
+
+  // Back on the tab (visible or focused) while a search runs: read the state now instead of waiting for a throttled timer
+  const running = Boolean(query.data?.analysis.running);
+  const stale = query.refetch;
+  useEffect(() => {
+    if (!running || !enabled) return;
+    const back = () => {
+      if (document.visibilityState === "visible") void stale();
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, [running, enabled, stale]);
 
   // The daily limit lifts at `resetsAt`: the state is read once more then, so Find skills comes back without a reload
   const { data, dataUpdatedAt, refetch } = query;
