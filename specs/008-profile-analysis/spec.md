@@ -1,0 +1,203 @@
+# Feature Specification: Profile Analysis
+
+**Feature Branch**: `008-profile-analysis`
+
+**Created**: 2026-11-29
+
+**Status**: Draft
+
+**Input**: User description: "008 Profile analysis: an AI analysis of the student's academic profile and confirmed skills that
+shows strengths and areas for improvement (US-19)."
+
+## Clarifications
+
+### Session 2026-11-29
+
+Decided by the owner:
+
+- Q: How is the analysis made? → A: By AI, not by fixed rules.
+- Q: Which AI? → A: ScaleDown, with the key already used for CV skills (007). Its tool-call model writes the analysis in a
+  fixed structure, and its Decisions model gives scores to fixed questions.
+- Q: When does it run? → A: When the student asks for it. The result is kept. After the profile or the skills change, it is
+  shown as out of date and the student can update it. A daily limit applies, as for CV skills.
+
+- Q: What is sent? → A: Studies (university, degree, major, year of study or graduated, GPA), the fields and position types
+  the student is looking for, confirmed skills, project titles and descriptions, spoken languages with levels, the About
+  text, and the skills that published opportunities in the student's fields ask for most often. Never sent: name, contacts,
+  links, city, the CV, account data, or anything about employers. The About text is sent as the student wrote it, whatever
+  it contains.
+- Q: Which scores? → A: One readiness score from 0 to 100 for each field the student is looking for (at most 3).
+- Q: The limit? → A: 5 analyses per student in 24 hours, one at a time, counted apart from CV skills.
+- Q: Where is it shown? → A: A Profile analysis section on the profile page, with the full analysis on its own page.
+- Q: What makes the data complete enough? → A: A student profile (its study fields are required) and at least 5 confirmed
+  skills. A confirmed skill is one saved in the profile's Skills section (007); suggestions not reviewed yet do not count.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - See the analysis (Priority: P1)
+
+A student with a complete profile and confirmed skills asks for an analysis and sees their strengths and what to improve.
+
+**Why this priority**: It is the story itself: without it the student learns nothing about their profile.
+
+**Independent Test**: With a complete profile and 5 or more skills, start an analysis, see the result, reload, and see the
+same result without a new analysis. Repeat with the AI service unavailable.
+
+**Acceptance Scenarios**:
+
+1. **Given** a student with complete data and no analysis, **When** they view the analysis, **Then** they are offered to
+   start one, with a notice beside the action that their profile data and skills are sent to an external AI service and that
+   starting means agreeing.
+2. **Given** that notice, **When** the student does not start, **Then** nothing is sent.
+3. **Given** complete data, **When** the student starts an analysis, **Then** progress is shown and then a short summary,
+   3 to 5 strengths and 3 to 5 areas for improvement, each with a reason, and a readiness score for each field the student
+   is looking for.
+4. **Given** a finished analysis, **When** the student reloads or returns later, **Then** the same analysis is shown with
+   the date it was made, and nothing is sent again.
+5. **Given** an analysis, **When** it is shown, **Then** it says that it was written by AI and may be inaccurate.
+6. **Given** complete data, **When** the analysis fails or takes too long, **Then** an error with retry is shown and an
+   earlier analysis, if any, stays.
+
+---
+
+### User Story 2 - Keep the analysis current (Priority: P1)
+
+After the student changes their studies or skills, the analysis says it is out of date and can be updated.
+
+**Why this priority**: An analysis of old data misleads; US-19 requires it to follow the profile.
+
+**Independent Test**: With an analysis, change the major, see "out of date", update, and see a new analysis; change only a
+phone number and see that it stays current.
+
+**Acceptance Scenarios**:
+
+1. **Given** an analysis, **When** the student changes data that is analysed (studies, fields, position types, skills,
+   projects, languages, About), **Then** the analysis is shown as out of date, still readable, with an action to update it.
+2. **Given** an analysis, **When** the student changes only data that is not analysed (name, contacts, links, city, the CV
+   file), **Then** it stays current.
+3. **Given** an out-of-date analysis, **When** the student updates it, **Then** the new analysis replaces the old one and
+   reflects the current data.
+4. **Given** an out-of-date analysis, **When** the update fails, **Then** the old analysis stays, still marked out of date.
+5. **Given** the daily limit is reached, **When** the student wants to update, **Then** they are told when it is possible
+   again, and the current analysis stays readable.
+
+---
+
+### User Story 3 - Incomplete data (Priority: P2)
+
+A student whose skills are missing or too few is told what to complete instead of getting an analysis.
+
+**Why this priority**: The QA sheet requires a clear message instead of an analysis or an error.
+
+**Independent Test**: With fewer than 5 skills, open the analysis and see the message and the link to skills; add skills and
+see that the analysis can start.
+
+**Acceptance Scenarios**:
+
+1. **Given** a student with fewer than 5 confirmed skills, **When** they view the analysis, **Then** no analysis is shown or
+   offered, and a message says what is missing with a link to add skills.
+2. **Given** an earlier analysis and the skills since reduced below 5, **When** the student views it, **Then** the message is
+   shown instead of the analysis and updating is not offered.
+3. **Given** a student without fields they are looking for, **When** an analysis is made, **Then** it has no readiness
+   scores and suggests choosing fields; the rest is shown.
+
+### Edge Cases
+
+- A student without a profile is led to create one; the analysis is not offered.
+- Text in About, projects or skills that tries to instruct the AI affects nothing but the analysis text; it cannot cause any other
+  action, and the analysis is shown as plain text.
+- The AI answer is missing parts, too long or malformed: the analysis fails and changes nothing; nothing partial is kept.
+- The AI names a strength the student does not have or suggests a skill they already have: the analysis is still shown;
+  the share of such items is measured by SC-002.
+- The analysis is started twice or in two tabs: one runs and it counts once.
+- The data changes while an analysis runs: the result is kept but shown as out of date at once.
+- No published opportunity is in the student's fields: the analysis is made without that demand.
+- The AI service is not configured or out of funds: analysis says it is unavailable, without technical details; an earlier
+  analysis stays readable.
+- The page is closed during an analysis: a finished result is shown later; an unfinished one ends as failed by the
+  60-second limit and changes nothing.
+- The analysis cannot be loaded: the rest of the profile is usable, with a retry.
+- The session ends: the student is led to sign in; the saved analysis is unchanged.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Starting and limits**
+
+- **FR-001**: A signed-in student with a profile and at least 5 confirmed skills MUST be able to start an analysis; it MUST
+  NOT start by itself.
+- **FR-002**: Beside the action, before it is used, the student MUST be told that their profile data and skills are sent to
+  an external AI service and that starting means agreeing.
+- **FR-003**: At most 5 analyses per student MUST be sent in any 24 hours, one at a time, counted apart from CV skill
+  analyses. Analyses never sent MUST NOT count; one whose delivery is unknown counts.
+- **FR-004**: An analysis MUST end within 60 seconds from its start, as a success or an error, also when the server restarts
+  meanwhile; a failed one MUST change nothing.
+
+**What is sent**
+
+- **FR-005**: Only these MAY be sent: university, degree, major, year of study or graduated, GPA, the fields and position
+  types looked for, confirmed skills, project titles and descriptions, spoken languages with levels, the About text, and the skills most
+  often asked for by published opportunities in those fields (names and counts only).
+- **FR-006**: Name, contacts, links, city, the CV, account data, and any employer or opportunity identity
+  MUST NOT be sent.
+- **FR-007**: Data MUST be sent only to the one configured AI service, over an encrypted connection. The AI's raw answer MUST
+  NOT be stored or logged; logs carry only ids, outcomes, durations and error types.
+- **FR-008**: Handling of the AI's answer MUST be bounded in time and size.
+
+**The result**
+
+- **FR-009**: A successful analysis MUST have a summary of at most 600 characters, 3 to 5 strengths and 3 to 5 areas for
+  improvement, each with a title of at most 80 and a reason of at most 300 characters, and a score from 0 to 100 for each
+  field looked for. An answer that does not meet this MUST fail the analysis.
+- **FR-010**: Areas for improvement MUST be able to name missing skills and missing profile parts (for example no projects).
+- **FR-011**: The analysis MUST be shown with its date and a note that it was written by AI and may be inaccurate, and as
+  plain text only.
+- **FR-012**: A student MUST have at most one saved analysis; a new successful one replaces it.
+
+**Staying current**
+
+- **FR-013**: An analysis MUST be shown as out of date when any data in FR-005 that belongs to the student differs from the
+  data it was made from. Changes of opportunities on the platform MUST NOT make it out of date.
+- **FR-014**: An out-of-date analysis MUST stay readable and offer an update, within the limit.
+- **FR-015**: With fewer than 5 confirmed skills, no analysis MUST be shown or offered; a message MUST say what is missing
+  and link to the skills page.
+
+**Access and lifecycle**
+
+- **FR-016**: Only the owner MUST be able to see their analysis or start one. Guests, employers, other students, and students
+  without a profile MUST be refused.
+- **FR-017**: Deleting an account or profile MUST delete its analysis and analysis records.
+- **FR-018**: All actions, progress, results and errors MUST be usable by keyboard and announced to screen readers.
+- **FR-019**: Without the AI service key, analysis MUST say it is unavailable; everything else MUST keep working.
+
+### Key Entities
+
+- **Profile analysis**: the student's latest analysis: summary, strengths, areas for improvement, field scores, when it was
+  made, and a fingerprint of the data it was made from.
+- **Analysis record**: when an analysis was started, sent and finished, and its outcome; enforces the limit and holds no
+  profile data.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: A student with complete data gets an analysis with one action and without typing anything.
+- **SC-002**: On 6 invented profiles, 100% of strengths refer to a skill, study or project in the profile, and 90% of
+  skill gaps are skills the profile does not have.
+- **SC-003**: In 100% of checked requests to the AI service, nothing in FR-006 is sent.
+- **SC-004**: 100% of edits to analysed data make the analysis out of date, and 100% of edits to other data do not.
+- **SC-005**: 100% of students with incomplete data see the message, not an analysis or an error.
+- **SC-006**: 100% of access attempts by anyone but the owner are refused.
+- **SC-007**: Every acceptance scenario above passes.
+
+## Assumptions
+
+- The academic part of a profile is always present, because a student profile cannot be saved without university, degree
+  and major; "incomplete" therefore means too few confirmed skills.
+- The analysis is in English, like the rest of the platform.
+- ScaleDown's tool-call model is in alpha. Before planning, it is checked with invented profiles; if it cannot meet FR-009
+  and SC-002, the owner chooses again.
+- The owner provides the key in the server's `.env`; it never reaches the browser, the repository or the logs.
+- Automated tests use a stand-in for the AI service. SC-002 is measured separately with the owner's key and invented profiles.
+- Cohort benchmarks, labour-market charts, matching (US-20, US-21) and career recommendations (US-22) are out of scope.
