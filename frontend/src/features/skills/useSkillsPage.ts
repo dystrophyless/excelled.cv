@@ -22,7 +22,7 @@ export const SKILLS_TOASTS = {
 const EMPTY_ANALYSIS: SkillsAnalysis = { available: true, running: null, last: null, remaining: 5, resetsAt: null };
 
 /** The student's edits, kept apart from the server's copy: the list they started from (with its version), the list now, the picks. */
-type Edit = { base: { version: number; skills: string[] }; draft: string[]; picked: string[] };
+type Edit = { base: { version: number; suggestionsVersion: number; skills: string[] }; draft: string[]; picked: string[] };
 
 const REASONS: SkillReason[] = ["empty", "too_long", "duplicate", "too_many"];
 
@@ -30,7 +30,7 @@ const REASONS: SkillReason[] = ["empty", "too_long", "duplicate", "too_many"];
  * S2 — /app/profile/skills: the query (polled while an analysis runs), the student's draft and picks, start / save / dismiss,
  * mapped to `SkillsViewProps` exactly as the ui-spec §4 says.
  *
- * Draft rule (research R11): once the student edits, the draft keeps the `skills_version` it started from. Polling still
+ * Draft rule (research R11): once the student edits, the draft keeps the `skills_version` and `suggestions_version` it started from. Polling still
  * updates the CV panel (running, outcome, new suggestions) but never the saved list or the draft's version. A 409
  * `skills_changed` shows the current state and the notice; the draft and picks are dropped. Any other save failure keeps them.
  */
@@ -73,7 +73,7 @@ export function useSkillsPage(): SkillsViewProps {
   /** The current list as an edit, changed by `fn`; the base is captured at the first change. */
   const change = (fn: (e: Edit) => Edit) => {
     if (!data) return;
-    setEdit(fn(active ?? { base: { version: data.skillsVersion, skills: data.skills }, draft: data.skills, picked: [] }));
+    setEdit(fn(active ?? { base: { version: data.skillsVersion, suggestionsVersion: data.suggestionsVersion, skills: data.skills }, draft: data.skills, picked: [] }));
   };
 
   // ── 401 / no profile: the page says so (no cached data, no leave prompt) ─────────
@@ -216,7 +216,7 @@ export function useSkillsPage(): SkillsViewProps {
         const next = await saveSkills({
           accountId,
           skillsVersion: active.base.version,
-          suggestionsVersion: data.suggestionsVersion,
+          suggestionsVersion: active.base.suggestionsVersion,
           skills: [...active.draft, ...picks],
         });
         if (!mounted.current) return;
