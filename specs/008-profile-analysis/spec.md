@@ -32,6 +32,12 @@ Decided by the owner:
 - Q: What makes the data complete enough? → A: A student profile (its study fields are required) and at least 5 confirmed
   skills. A confirmed skill is one saved in the profile's Skills section (007); suggestions not reviewed yet do not count.
 
+Check on 2026-11-29 (6 invented profiles, not a proof for real ones): every analysis came back in the requested structure
+in 2.5 to 4 s; no strength was invented and no missing skill was one the student had; vague project and About texts were
+named as weak; text in a project that told the AI to give a perfect score was ignored and reported as unprofessional.
+Readiness scores took 0.3 s and ranked the profiles sensibly (71, 65, 58, 58, 47). Weak points to handle in the prompt: a
+profile gap once labelled as a skill, A2 English once called a strength, and blunt wording about a low GPA.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the analysis (Priority: P1)
@@ -196,8 +202,9 @@ see that the analysis can start.
 - The academic part of a profile is always present, because a student profile cannot be saved without university, degree
   and major; "incomplete" therefore means too few confirmed skills.
 - The analysis is in English, like the rest of the platform.
-- ScaleDown's tool-call model is in alpha. Before planning, it is checked with invented profiles; if it cannot meet FR-009
-  and SC-002, the owner chooses again.
+- ScaleDown's tool-call model is in alpha. The check of 2026-11-29 is recorded in Clarifications.
+- Coaching the student to rewrite weak texts (projects, About, work experience) with AI questions and suggested texts is
+  feature 009, together with a new Work experience section. In 008, areas for improvement may only say that a text is weak.
 - The owner provides the key in the server's `.env`; it never reaches the browser, the repository or the logs.
 - Automated tests use a stand-in for the AI service. SC-002 is measured separately with the owner's key and invented profiles.
 - Cohort benchmarks, labour-market charts, matching (US-20, US-21) and career recommendations (US-22) are out of scope.

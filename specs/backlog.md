@@ -24,8 +24,11 @@ acceptance criteria). The QA sheets are the acceptance tests for each story. Las
 | 5 | US-16 Remove Uploaded CV | ✅ | 006-cv |
 | 6 (27.11.2026) | US-17 Extract Skills from CV | ✅ | 007-cv-skills |
 | 6 | US-18 Review Extracted Skills | ✅ | 007-cv-skills |
-| 6 | US-19 View Profile Analysis | — | later |
+| 6 | US-19 View Profile Analysis | in progress | 008-profile-analysis |
 | 7 (11.12.2026) | US-20 AI-Matched Opportunities · US-21 Match Score · US-22 Career Recommendations · US-23 Recommended Candidates | — | later |
 
-Order of work: next US-19 (profile analysis). (Done: 003 profiles, 004 student opportunities with the research type,
-005 landing and role choice, 006 CV, 007 CV skills.)
+Not in the sheet, added by the owner on 2026-11-29: a Work experience section in the student profile, and an AI writing
+coach that rates project, About and experience texts, asks the student questions and suggests a stronger text (009).
+
+Order of work: 008 US-19 (profile analysis), then 009 (work experience and writing coach), then iteration 7. (Done: 003
+profiles, 004 student opportunities with the research type, 005 landing and role choice, 006 CV, 007 CV skills.)
