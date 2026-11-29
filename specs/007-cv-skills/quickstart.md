@@ -40,7 +40,7 @@ cd frontend; npx playwright test e2e/skills.spec.ts --workers=2; cd ..   # then 
 | 12a | Add a skill while an analysis runs; save after it finished | Saved; the new suggestions still wait |
 | 13 | Leave with unsaved changes; cancel | Warning; nothing changed |
 | 14 | Edit profile in one tab, save skills in another, save the profile | No conflict |
-| 15 | Empty, duplicate, 41-character and 31st skill | Not added, reason shown |
+| 15 | Empty (spaces only), duplicate, 41-character and 31st skill | Not added; empty is ignored silently, the others show their reason |
 | 16 | Remove the CV | Skills stay, suggestions gone, the profile nudge gone |
 | 17 | Guest / employer / other student call the API | 401 / 403 / never this data |
 | 18 | Run `create_tables` twice on a copy with a DOCX CV | First run reports 1 deleted, second 0; PDF CVs and profiles unchanged |
