@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { toast } from "@/components/ui";
+import { useAccountId } from "@/features/auth/hooks";
 import { EMPTY_PROFILE_CATALOG, studentProfileKey, toStudentProfile, updateStudent, type ApiStudentProfile } from "./api";
 import { useEditForm, useSectionFromHash } from "./edit";
 import { ROUTES, isApiError, studentErrorsFrom } from "./form";
@@ -44,20 +45,21 @@ export function StudentProfileEditPage() {
 function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: ProfileCatalog }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const accountId = useAccountId();
   const f = useEditForm<StudentProfile, StudentValues, StudentErrors>({
     loaded,
     toValues: toStudentValues,
     validate: validateStudent,
     save: async (values, version) => {
       const saved = await updateStudent(values, version);
-      queryClient.setQueryData(studentProfileKey, saved);
+      queryClient.setQueryData(studentProfileKey(accountId), saved);
       return saved;
     },
     conflictProfile: (error) => {
       const current = isApiError(error) ? (error.detail?.profile as ApiStudentProfile | undefined) : undefined;
       if (!current) return undefined;
       const p = toStudentProfile(current);
-      queryClient.setQueryData(studentProfileKey, p);
+      queryClient.setQueryData(studentProfileKey(accountId), p);
       return p;
     },
     serverErrors: studentErrorsFrom,

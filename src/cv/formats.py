@@ -1,9 +1,6 @@
 """File names (research R7) and format detection (research R4). Pure functions; nothing is decompressed."""
 
-import io
-import struct
 import unicodedata
-import zipfile
 from urllib.parse import quote, unquote_to_bytes
 
 from src.cv.models import CvFormat
@@ -11,15 +8,8 @@ from src.cv.models import CvFormat
 NAME_MAX = 150
 DEFAULT_STEM = "CV"
 PDF_MARKER_WINDOW = 1024
-ZIP_MAX_ENTRIES = 2000
-_EOCD = b"PK\x05\x06"
-_EOCD_SEARCH = 22 + 0xFFFF  # fixed record plus the longest comment
-
-EXTENSIONS: dict[str, CvFormat] = {".pdf": CvFormat.pdf, ".docx": CvFormat.docx}
-MEDIA_TYPES: dict[CvFormat, str] = {
-    CvFormat.pdf: "application/pdf",
-    CvFormat.docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-}
+EXTENSIONS = {".pdf": CvFormat.pdf}
+PDF_MEDIA_TYPE = "application/pdf"
 
 _DROPPED = {"Cc", "Cf", "Cs"}  # control, bidi / invisible formatting, surrogates
 
@@ -29,7 +19,7 @@ class InvalidName(ValueError):
 
 
 class UnsupportedName(ValueError):
-    """The cleaned name does not end in .pdf or .docx."""
+    """The cleaned name does not end in .pdf."""
 
 
 def decode_header(raw: str | None) -> str:
@@ -63,32 +53,6 @@ def content_disposition(name: str) -> str:
     return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(name, safe='')}"
 
 
-def _entry_count_ok(data: bytes) -> bool:
-    """The central directory's entry count, read from the end record before `zipfile` walks the directory."""
-    at = data.rfind(_EOCD, max(0, len(data) - _EOCD_SEARCH))
-    if at < 0 or len(data) - at < 22:
-        return False
-    (total,) = struct.unpack_from("<H", data, at + 10)
-    return total <= ZIP_MAX_ENTRIES  # 0xFFFF (zip64) is refused too
-
-
-def _is_docx(data: bytes) -> bool:
-    if not _entry_count_ok(data):
-        return False
-    try:
-        # `infolist()` only parses the central directory; no member is opened or decompressed.
-        names = [info.filename for info in zipfile.ZipFile(io.BytesIO(data)).infolist()]
-    except Exception:  # BadZipFile, NotImplementedError, ValueError, struct.error, OverflowError, ...: all "not a DOCX"
-        return False
-    if len(names) > ZIP_MAX_ENTRIES:
-        return False
-    if any("vbaproject.bin" in name.lower() for name in names):
-        return False
-    return "[Content_Types].xml" in names and "word/document.xml" in names
-
-
 def matches_format(data: bytes, claimed: CvFormat) -> bool:
-    """Whether the content is a file of the format the extension claims (checked against that format only)."""
-    if claimed is CvFormat.pdf:
-        return b"%PDF-" in data[:PDF_MARKER_WINDOW]
-    return _is_docx(data)
+    """Check the PDF marker without parsing; a ZIP (including DOCX) can contain the marker as data."""
+    return claimed is CvFormat.pdf and not data.startswith(b"PK") and b"%PDF-" in data[:PDF_MARKER_WINDOW]

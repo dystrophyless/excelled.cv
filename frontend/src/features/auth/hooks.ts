@@ -21,6 +21,11 @@ export function useMe() {
   });
 }
 
+/** The signed-in account's id (undefined while it is unknown). Private query keys are scoped by it. */
+export function useAccountId(): number | undefined {
+  return useMe().data?.id;
+}
+
 export function homeFor(role: Role): string {
   return role === "student" ? "/app/opportunities" : "/company";
 }

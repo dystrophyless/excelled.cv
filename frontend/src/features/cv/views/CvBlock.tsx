@@ -46,7 +46,7 @@ export type CvBlockProps = {
  * "Maya_Akhmetova_curriculum_vi…_2026.docx". The text is fitted to the width by measuring (no gap before the tail);
  * screen readers get the whole name, and so does the tooltip.
  */
-function MiddleName({ name, wrap }: { name: string; wrap?: boolean }) {
+export function MiddleName({ name, wrap }: { name: string; wrap?: boolean }) {
   const box = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = box.current;

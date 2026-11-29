@@ -6,6 +6,9 @@
 
 **Status**: Approved
 
+> **Superseded in part by [007-cv-skills](../007-cv-skills/spec.md) (0.8.0):** CVs are PDF only. DOCX is refused, and the
+> upgrade deletes stored DOCX CVs. Replacing or removing a CV also clears the skill suggestions found in it.
+
 **Input**: User description: "006 CV: upload, replace and remove the student's CV (US-14, US-15, US-16)."
 
 ## Clarifications

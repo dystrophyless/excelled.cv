@@ -10,7 +10,8 @@ export type CvFile = { id: string; fileName: string; format: CvFormat; sizeBytes
 
 export type CvLimits = { formats: CvFormat[]; maxBytes: number };
 
-export const CV_LIMITS: CvLimits = { formats: ["pdf", "docx"], maxBytes: 5 * 1024 * 1024 };
+/** 007: PDF only (DOCX uploads are no longer accepted) */
+export const CV_LIMITS: CvLimits = { formats: ["pdf"], maxBytes: 5 * 1024 * 1024 };
 
 /** A file the student chose and that is not stored yet (a browser `File` fits). */
 export type CvPick = { name: string; size: number };
@@ -57,18 +58,18 @@ export async function checkCvFile(file: File, limits: CvLimits = CV_LIMITS): Pro
   return ok ? null : "content";
 }
 
-/** The accepted formats and size, one line: "PDF or DOCX, up to 5 MB". */
-export const cvHint = (l: CvLimits = CV_LIMITS) => `${l.formats.map(formatLabel).join(" or ")}, up to ${maxMb(l)} MB`;
+/** The accepted format and size, one line: "PDF only, up to 5 MB". */
+export const cvHint = (l: CvLimits = CV_LIMITS) => `${l.formats.map(formatLabel).join(" or ")} only, up to ${maxMb(l)} MB`;
 
 const maxMb = (l: CvLimits) => Math.round(l.maxBytes / 1024 / 1024);
 
 /** Exact copy of every CV error (ui-spec §2 copy table). */
 export function cvErrorText(error: CvError, limits: CvLimits = CV_LIMITS): string {
   switch (error) {
-    case "format": return "This isn't a PDF or DOCX file.";
+    case "format": return "This isn't a PDF. Save your CV as a PDF and upload that.";
     case "empty": return "This file is empty.";
     case "too-large": return `This file is larger than ${maxMb(limits)} MB.`;
-    case "content": return "This file is damaged or not a real PDF or DOCX.";
+    case "content": return "This file is damaged or not a real PDF.";
     case "upload-failed": return "Couldn't upload your CV. Your file is still selected, so you can try again.";
     case "replace-failed": return "Couldn't replace your CV. Your current CV is unchanged.";
     case "remove-failed": return "Couldn't remove your CV. It is still saved.";

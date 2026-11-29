@@ -12,6 +12,7 @@ async_engine = create_async_engine(
     url=settings.database_url,
     pool_size=5,
     max_overflow=10,
+    hide_parameters=True,
 )
 
 SessionMaker = async_sessionmaker(

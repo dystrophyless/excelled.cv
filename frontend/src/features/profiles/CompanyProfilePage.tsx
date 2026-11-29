@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui";
+import { useAccountId } from "@/features/auth/hooks";
 import { EMPTY_PROFILE_CATALOG, companyProfileKey, toCompanyProfile, type ApiCompanyProfile } from "./api";
 import { useEditForm } from "./edit";
 import { companyErrorsFrom, isApiError } from "./form";
@@ -40,6 +41,7 @@ export function CompanyProfilePage() {
 
 function EditForm({ loaded, catalog }: { loaded: CompanyProfile; catalog: ProfileCatalog }) {
   const queryClient = useQueryClient();
+  const accountId = useAccountId();
   const update = useUpdateCompanyProfile();
   const f = useEditForm<CompanyProfile, CompanyValues, CompanyErrors>({
     loaded,
@@ -51,7 +53,7 @@ function EditForm({ loaded, catalog }: { loaded: CompanyProfile; catalog: Profil
       const current = isApiError(error) ? (error.detail?.profile as ApiCompanyProfile | undefined) : undefined;
       if (!current) return undefined;
       const p = toCompanyProfile(current);
-      queryClient.setQueryData(companyProfileKey, p);
+      queryClient.setQueryData(companyProfileKey(accountId), p);
       return p;
     },
     serverErrors: companyErrorsFrom,

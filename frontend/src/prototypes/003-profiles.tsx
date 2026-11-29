@@ -263,6 +263,7 @@ export function StudentProfilePrototype() {
         routes={{ edit: ROUTES.edit }}
         onRetry={() => navigate(ROUTES.profile)}
         cv={STORED_CV}
+        skills={{ state: "ready", skills: [], suggestionCount: 0, hasCv: false, routes: { skills: "/app/profile/skills" } }}
       />
       <StateSwitcher states={PROFILE_STATES} />
     </>

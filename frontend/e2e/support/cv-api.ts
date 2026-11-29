@@ -13,7 +13,7 @@ const json = (route: Route, status: number, body?: unknown, headers: Record<stri
 const err = (route: Route, status: number, code: string, extra: Record<string, unknown> = {}) =>
   json(route, status, { detail: { code, message: `mock ${code}`, ...extra } });
 
-export const CV_LIMITS_API = { formats: ["pdf", "docx"], max_bytes: 5 * 1024 * 1024 };
+export const CV_LIMITS_API = { formats: ["pdf"], max_bytes: 5 * 1024 * 1024 };
 
 export const cvFixture = (overrides: Partial<ApiCvFixture> = {}): ApiCvFixture => ({
   id: "cv-1", file_name: "Maya_Akhmetova_CV.pdf", format: "pdf", size_bytes: 482 * 1024, uploaded_at: "2026-11-25T09:00:00Z", ...overrides,
@@ -104,6 +104,7 @@ export async function cvServer(page: Page, initial: ApiCvFixture | null = null, 
     const name = decodeURIComponent(headerName);
     posts.push({ name, size: body.length, contentType: request.headers()["content-type"] });
     if (state.gate) await state.gate;
+    if (!name.toLowerCase().endsWith(".pdf")) return err(route, 422, "cv_format_unsupported"); // 007: PDF only
     const failure = state.postFailures.shift();
     if (await refuse(route, failure)) return;
     if (state.cv) return err(route, 409, "cv_exists", { cv: state.cv });

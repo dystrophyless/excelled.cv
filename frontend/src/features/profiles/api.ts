@@ -73,8 +73,8 @@ export type ApiProfileCatalog = {
 /** One FastAPI 422 item (default validation shape). */
 export type ValidationItem = { loc: (string | number)[]; msg: string; type: string };
 
-export const studentProfileKey = ["student-profile"] as const;
-export const companyProfileKey = ["company-profile"] as const;
+export const studentProfileKey = (accountId: number | undefined) => ["me", accountId ?? null, "student-profile"] as const;
+export const companyProfileKey = (accountId: number | undefined) => ["me", accountId ?? null, "company-profile"] as const;
 /** Not 002's ["catalog"]: that key caches the vacancy-form shape of the same response. */
 export const profileCatalogKey = ["profile-catalog"] as const;
 

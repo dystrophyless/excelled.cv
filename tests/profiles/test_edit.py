@@ -28,6 +28,47 @@ async def test_a_student_edits_their_profile_and_lists_are_replaced(client, stud
     assert (await client.get(STUDENT_URL, headers=student.headers)).json() == saved  # persists after reload
 
 
+async def test_editing_keeps_an_existing_language_and_projects(client, student):
+    first = await create_student(
+        client,
+        student,
+        projects=[{"title": "Campus bot"}],
+        languages=[{"language": "English", "level": "intermediate"}, {"language": "Russian", "level": "fluent"}],
+    )
+
+    body = student_body(
+        study_year=4,
+        version=first["version"],
+        projects=[{"title": "Campus bot"}],
+        languages=[{"language": "English", "level": "fluent"}, {"language": "Russian", "level": "fluent"}],
+    )
+    response = await client.put(STUDENT_URL, json=body, headers=student.headers)
+
+    assert response.status_code == 200
+    saved = response.json()
+    assert saved["study_year"] == 4 and saved["version"] == first["version"] + 1
+    assert [p["title"] for p in saved["projects"]] == ["Campus bot"]
+    assert saved["languages"] == [
+        {"language": "English", "level": "fluent"},
+        {"language": "Russian", "level": "fluent"},
+    ]
+    assert (await client.get(STUDENT_URL, headers=student.headers)).json() == saved
+
+
+async def test_changing_only_the_case_of_a_language_is_saved(client, student):
+    first = await create_student(client, student, languages=[{"language": "english", "level": "intermediate"}])
+
+    body = student_body(version=first["version"], languages=[{"language": "English", "level": "intermediate"}])
+    response = await client.put(STUDENT_URL, json=body, headers=student.headers)
+
+    assert response.status_code == 200
+    assert response.json()["languages"] == [{"language": "English", "level": "intermediate"}]
+    again = student_body(version=response.json()["version"], languages=[{"language": "ENGLISH", "level": "basic"}])
+    second = await client.put(STUDENT_URL, json=again, headers=student.headers)
+    assert second.status_code == 200
+    assert second.json()["languages"] == [{"language": "ENGLISH", "level": "basic"}]
+
+
 async def test_a_stale_edit_is_refused_with_the_current_profile(client, student):
     first = await create_student(client, student)
     await client.put(STUDENT_URL, json=student_body(full_name="Tab One", version=first["version"]), headers=student.headers)

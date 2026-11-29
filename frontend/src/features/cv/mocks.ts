@@ -6,8 +6,8 @@ export const CV_STORED: CvFile = { id: "cv-1", fileName: "Maya_Akhmetova_CV.pdf"
 
 export const CV_LONG: CvFile = {
   id: "cv-2",
-  fileName: "Maya_Akhmetova_curriculum_vitae_software_engineering_internship_application_final_version_2026.docx",
-  format: "docx",
+  fileName: "Maya_Akhmetova_curriculum_vitae_software_engineering_internship_application_final_version_2026.pdf",
+  format: "pdf",
   sizeBytes: Math.round(1.3 * 1024 * 1024),
   uploadedAt: "2026-11-25",
 };

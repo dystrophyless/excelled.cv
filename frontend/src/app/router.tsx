@@ -19,6 +19,7 @@ import { CompanyProfilePage } from "@/features/profiles/CompanyProfilePage";
 import { StudentOnboardingPage } from "@/features/profiles/StudentOnboardingPage";
 import { StudentProfileEditPage } from "@/features/profiles/StudentProfileEditPage";
 import { StudentProfilePage } from "@/features/profiles/StudentProfilePage";
+import { SkillsPage } from "@/features/skills/SkillsPage";
 import { StyleguidePage } from "@/pages/styleguide/styleguide-page";
 import { CandidateTemplate } from "@/pages/styleguide/templates/candidate";
 import { TemplateRoute, TemplatesIndex } from "@/pages/styleguide/templates/registry";
@@ -31,6 +32,7 @@ import { PrototypeRoute } from "@/prototypes/prototype-route";
  * with the real <XxxPage /> (wrapped in its role layout). Already real:
  *   - auth (001): sign-in, sign-up (+ verify), reset-password (+ verify, confirm);
  *   - company-vacancies (002): /company/vacancies, /new, /:id, /:id/edit;
+ *   - cv skills (007): /app/profile/skills;
  *   - profiles (003): /onboarding, /app/profile, /app/profile/edit, /company/onboarding, /company/profile;
  *   - student opportunities (004): /app/opportunities and /app/opportunities/:id. The student's old demo paths /app, /app/vacancies,
  *     /app/applications, /app/saved redirect there, /app/vacancies/:id to /app/opportunities/:id (research R10); their
@@ -86,6 +88,8 @@ export const router = createBrowserRouter([
   { path: "/app/profile", element: <RequireRole role="student"><StudentProfilePage /></RequireRole> },
   // S3: the View renders StudentLayout itself
   { path: "/app/profile/edit", element: <RequireRole role="student"><StudentProfileEditPage /></RequireRole> },
+  // 007 S2: skills (find in the CV, review, edit); the View renders StudentLayout itself
+  { path: "/app/profile/skills", element: <RequireRole role="student"><SkillsPage /></RequireRole> },
   student("/app/settings", SettingsTemplate),
   // Employer
   { path: "/company", element: <RequireRole role="employer"><Navigate to="/company/vacancies" replace /></RequireRole> },

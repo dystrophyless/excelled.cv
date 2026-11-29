@@ -9,8 +9,8 @@ export type ApiCvState = { cv: ApiCv | null; limits: { formats: CvFormat[]; max_
 /** What the CV query caches: the stored CV (or none) and the limits the server enforces. */
 export type CvState = { cv: CvFile | null; limits: CvLimits };
 
-/** Not under the profile's key: the CV request failing must never take the profile with it. Cleared at sign-out with the rest. */
-export const cvKey = ["student-cv"] as const;
+/** Scoped to the account (research R11). Not under the profile's key: the CV request failing must never take the profile with it. Cleared at sign-out with the rest. */
+export const cvKey = (accountId: number | undefined) => ["me", accountId ?? null, "cv"] as const;
 
 const BASE = "/api/student/cv";
 

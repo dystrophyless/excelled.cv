@@ -97,6 +97,11 @@ async def update_student(db: AsyncSession, user_id: int, version: int, data: Stu
         return None
     profile = await db.get(StudentProfile, profile_id, populate_existing=True)
     projects, languages = _children(data)
+    # Delete the old rows first: the unit of work INSERTs before it DELETEs, which would collide with the unique
+    # (profile_id, lower(language)) index when a language is kept.
+    profile.projects.clear()
+    profile.languages.clear()
+    await db.flush()
     profile.projects = projects
     profile.languages = languages
     await db.commit()

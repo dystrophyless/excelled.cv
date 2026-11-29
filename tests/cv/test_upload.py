@@ -37,18 +37,21 @@ async def test_a_pdf_is_stored(client, db, student_with_profile):
     assert str(row.id) == body["id"] and row.content == data
 
 
-async def test_a_docx_is_stored(client, db, student_with_profile):
+async def test_a_docx_is_refused(client, db, student_with_profile):
     data = docx_bytes()
     response = await upload(client, student_with_profile, data, "cv.DOCX")
-    assert response.status_code == 201
-    assert response.json()["format"] == "docx"
-    assert (await stored(db))[0].content == data
+    assert response.status_code == 422
+    assert response.json()["detail"] == {
+        "code": "cv_format_unsupported",
+        "message": "Upload a PDF file. The file must match its extension.",
+    }
+    assert await stored(db) == []
 
 
 async def test_the_list_shows_the_stored_cv_without_caching(client, student_with_profile):
     empty = await client.get(CV_URL, headers=student_with_profile.headers)
     assert empty.status_code == 200
-    assert empty.json() == {"cv": None, "limits": {"formats": ["pdf", "docx"], "max_bytes": MAX_BYTES}}
+    assert empty.json() == {"cv": None, "limits": {"formats": ["pdf"], "max_bytes": MAX_BYTES}}
     assert empty.headers["cache-control"] == "no-store"
 
     created = (await upload(client, student_with_profile, pdf_bytes())).json()
@@ -112,10 +115,6 @@ async def test_an_empty_file_is_refused(client, student_with_profile):
         (b"just text", "cv.pdf"),
         (docx_bytes(), "cv.pdf"),  # a DOCX renamed
         (pdf_bytes(), "cv.docx"),  # a PDF renamed
-        (b"PK\x03\x04 not really", "cv.docx"),
-        (docx_bytes()[:-30], "cv.docx"),  # damaged container
-        (docx_bytes(omit=("word/document.xml",)), "cv.docx"),
-        (docx_bytes(members={"word/vbaProject.bin": b"x"}), "cv.docx"),  # macros
         (b" " * 2000 + pdf_bytes(), "cv.pdf"),  # marker too far in
         (pdf_bytes(), "cv.txt"),
         (pdf_bytes(), "cv"),
@@ -157,10 +156,10 @@ async def test_names_are_cleaned_before_they_are_stored(client, student_with_pro
 
 
 async def test_a_long_name_keeps_its_extension(client, student_with_profile):
-    response = await upload(client, student_with_profile, docx_bytes(), "ж" * 300 + ".docx")
+    response = await upload(client, student_with_profile, pdf_bytes(), "ж" * 300 + ".pdf")
     assert response.status_code == 201
     name = response.json()["file_name"]
-    assert len(name) == 150 and name.endswith(".docx")
+    assert len(name) == 150 and name.endswith(".pdf")
 
 
 async def test_the_name_is_checked_before_the_size(client, student_with_profile):

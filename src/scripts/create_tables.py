@@ -17,6 +17,7 @@ from src.cv import models as cv_models  # noqa: F401
 from src.database import Base, async_engine
 from src.profiles import models as profile_models  # noqa: F401
 from src.skills import models as skill_models  # noqa: F401
+from src.student_skills import models as student_skill_models  # noqa: F401
 from src.users import models as user_models  # noqa: F401
 from src.vacancies import models as vacancy_models  # noqa: F401
 from src.vacancies.models import SALARY_CHECKS, SALARY_MAX
@@ -45,11 +46,31 @@ async def create_tables(*, reset_auth: bool = False) -> None:
 
         await connection.run_sync(Base.metadata.create_all)
 
+    deleted_docx = await upgrade_cv_pdf_only()
+    print(f"CV PDF upgrade: deleted {deleted_docx} DOCX rows")
     await refine_vacancy_fields()
     await add_research_type()
     for vacancy_id, old_text in await upgrade_salary():
         print(f"vacancy {vacancy_id}: salary text {old_text!a} was not converted and stays in the old column")
     await async_engine.dispose()
+
+
+async def upgrade_cv_pdf_only() -> int:
+    """007 (research R10): replace legacy DOCX support with a PDF-only check, atomically."""
+    async with async_engine.begin() as connection:
+        await connection.execute(text("LOCK TABLE student_cvs IN EXCLUSIVE MODE"))
+        deleted = await connection.execute(text("DELETE FROM student_cvs WHERE format = 'docx'"))
+        has_check = await connection.scalar(
+            text(
+                "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'student_cvs'::regclass "
+                "AND conname = 'ck_student_cvs_pdf' AND contype = 'c')"
+            )
+        )
+        if not has_check:
+            await connection.execute(
+                text("ALTER TABLE student_cvs ADD CONSTRAINT ck_student_cvs_pdf CHECK (format = 'pdf')")
+            )
+    return deleted.rowcount
 
 
 NEW_FIELD_LABELS = ("data_analytics", "data_science", "data_engineering", "security")

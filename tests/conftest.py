@@ -12,6 +12,7 @@ if TEST_DATABASE_URL:
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
 os.environ.setdefault("RESEND_API_KEY", "re_test_key")
+os.environ["SCALEDOWN_API_KEY"] = ""
 os.environ["FRONTEND_ORIGIN"] = "http://localhost:5173"
 os.environ["ENVIRONMENT"] = "development"  # plain-HTTP test client: no Secure cookie flag
 
@@ -27,6 +28,7 @@ from src.main import app  # noqa: E402
 from src.cv import models as cv_models  # noqa: F401, E402
 from src.profiles import models as profile_models  # noqa: F401, E402
 from src.skills import models as skill_models  # noqa: F401, E402
+from src.student_skills import models as student_skill_models  # noqa: F401, E402
 from src.users import models as user_models  # noqa: F401, E402
 from src.vacancies import models as vacancy_models  # noqa: F401, E402
 from src.users.models import User, UserRole  # noqa: E402
@@ -43,7 +45,8 @@ CODE_RE = re.compile(r"<h2>(\d{6})</h2>")
 async def _database():
     if not TEST_DATABASE_URL:
         pytest.skip("TEST_DATABASE_URL is not set — point it at an empty PostgreSQL database to run the API tests.")
-    assert settings.database_url == TEST_DATABASE_URL
+    if settings.database_url != TEST_DATABASE_URL or async_engine.url.database != "novio_test":
+        pytest.fail("The test database must be novio_test and must match TEST_DATABASE_URL.")
     async with async_engine.begin() as connection:
         await connection.run_sync(Base.metadata.drop_all)
         await connection.run_sync(Base.metadata.create_all)
@@ -103,12 +106,14 @@ class Account:
 
     user: User
     headers: dict[str, str]
+    id: int = 0  # the user's id, read while the row is loaded (a later commit expires `user`)
 
 
 async def _signed_in(make_user, make_session, email: str, role: UserRole) -> Account:
     user = await make_user(email=email, role=role)
+    user_id = user.id
     _, raw = await make_session(user)
-    return Account(user=user, headers=cookie(raw))
+    return Account(user=user, headers=cookie(raw), id=user_id)
 
 
 @pytest.fixture

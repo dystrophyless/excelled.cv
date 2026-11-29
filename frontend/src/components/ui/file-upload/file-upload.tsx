@@ -12,7 +12,7 @@ export type FileUploadProps = {
   optional?: boolean;
   /** The label is read by screen readers but not drawn (a heading above already names the zone) */
   hideLabel?: boolean;
-  /** e.g. ".pdf,.docx" */
+  /** e.g. ".pdf" */
   accept?: string;
   maxSizeMb?: number;
   value?: File | null;
