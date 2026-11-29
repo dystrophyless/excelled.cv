@@ -85,18 +85,25 @@ export function SkillsView(p: SkillsViewProps) {
   // Announcements for screen readers (the visible feedback on a phone is the save bar, which is always in view)
   const [said, setSaid] = useState("");
   const listKey = d.items.map((i) => i.name).join("\n");
-  const prev = useRef({ names: d.items.map((i) => i.name), running: Boolean(running) });
+  // Only a change the student (or a finished search) makes is announced, never the first load: until the data is ready the baseline
+  // is "unknown", and the first ready render only records it.
+  const prev = useRef<{ names: string[]; running: boolean; dirty: boolean; saving: boolean; discarding: boolean } | null>(null);
+  const saving = p.busy === "saving";
   useEffect(() => {
+    if (!ready) { prev.current = null; setSaid(""); return; }
     const before = prev.current;
     const names = d.items.map((i) => i.name);
+    prev.current = { names, running: Boolean(running), dirty: d.dirty, saving, discarding: p.confirm === "discard" };
+    if (!before) return;
     const gained = names.filter((n) => !before.names.includes(n));
     const lost = before.names.filter((n) => !names.includes(n));
-    if (gained.length > 0) setSaid(gained.length === 1 ? `${gained[0]} added to your list, not saved yet.` : `${gained.length} skills added to your list, not saved yet.`);
+    if (before.dirty && !d.dirty && before.saving && !p.notice && !p.error) setSaid("Skills saved.");
+    else if (before.dirty && !d.dirty && before.discarding) setSaid("Changes discarded.");
+    else if (gained.length > 0) setSaid(gained.length === 1 ? `${gained[0]} added to your list, not saved yet.` : `${gained.length} skills added to your list, not saved yet.`);
     else if (lost.length > 0) setSaid(lost.length === 1 ? `${lost[0]} removed from your list.` : `${lost.length} skills removed from your list.`);
     else if (before.running && !running && d.visible.length > 0) setSaid(`${plural(d.visible.length, "skill", "skills")} found in your CV. Nothing is saved yet.`);
-    prev.current = { names, running: Boolean(running) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listKey, Boolean(running)]);
+  }, [ready, listKey, Boolean(running), d.dirty, saving]);
 
   // Phone: the list comes first, so when a search starts and when its result arrives the panel is brought into view, once
   const seenRunning = useRef(Boolean(running));

@@ -385,6 +385,24 @@ test.describe("outcomes", () => {
 });
 
 test.describe("editing (smoke)", () => {
+  test("the status line never claims unsaved changes on load, says 1 added after an add and saved after Save", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-11-25T09:00:00Z") });
+    const skills = Array.from({ length: 20 }, (_, i) => `Skill ${i + 1}`);
+    await open(page, { skills });
+    await page.clock.runFor(2000);
+    await expect(page.getByTestId("skills-said")).toBeEmpty();
+    await page.getByRole("combobox", { name: "Add a skill" }).fill("Rust");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("skills-said")).toHaveText("Rust added to your list, not saved yet.");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("skills-bar")).toHaveCount(0);
+    await expect(page.getByTestId("skills-said")).toHaveText("Skills saved.");
+    await page.reload();
+    await expect(card(page)).not.toHaveAttribute("aria-busy", "true");
+    await page.clock.runFor(2000);
+    await expect(page.getByTestId("skills-said")).toBeEmpty();
+  });
+
   test("a skill typed by hand is unsaved until Save; Save sends the versions and the list in order", async ({ page }) => {
     const server = await open(page, { skills: ["Python"], suggestions: SUGGESTED });
     await page.getByRole("combobox", { name: "Add a skill" }).fill("Rust");
