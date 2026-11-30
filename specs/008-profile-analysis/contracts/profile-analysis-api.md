@@ -83,6 +83,8 @@ only the waiting CV suggestions equal to a saved skill and keeps all others, as 
 | `/app/profile/edit?back=<path>#<section>` | from a profile step; Save returns to `<path>?edited=<section>` |
 | `/app/profile/skills?add=<skill>&back=<path>` | from a skill step; the skill is in the draft, unsaved; Save returns to `<path>` |
 
-Return path built by the analysis page: `/app/profile/analysis?step=<id>&made=<epoch ms>`. `back` is used only when, parsed
+Return path built by the analysis page: `/app/profile/analysis?step=<id>&made=<epoch ms>` from a step, or
+`/app/profile/analysis?focus=<target>` from the incomplete checklist or an empty field note (`req-skills`, `req-project`,
+`note-<field>`, `notes`); a `focus` return marks nothing as edited, and an unknown or missing target focuses the tray heading. `back` is used only when, parsed
 against the app origin, it is same-origin with the exact path `/app/profile/analysis`; otherwise it is ignored (research R12).
 `?start=1` starts a run only together with the router state `{fromEntry: true}` set by the My profile entry (research R13).
