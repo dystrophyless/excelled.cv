@@ -158,7 +158,7 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
     );
   }
 
-  /* One short recovery message at the top; the earlier result stays beneath it. Precedence: research R14 (the limit wins over a failure). */
+  /* One short recovery message at the top; the earlier result stays beneath it. Precedence: research R14 (the limit wins over a failure; this tab's busy refusal is the newest event). */
   let alert: ReactNode = null;
   if (!running) {
     if (noKey) alert = <Alert tone="neutral" title="Analysis isn't available right now." data-testid="analysis-unavailable" />;
@@ -166,9 +166,9 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
       alert = (
         <Alert tone="neutral" title={`You can ${a ? "update" : "analyze"} again ${d.run.resetsAt ? formatAt(d.run.resetsAt) : "within 24 hours"}.`} data-testid="analysis-limit" />
       );
-    } else if (problem === "failed") alert = <Alert tone="error" title={a ? "Update failed." : "Analysis failed."} data-testid="analysis-failed" />;
+    } else if (busy) alert = <Alert tone="neutral" title="Too many analyses are running. Try again in a minute." data-testid="analysis-busy" />;
+    else if (problem === "failed") alert = <Alert tone="error" title={a ? "Update failed." : "Analysis failed."} data-testid="analysis-failed" />;
     else if (problem === "unavailable") alert = <Alert tone="neutral" title="Analysis isn't available right now." data-testid="analysis-unavailable" />;
-    else if (busy) alert = <Alert tone="neutral" title="Too many analyses are running. Try again in a minute." data-testid="analysis-busy" />;
   }
 
   /* The footer exists only when there is something to send. */

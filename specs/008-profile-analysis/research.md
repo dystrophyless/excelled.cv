@@ -212,8 +212,8 @@ Precedence, top first; the saved result always stays beneath:
 2. key not configured (`available: false`) → "Analysis isn't available right now.", no action.
 3. limit reached (`remaining = 0`) → "You can analyze/update again {resets_at}.", no action — also when the last run failed
    (the reset time is the actionable fact).
-4. last run newer than the analysis is `failed` → "Analysis failed." / "Update failed." with Try again.
-5. last run newer than the analysis is `unavailable` (provider refused) → "Analysis isn't available right now." with Try
+4. busy refusal of this tab (the newest event the student caused) → neutral line with Try again.
+5. last run newer than the analysis is `failed` → "Analysis failed." / "Update failed." with Try again.
+6. last run newer than the analysis is `unavailable` (provider refused) → "Analysis isn't available right now." with Try
    again, so a recovered provider is usable without an automatic send.
-6. busy refusal of this tab → neutral line with Try again.
 7. out of date → Update analysis; no analysis → Analyze profile.
