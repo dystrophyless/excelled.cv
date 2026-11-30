@@ -64,7 +64,7 @@ def _notes(items: list, fields: Sequence[str]) -> tuple[list[dict[str, str | Non
     }
     matched = {}
     for item in items:
-        if not isinstance(item, dict) or not (name := _normalize_bounded(item.get('field'), _FIELD_RAW_LIMIT)):
+        if not isinstance(item, dict) or not (name := _normalize_bounded(item.get('area'), _FIELD_RAW_LIMIT)):
             continue
         key = field_by_name.get(name.casefold())
         if key is not None and key not in matched:

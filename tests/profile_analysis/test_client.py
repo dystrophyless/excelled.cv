@@ -14,7 +14,7 @@ from tests.profile_analysis.test_inputs import NOW, PRIVATE, read_inputs, seeded
 
 KEY = SecretStr('invented-test-key')
 ARGUMENTS = {
-    'notes': [{'field': 'Backend', 'shown': 'You list SQL.'}],
+    'notes': [{'area': 'Backend', 'shown': 'You list SQL.'}],
     'strengths': [{'title': 'You list SQL', 'reason': 'SQL is listed in Skills.'}],
     'improvements': [{'kind': 'skill', 'title': 'Try Docker', 'reason': 'Docker is not listed.', 'skill': 'Docker'}],
 }
@@ -42,6 +42,22 @@ async def payload(db, seeded_profile):
     return (await read_inputs(db, seeded_profile, NOW)).payload
 
 
+@pytest.mark.parametrize('fields', [[], ['Backend'], ['UI/UX Design', 'Data Science (incl. ML)']])
+def test_notes_tool_schema_uses_exact_request_labels(fields):
+    body = json.loads(prepare_request({'fields': fields}, KEY).content)
+    notes = body['tools'][0]['function']['parameters']['properties']['notes']
+    assert notes['type'] == 'array'
+    assert notes['maxItems'] == len(fields)
+    if fields:
+        assert notes['minItems'] == len(fields)
+        properties = notes['items']['properties']
+        assert set(properties) == {'area', 'shown', 'missing'}
+        assert properties['area']['enum'] == fields
+        for name in ('shown', 'missing'):
+            assert properties[name]['type'] == ['string', 'null']
+            assert properties[name]['maxLength'] == 80
+
+
 async def test_request_and_filter(payload):
     request_count = 0
 
@@ -59,7 +75,7 @@ async def test_request_and_filter(payload):
         assert (system['role'], user['role']) == ('system', 'user')
         for text in ('Deployment tooling, such as Docker', 'None of your projects says how it runs on a server',
                      'Your About says you build APIs but not with what', '[email]', '[phone]', '[link]',
-                     'exact field label from the input', 'at least one of shown or missing'):
+                     'using its exact label as area', 'at least one of shown or missing'):
             assert text in system['content']
         assert json.loads(user['content']) == payload
         assert all(value.casefold() not in user['content'].casefold() for value in PRIVATE)
@@ -69,7 +85,7 @@ async def test_request_and_filter(payload):
         assert tool['function']['name'] == 'submit_analysis'
         params = tool['function']['parameters']
         assert params['required'] == ['notes', 'strengths', 'improvements']
-        for name, keys in (('notes', ('field', 'shown', 'missing')), ('strengths', ('title', 'reason')),
+        for name, keys in (('notes', ('area', 'shown', 'missing')), ('strengths', ('title', 'reason')),
                            ('improvements', ('kind', 'title', 'reason', 'section', 'skill'))):
             assert params['properties'][name]['items']['required'] == list(keys)
         return httpx.Response(200, stream=Stream(envelope(json.dumps(ARGUMENTS))))

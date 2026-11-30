@@ -46,8 +46,11 @@ no projects, vague descriptions without results or numbers, empty About, or few 
 skill as missing, but a listed skill without a project that uses it can be a profile gap. Only suggest choosing fields
 when fields is not empty. For a skill step set section to null; for a profile step set skill to null.
 
-Submit one note per field with the exact field label from the input. Provide at least one of shown or missing for every
-field. Each line is at most 80 characters, or null when there is nothing concrete to say for that line. Ask for no other data. Submit 3–5 strengths and 3–5 steps, without inventing evidence."""
+Submit one note per area of work listed in fields, using its exact label as area. If fields is empty, submit no notes.
+Provide at least one of shown or missing for every area. In shown, name specific evidence from this profile for that
+area. In missing, name a concrete gap, not a claim about what the student knows. Each line is at most 80 characters,
+or null when there is nothing concrete to say for that line. Ask for no other data. Submit 3–5 strengths and 3–5 steps,
+without inventing evidence."""
 
 
 def _string(limit: int, *, nullable: bool = False) -> dict:
@@ -59,20 +62,33 @@ def _object(properties: dict) -> dict:
 
 
 _TITLE_REASON = {'title': _string(60), 'reason': _string(160)}
-_TOOL = {'type': 'function', 'function': {
-    'name': _TOOL_NAME,
-    'description': 'Submit the profile analysis.',
-    'parameters': _object({
-        'notes': {'type': 'array', 'maxItems': 3, 'items': _object({
-            'field': {'type': 'string'}, 'shown': _string(80, nullable=True), 'missing': _string(80, nullable=True),
-        })},
-        'strengths': {'type': 'array', 'minItems': 3, 'maxItems': 5, 'items': _object(_TITLE_REASON)},
-        'improvements': {'type': 'array', 'minItems': 3, 'maxItems': 5, 'items': _object({
-            'kind': {'type': 'string', 'enum': ['skill', 'profile']}, **_TITLE_REASON,
-            'section': {'type': ['string', 'null'], 'enum': [*SECTIONS, None]}, 'skill': _string(40, nullable=True),
-        })},
-    }),
-}}
+
+
+def _tool(fields: list[str]) -> dict:
+    notes: dict = {'type': 'array', 'maxItems': len(fields)}
+    if fields:
+        notes['minItems'] = len(fields)
+        notes['items'] = _object({
+            'area': {
+                'type': 'string', 'enum': fields,
+                'description': "An area of work from the input's fields, e.g. Backend — not a profile field like "
+                               'university or degree.',
+            },
+            'shown': {**_string(80, nullable=True), 'description': 'What this profile already shows for that area of work.'},
+            'missing': {**_string(80, nullable=True), 'description': 'What this profile does not show yet for that area.'},
+        })
+    return {'type': 'function', 'function': {
+        'name': _TOOL_NAME,
+        'description': 'Submit the profile analysis.',
+        'parameters': _object({
+            'notes': notes,
+            'strengths': {'type': 'array', 'minItems': 3, 'maxItems': 5, 'items': _object(_TITLE_REASON)},
+            'improvements': {'type': 'array', 'minItems': 3, 'maxItems': 5, 'items': _object({
+                'kind': {'type': 'string', 'enum': ['skill', 'profile']}, **_TITLE_REASON,
+                'section': {'type': ['string', 'null'], 'enum': [*SECTIONS, None]}, 'skill': _string(40, nullable=True),
+            })},
+        }),
+    }}
 
 
 @dataclass(frozen=True)
@@ -86,7 +102,7 @@ def prepare_request(payload: AnalysisPayload, key: SecretStr) -> httpx.Request:
     body = compact_json({
         'model': 'toolcall',
         'messages': [{'role': 'system', 'content': SYSTEM_MESSAGE}, {'role': 'user', 'content': compact_json(payload)}],
-        'tools': [_TOOL], 'tool_choice': {'type': 'function', 'function': {'name': _TOOL_NAME}},
+        'tools': [_tool(payload['fields'])], 'tool_choice': {'type': 'function', 'function': {'name': _TOOL_NAME}},
     }).encode('utf-8')
     if len(body) > _REQUEST_LIMIT:
         raise ValueError('request too large')

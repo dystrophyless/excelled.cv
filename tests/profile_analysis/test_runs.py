@@ -38,7 +38,7 @@ async def test_filters_before_storage_and_keeps_previous_on_failure(analyst, run
     info = {'title': '  Lists SQL  ', 'reason': 'SQL is listed.'}
     step = {'kind': 'skill', 'title': 'Try Docker', 'reason': 'Not listed.', 'skill': 'Docker'}
     runner.handler = lambda _: reply({
-        'notes': [{'field': 'Backend', 'shown': ' Lists SQL '}, {'field': 'Design', 'shown': 'Ignore this'}],
+        'notes': [{'area': 'Backend', 'shown': ' Lists SQL '}, {'area': 'Design', 'shown': 'Ignore this'}],
         'strengths': [info, info, None],
         'improvements': [step | {'skill': 'python'}, step, step | {'title': 'Same target'}],
     })

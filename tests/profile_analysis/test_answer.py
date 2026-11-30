@@ -38,8 +38,8 @@ def test_limits_and_types():
     step = skill('c' * 40, 'd' * 60) | {'reason': 'e' * 160, 'section': None}
     answer = parse(
         fields=['Backend', 'Frontend', 'Mobile'],
-        notes=[{'field': 'Backend', 'shown': 'f' * 80, 'missing': 'g' * 321},
-               {'field': 'Frontend', 'shown': 2, 'missing': ' \t​'}],
+        notes=[{'area': 'Backend', 'shown': 'f' * 80, 'missing': 'g' * 321},
+               {'area': 'Frontend', 'shown': 2, 'missing': ' \t​'}],
         strengths=[0, strength | {'title': 1}, strength | {'title': ' '}, strength | {'title': 'x' * 241},
                    strength | {'reason': 'x' * 641}, strength],
         improvements=[False, step | {'kind': 1}, step | {'section': []}, step | {'skill': 'c' * 41},
@@ -77,13 +77,13 @@ def test_filter_normalize_dedupe_and_cap():
     ]
 
 
-@pytest.mark.parametrize('field', ['Backend', 'backend', 'BACKEND', ' Backend ', 'Ba​ckend'])
-def test_notes_matched_in_profile_order_with_first_winning(field):
+@pytest.mark.parametrize('area', ['Backend', 'backend', 'BACKEND', ' Backend ', 'Ba​ckend'])
+def test_notes_matched_in_profile_order_with_first_winning(area):
     answer = parse(fields=['Backend', 'Mobile', 'Frontend'], notes=[
-        {'field': 'UI/UX Design', 'shown': 'not chosen'},
-        {'field': 'Frontend', 'missing': ' Add   project details. '},
-        {'field': field, 'shown': 'Your project uses SQL.'},
-        {'field': 'Backend', 'shown': 'Duplicate'},
+        {'area': 'UI/UX Design', 'shown': 'not chosen'},
+        {'area': 'Frontend', 'missing': ' Add   project details. '},
+        {'area': area, 'shown': 'Your project uses SQL.'},
+        {'area': 'Backend', 'shown': 'Duplicate'},
     ], improvements=[STEP | {'section': 'looking_for'}])
     assert answer.notes == [
         {'field': 'backend', 'shown': 'Your project uses SQL.', 'missing': None},
@@ -91,6 +91,15 @@ def test_notes_matched_in_profile_order_with_first_winning(field):
         {'field': 'frontend', 'shown': None, 'missing': 'Add project details.'},
     ]
     assert answer.improvements[0]['section'] == 'looking_for'
+
+
+def test_notes_do_not_match_profile_fields_or_the_legacy_property():
+    result = parse(fields=['Backend'], notes=[
+        {'area': 'university', 'shown': 'Astana IT University'},
+        {'field': 'Backend', 'shown': 'Legacy note.'},
+    ])
+    assert result.notes == [{'field': 'backend', 'shown': None, 'missing': None}]
+    assert result.dropped == (2, 0, 0)
 
 
 def test_overlong_raw_values_are_dropped_before_normalization(monkeypatch):
@@ -104,8 +113,8 @@ def test_overlong_raw_values_are_dropped_before_normalization(monkeypatch):
     monkeypatch.setattr(module, 'normalize', bounded)
     padded = 'A' + ' ' * (4 * 80 - 1)
     result = parse(
-        notes=[{'field': oversized}, {'field': 'Backend', 'shown': oversized, 'missing': padded},
-               {'field': 'Frontend', 'shown': padded, 'missing': oversized}],
+        notes=[{'area': oversized}, {'area': 'Backend', 'shown': oversized, 'missing': padded},
+               {'area': 'Frontend', 'shown': padded, 'missing': oversized}],
         fields=['Backend', 'Frontend'],
         strengths=[STRENGTH | {'title': oversized}, STRENGTH | {'reason': oversized}, STRENGTH],
         improvements=[STEP | {'kind': oversized}, STEP | {'section': oversized},
@@ -121,8 +130,8 @@ def test_note_field_raw_cap_uses_longest_catalog_name():
     label = 'Data Science (incl. ML)'
     limit = 4 * len(label)
     name = label.ljust(limit)
-    result = parse(fields=[label], notes=[{'field': name + ' ', 'shown': 'Over cap.'},
-                                         {'field': name, 'shown': 'At cap.'}])
+    result = parse(fields=[label], notes=[{'area': name + ' ', 'shown': 'Over cap.'},
+                                         {'area': name, 'shown': 'At cap.'}])
     assert result.notes == [{'field': 'data_science', 'shown': 'At cap.', 'missing': None}]
     assert result.dropped == (1, 0, 0)
 
@@ -135,7 +144,7 @@ def test_notes_are_not_matched_when_no_fields_requested(monkeypatch):
         return normalize(value)
 
     monkeypatch.setattr(module, 'normalize', without_note)
-    result = parse(notes=[{'field': 'Backend', 'shown': 'Unexpected note.'}, None])
+    result = parse(notes=[{'area': 'Backend', 'shown': 'Unexpected note.'}, None])
     assert result.notes == []
     assert result.dropped == (2, 0, 0)
 
@@ -148,7 +157,7 @@ def test_step_enums_require_exact_matches():
 
 
 def test_note_matches_distinct_catalog_key():
-    result = parse(fields=['UI/UX Design'], notes=[{'field': ' DESIGN ', 'missing': 'Describe your prototype.'}])
+    result = parse(fields=['UI/UX Design'], notes=[{'area': ' DESIGN ', 'missing': 'Describe your prototype.'}])
     assert result.notes == [{'field': 'design', 'shown': None, 'missing': 'Describe your prototype.'}]
 
 
@@ -162,7 +171,7 @@ def test_over_limit_text_is_shortened_at_word_boundaries(multiple):
     title, short_title = lines(60)
     reason, short_reason = lines(160)
     line, short_line = lines(80)
-    result = parse(fields=['Backend'], notes=[{'field': 'Backend', 'shown': line}],
+    result = parse(fields=['Backend'], notes=[{'area': 'Backend', 'shown': line}],
                    strengths=[{'title': title, 'reason': reason}],
                    improvements=[STEP | {'title': title, 'reason': reason}])
     assert result.notes == [{'field': 'backend', 'shown': short_line, 'missing': None}]
@@ -172,7 +181,7 @@ def test_over_limit_text_is_shortened_at_word_boundaries(multiple):
 
 
 def test_overlong_first_word_is_cut_to_make_room_for_ellipsis():
-    result = parse(fields=['Backend'], notes=[{'field': 'Backend', 'missing': 'c' * 81}],
+    result = parse(fields=['Backend'], notes=[{'area': 'Backend', 'missing': 'c' * 81}],
                    strengths=[{'title': 'a' * 61 + ' next', 'reason': 'b' * 161}])
     assert result.notes[0]['missing'] == 'c' * 79 + '…'
     assert result.strengths == [{'title': 'a' * 59 + '…', 'reason': 'b' * 159 + '…'}]

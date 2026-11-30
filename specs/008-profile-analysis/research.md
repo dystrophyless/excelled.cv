@@ -76,12 +76,18 @@ answer.
   fields otherwise); never name a listed skill as missing; a language at Basic level is not a strength; a GPA is mentioned only
   when high, never as a weakness. A listed skill without a project that uses it may still be a minus.
 - **Tool `submit_analysis`** parameters, all required:
-  - `notes`: one per field looked for, `{field: label, shown: str | null, missing: str | null}`, each text ≤ 80;
+  - `notes`: `{area: label, shown: str | null, missing: str | null}`, each note line ≤ 80. The schema is built per request:
+    `area` is an enum of the exact labels sent in `fields`, and `minItems` and `maxItems` both equal their count. If there
+    are no fields, `notes` is empty (`maxItems: 0`). `shown` and `missing` describe evidence and gaps for that area of work;
   - `strengths`: `{title ≤ 60, reason ≤ 160}` items;
   - `improvements`: `{kind: skill | profile, title ≤ 60, reason ≤ 160, section: about | projects | languages | studies |
     looking_for | null, skill: str ≤ 40 | null}` items — `section` for `profile`, `skill` for `skill`.
   The model is asked for 3–5 strengths and 3–5 steps so that filtering leaves enough; the server accepts 1–5 of each (R6).
   This is deliberate, not a conflict.
+
+  **2026-12-01**: a live check with an invented profile showed the model interpreting tool `notes[].field` as a profile
+  field (e.g. university or degree), rather than an area of work like Backend. The prompt and tool schema now name it
+  `area` and tie it to the exact labels in the request.
 
 ## R5. Field notes
 - **Decision**: the readout is one `notes` entry per field the student looked for at analysis time: `shown` and `missing`,
@@ -90,8 +96,9 @@ answer.
   for this field yet. If you've done a project in this area, describe what you built." with **Edit projects** (Edit
   profile, projects section, back to the analysis; one shared action when two or more fields are blank). Both null may mean
   the AI gave no note, so the hint makes no claim about the profile. No AI call and no run is used.
-- Notes are matched to the analysed fields on the server by label or catalog key, case-insensitive after `normalize`
-  (owner's manual check; an exact-label match lost every note in the first real run). A raw field name over 4× the longest
+- The server reads tool `notes[].area` only and matches it to the analysed fields by label or catalog key,
+  case-insensitive after `normalize` (owner's manual check; an exact-label match lost every note in the first real run).
+  The stored and REST API key remains `notes[].field`. A raw area name over 4× the longest
   catalog label or key is dropped before normalization. A note for a field not looked for is dropped; repeated notes for
   one field: the first wins; a field without a note gets `{shown: null, missing: null}`. No fields looked for → matching
   is skipped, `notes` is empty and the page shows "No fields chosen." with Choose fields.
