@@ -3,10 +3,8 @@ import { StudentLayout } from "@/app/layouts";
 import { PageBody, TwoColumn } from "@/components/layout";
 import { SkillSuggestion } from "@/components/domain";
 import { Icon } from "@/components/icons";
-import { BackLink, Button, Card, Container, EmptyState, PageHeader, Skeleton, Tag, Tray } from "@/components/ui";
-import { CvFileRow } from "@/features/cv/views/CvBlock";
-import { CV_LIMITS, cvHint, formatFileSize, formatLabel } from "@/features/cv/model";
-import { formatDate } from "@/features/profiles/model";
+import { BackLink, Button, Card, Container, EmptyState, PageHeader, Skeleton, Tray } from "@/components/ui";
+import { CV_LIMITS, cvHint } from "@/features/cv/model";
 import { NOT_AVAILABLE_COPY, formatWhen, plural } from "../model";
 import { Dialogs, FindButton, FindNotice, OutcomeAlert, SaveBar, ScrollArea, SkillChips, SkillField, TopAlerts, needsNewCv, useCompact, useDerived } from "./parts";
 import type { SkillsViewProps } from "./types";
@@ -133,13 +131,7 @@ export function SkillsView(p: SkillsViewProps) {
     </div>
   ) : (
     <>
-      <div data-testid="skills-file">
-        <CvFileRow name={cv.fileName} meta={`${formatLabel("pdf")} · ${formatFileSize(cv.sizeBytes)} · Uploaded ${formatDate(cv.uploadedAt)}`}>
-          {!running && analysis.available && analysis.remaining > 0 && analysis.remaining <= 2 && (
-            <span className={styles.meta} data-testid="skills-remaining">{plural(analysis.remaining, "search", "searches")} left today</span>
-          )}
-        </CvFileRow>
-      </div>
+      {/* 2026-11-30 (owner, aside density): no CV file name, size or date here — the CV lives on My profile */}
 
       <div className={styles.panelBody} data-alert={showsAlert || undefined} data-hero={(running || (!waiting && !showsAlert)) || undefined}>
         {(running || (!waiting && !showsAlert)) && <DocumentHero running={running} serverNow={p.serverNow} />}
@@ -148,7 +140,10 @@ export function SkillsView(p: SkillsViewProps) {
         {!running && waiting && (
           <div className={`${styles.suggest} ${styles.arrive}`} data-testid="skills-suggestions">
             <div className={styles.suggestHead}>
-              <span className={styles.suggestTitle}><h3 className={styles.sugHeading}>Found in your CV</h3><Tag>Not saved</Tag></span>
+              <span ref={countRef} tabIndex={-1} className={styles.countStrong} data-testid="skills-picked-count">
+                {p.picked.length} of {d.visible.length} in your list{countNote}
+              </span>
+              <span className={styles.suggestActions}>
               {!allIn && bulk > 0 && (
                 <Button
                   variant="ghost"
@@ -163,8 +158,9 @@ export function SkillsView(p: SkillsViewProps) {
                   {onlySome ? `Add ${bulk}` : "Select all"}
                 </Button>
               )}
+              <Button variant="ghost" size="sm" disabled={d.busy} onClick={() => { afterDismiss.current = true; p.onAskDismiss(); }}>Dismiss all</Button>
+              </span>
             </div>
-            <p className={styles.hintStrong}>Select to add. Skills you leave out are discarded on save.</p>
             <ScrollArea label="Skills found in your CV, scrollable">
               {allIn ? (
                 <p className={styles.hint} ref={allInLine} tabIndex={-1} data-testid="skills-all-in">
@@ -177,12 +173,6 @@ export function SkillsView(p: SkillsViewProps) {
                 </fieldset>
               )}
             </ScrollArea>
-            <div className={styles.asideRow}>
-              <span ref={countRef} tabIndex={-1} className={styles.countStrong} data-testid="skills-picked-count">
-                {p.picked.length} of {d.visible.length} in your list{countNote}
-              </span>
-              <Button variant="ghost" size="sm" disabled={d.busy} onClick={() => { afterDismiss.current = true; p.onAskDismiss(); }}>Dismiss all</Button>
-            </div>
           </div>
         )}
       </div>
@@ -219,8 +209,7 @@ export function SkillsView(p: SkillsViewProps) {
       </span>
     </div>
   ) : (
-    <div className={styles.footRow}>
-      <span className={styles.footText}>Searching again replaces these suggestions.</span>
+    <div className={styles.footRow} data-end>
       <Button variant="ghost" size={btn} icon={<Icon name="search" />} aria-expanded={false} data-search-again="" onClick={() => { focusFind.current = true; setSearchOpen(true); }}>
         Search again
       </Button>
@@ -233,7 +222,14 @@ export function SkillsView(p: SkillsViewProps) {
       className={styles.panel}
       data-testid="skills-find"
       aria-busy={running ? true : undefined}
-      header={<h2 className={styles.trayLabel} tabIndex={-1}><Icon name="cv" size={14} />From your CV</h2>}
+      header={
+        <>
+          <h2 className={styles.trayLabel} tabIndex={-1}><Icon name="cv" size={14} />From your CV</h2>
+          {cv && !running && analysis.available && analysis.remaining > 0 && analysis.remaining <= 2 && (
+            <span className={styles.headRemaining} data-testid="skills-remaining">{plural(analysis.remaining, "search", "searches")} left today</span>
+          )}
+        </>
+      }
       footer={footer}
     >
       {panelBody}
@@ -258,7 +254,7 @@ export function SkillsView(p: SkillsViewProps) {
     <StudentLayout>
       <Container width="page">
         <PageHeader
-          eyebrow={<BackLink to={p.routes.profile} onClick={(e) => { if (d.dirty) { e.preventDefault(); p.onAskLeave(); } }}>My profile</BackLink>}
+          eyebrow={<BackLink to={p.routes.profile} onClick={(e) => { if (d.dirty) { e.preventDefault(); p.onAskLeave(); } }}>{p.backLabel ?? "My profile"}</BackLink>}
           title="Skills"
         />
         <PageBody className={styles.body}>

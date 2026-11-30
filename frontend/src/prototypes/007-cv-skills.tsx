@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { StateSwitcher, useViewState } from "@/components/dev";
 import { toast } from "@/components/ui";
 import { CATALOG, ROUTES as PROFILE_ROUTES, STUDENT } from "@/features/profiles/mocks";
@@ -119,7 +119,15 @@ function initial(s: SkillsPreviewState): Model {
 
 function useSkillsModel(start: SkillsPreviewState): SkillsViewProps {
   const navigate = useNavigate();
-  const [m, setM] = useState<Model>(() => initial(start));
+  // 008: "Review Docker in Skills" opens `?add=Docker&back=<analysis url>`: Docker waits as an unsaved addition, the CV
+  // suggestions stay after Save, and Save / Back return to the analysis
+  const [params] = useSearchParams();
+  const add = params.get("add");
+  const back = params.get("back");
+  const [m, setM] = useState<Model>(() => {
+    const x = initial(start);
+    return add && !hasSkill(x.draft, add) ? { ...x, draft: [...x.draft, add], suggestions: x.suggestions.filter((s) => !sameSkill(s, add)) } : x;
+  });
   const set = (patch: Partial<Model>) => setM((x) => ({ ...x, ...patch }));
   const later = (fn: () => void, ms = SERVER_MS) => window.setTimeout(fn, ms);
   const leaveTo = useRef<string>(ROUTES.profile);
@@ -143,7 +151,8 @@ function useSkillsModel(start: SkillsPreviewState): SkillsViewProps {
     error: m.error,
     notice: m.notice,
     confirm: m.confirm,
-    routes: ROUTES,
+    routes: back ? { ...ROUTES, profile: back } : ROUTES,
+    backLabel: back ? "Profile analysis" : undefined,
     onGoTo: (to) => navigate(to),
     onFind: () => {
       const startedAt = new Date().toISOString();
@@ -183,13 +192,19 @@ function useSkillsModel(start: SkillsPreviewState): SkillsViewProps {
       later(() => {
         setM((x) => {
           const next = [...x.draft, ...x.picked];
-          return { ...x, busy: undefined, saved: next, draft: next, picked: [], suggestions: [] };
+          // from the analysis: the waiting CV suggestions are kept (proposed `keep_suggestions`)
+          return { ...x, busy: undefined, saved: next, draft: next, picked: [], suggestions: back ? x.suggestions.filter((s) => !hasSkill(next, s)) : [] };
         });
+        if (back) {
+          const added = [...m.draft, ...m.picked].filter((s) => !hasSkill(m.saved, s));
+          navigate(`${back}${back.includes("?") ? "&" : "?"}added=${encodeURIComponent(added.join(","))}`);
+          return;
+        }
         toast.success("Skills saved");
       });
     },
     onAskDiscard: () => set({ confirm: "discard" }),
-    onAskLeave: () => { leaveTo.current = ROUTES.profile; set({ confirm: "leave" }); },
+    onAskLeave: () => { leaveTo.current = back ?? ROUTES.profile; set({ confirm: "leave" }); },
     onAskDismiss: () => set({ confirm: "dismiss", error: undefined }),
     onCancelConfirm: () => set({ confirm: null, error: undefined }),
     onConfirm: () => {

@@ -84,7 +84,7 @@ PageBody  (gap 16, bottom padding 16)
              file row (CvFileRow) + divider, then one of
                still document + "Choose which skills to keep..." (ready) · the same document alive + timer + phases (reading) ·
                outcome / limit / not available Alert · "Found in your CV" with the suggestion chips · EmptyState (no CV)
-             foot: notice + Find skills (+ Cancel) · "Searching again replaces these suggestions." + Search again · Replace CV ·
+             foot: notice + Find skills (+ Cancel) · Search again (alone) · Replace CV ·
                    reset time · "You can still add skills yourself." (not available) · leave line (running) · Upload a CV
   Save bar slot (56 + safe area, always reserved): StickyBar "Unsaved changes · adding 3, removing 1" · Discard · Save changes
 Modal S2a · Modal S2b
@@ -119,21 +119,21 @@ Modal S2a · Modal S2b
 **Copy** (exact):
 | Element | Text |
 |---|---|
-| Headings | Skills (h1) · Your skills (h2) · From your CV (panel header) · Found in your CV (h3) |
+| Headings | Skills (h1) · Your skills (h2) · From your CV (panel header) |
 | Field label / placeholder | Add a skill / Python, SQL, Figma… |
 | Field hint | Pick a known skill or type your own. Up to 30 skills, 40 characters each. · at 30: "You have 30 skills, the most a profile can hold. Remove one to add another." (field disabled) · text left in the field: "“kub” isn't added yet. Press Enter here to add it." |
 | Create option / no known match | Add “Rust” as your own skill / No known skill matches. Keep typing to add your own. |
 | List head | `6 of 30 skills` · legend "Not saved yet" |
 | Empty list | No skills yet. Type one above, or find them in your CV. · without a CV, or after "nothing found": No skills yet. Type one above. |
 | Add errors (under the field, text stays) | duplicate "Python is already in your list." (the existing spelling) · too long "Use 40 characters or fewer. This name has 71." · limit "A profile holds up to 30 skills. Remove one to add another." · empty "Enter a skill name." (server code only; the field never sends it) |
-| CV meta | `PDF · 482 KB · Uploaded 25 Nov 2026` · beside it `2 searches left today` (only with 1 or 2 left, not while running) |
+| CV in the panel | none — no file name, size or date (aside density, 2026-11-30; the CV is shown and managed on My profile) · `2 searches left today` on the panel header, right (only with 1 or 2 left, not while running) |
 | **Notice** (beside the button) | Your CV will be sent to an external AI service to find your skills. By selecting Find skills, you agree. |
 | Buttons | Find skills · Search again · Cancel · Replace CV · Upload a CV · Select all / Add 3 · Dismiss all · Discard · Save changes |
 | No CV | EmptyState: CV icon · "No CV uploaded yet" · "PDF only, up to 5 MB." · foot [Upload a CV] |
-| Waiting | Elapsed 0:39 · Checking your file · Read your CV (pending) → Sent to the AI service, reading your CV (after sent) · This takes up to a minute. |
+| Waiting | Elapsed 0:39 (one secondary line, body-small) · Checking your file · Read your CV (pending) → Sent to the AI service, reading your CV (after sent) · This takes up to a minute. |
 | Ready (document beside it) | Choose which skills to keep. Nothing is added to your profile until you save. |
-| Suggestions | h3 Found in your CV · tag Not saved · Select all / Add n · "Select to add. Skills you leave out are discarded on save." · all in: "All 12 are in your list, not saved yet. Remove one with ✕ to put it back here." · `3 of 12 in your list` + ` · room for 3 more` / ` · list full` · Dismiss all |
-| CV foot | notice + Find skills (+ Cancel) · "Searching again replaces these suggestions." + Search again · Replace CV · "You can find skills again after 26 Nov, 09:40." (or "…again tomorrow." without a time) · "You can still add skills yourself." (not available) · "You can leave this page, or keep adding skills. The suggestions wait here." (running) · Upload a CV (no CV) |
+| Suggestions | one head row: `3 of 12 in your list` (+ ` · room for 3 more` / ` · list full`) · Select all / Add n · Dismiss all; then the chips · all in: "All 12 are in your list, not saved yet. Remove one with ✕ to put it back here." |
+| CV foot | notice + Find skills (+ Cancel) · Search again (alone) · Replace CV · "You can find skills again after 26 Nov, 09:40." (or "…again tomorrow." without a time) · "You can still add skills yourself." (not available) · "You can leave this page, or keep adding skills. The suggestions wait here." (running) · Upload a CV (no CV) |
 | Outcome: nothing found (info) | "No skills found in your CV" · "That isn't an error: some CVs name few skills. You can add yours yourself." |
 | Outcome: protected (warning) | "Your CV is password-protected" · "It can't be read. Remove the password and upload the file again." · foot [Replace CV] |
 | Outcome: unreadable (warning) | "Couldn't read your CV" · "The file has no readable text, or it is damaged. Upload a different PDF." · foot [Replace CV] |
@@ -280,6 +280,7 @@ Open for the build (found by the browser check, not changed because it would alt
 | 5b | 2026-11-25 | Coordinator review before the owner: one height kept, composition fixed | The drawn document is the hero of the waiting state again (scaled to the middle, beside the timer and phases; works at 720); the file row has the normal icon in every state; panel 480 on desktop (450 only at 720), same for the list card; foot 88 with the notice beside the button; 12 suggestions fit at 1366x768; scroll cue = edge hairline + "n more" button cutting a chip; ready and outcome content centred; phone: panel scrolled into view once when a search starts and when results arrive |
 | 5 | 2026-11-25 | Owner: the waiting idea is good, but it does not fit the screen and the card height changes | The panel has one height in every state (viewport-based, fixed file row and foot); the waiting is compact (the file row's document animates, timer beside it, phases below); suggestions scroll inside with edge hairlines and keyboard access; Search again swaps in the same foot; the list card matches the panel; the save bar's room is reserved; the page description is gone; aside 420; the panel no longer reorders on phones; measured at 1440x900, 1366x768, 1280x720, 390x844 |
 | 4 | 2026-11-25 | Owner: "В хочу с доработками" | B is the only S2 design; variant A, the first version and the variant switch removed. Waiting: a taller panel with a drawn document (lines wake while checking, a band sweeps while reading), large elapsed time, real phases, honest copy; the timer continues after a reload (`started_at`, `sent_at`, `now`). Review: "Search again" folds Find skills and the notice while suggestions wait. Phone: panel count in list words, ticking bar count, screen-reader announcements, focus kept after taps and ✕. All plan.md states built |
+| density | 2026-11-30 | Owner: aside density — "некоторые тексты огромные", "PDF с размером файла лишний", in suggestions "слишком много всего… на сами скиллы всего 1 строка"; then "убрать информацию о загруженном CV" | The panel shows no CV file name, size or upload date in any state (the CV lives on My profile; outcomes say "Your CV …", which needs no name). "2 searches left today" moved to the panel header. Waiting: elapsed and phases at body-small, no display-size timer; ready line body-small. Suggestions: the h3 "Found in your CV", the "Not saved" tag and the hint "Select to add…" removed; the count and both actions (Select all / Add n, Dismiss all) share one head row; the foot holds Search again alone (its sentence removed). The chips gain the space: 4 rows at the minimum panel height (1440×670), more on taller screens; 8 rows on a phone. Flow, components and the Find skills notice unchanged |
 
 ## 7. Approval
 
