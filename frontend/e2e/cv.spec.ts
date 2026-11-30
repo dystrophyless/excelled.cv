@@ -69,6 +69,7 @@ test.describe("US1 upload", () => {
     const stored = page.getByTestId("cv-stored");
     await expect(stored).toContainText("Maya_Akhmetova_CV_2026.pdf");
     await expect(page.getByTestId("cv-status")).toContainText("Uploaded 25 Nov 2026");
+    await expect(stored).not.toContainText("KB"); // format and size are not shown for the stored CV
     await expect(stored).toBeFocused();
     await expect(stored).toHaveAccessibleName("Your CV: Maya_Akhmetova_CV_2026.pdf");
     await expect(page.getByTestId("cv-none")).toHaveCount(0);
@@ -463,7 +464,9 @@ test.describe("US2 replace", () => {
     await expect(dialog).toContainText("Replace your CV?");
     await expect(dialog).toContainText("Maya_Akhmetova_CV.pdf");
     await expect(dialog).toContainText("Maya_Akhmetova_CV_2026.pdf");
-    await expect(dialog).toContainText("PDF · 530 KB");
+    await expect(dialog).toContainText("PDF · 530 KB"); // the new file still shows what was chosen
+    await expect(dialog).toContainText("Uploaded 25 Nov 2026");
+    await expect(dialog).not.toContainText("482 KB");
     await expect(dialog.getByRole("button", { name: "Keep current CV" })).toBeFocused();
     expect(server.puts).toHaveLength(0); // choosing stores nothing
     await expectNoA11yViolations(page);

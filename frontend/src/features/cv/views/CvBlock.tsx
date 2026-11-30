@@ -85,13 +85,13 @@ export function MiddleName({ name, wrap }: { name: string; wrap?: boolean }) {
 }
 
 /** One file as a flat entry (icon tile · name · meta). Used in the block and in the dialogs. */
-export function CvFileRow({ name, meta, wrap, children }: { name: string; meta: ReactNode; wrap?: boolean; children?: ReactNode }) {
+export function CvFileRow({ name, meta, wrap, children }: { name: string; meta?: ReactNode; wrap?: boolean; children?: ReactNode }) {
   return (
     <div className={styles.row} data-testid="cv-file">
       <span className={styles.tile} aria-hidden="true"><Icon name="cv" size={20} /></span>
       <span className={styles.text}>
         <MiddleName name={name} wrap={wrap} />
-        <span className={styles.meta}>{meta}</span>
+        {meta && <span className={styles.meta}>{meta}</span>}
         {children}
       </span>
     </div>
@@ -102,8 +102,6 @@ const pickMeta = (p: CvPick) => {
   const f = cvFormatOf(p.name);
   return `${f ? `${formatLabel(f)} · ` : ""}${formatFileSize(p.size)}`;
 };
-
-const storedMeta = (cv: CvFile) => `${formatLabel(cv.format)} · ${formatFileSize(cv.sizeBytes)}`;
 
 /**
  * The CV block of the owner panel (S1 on /app/profile): heading "CV", then one of
@@ -188,7 +186,7 @@ export function CvBlock(p: CvBlockProps) {
   } else if (phase === "stored" && cv) {
     body = (
       <div className={styles.stored} ref={storedRef} tabIndex={-1} role="group" aria-label={`Your CV: ${cv.fileName}`} data-testid="cv-stored">
-        <CvFileRow name={cv.fileName} meta={storedMeta(cv)}>
+        <CvFileRow name={cv.fileName}>
           <span className={`${styles.meta} ${styles.status}`} data-testid="cv-status">
             <Icon name="success" size={14} className={styles.statusIcon} aria-hidden="true" />
             Uploaded {formatDate(cv.uploadedAt)}
@@ -294,7 +292,7 @@ export function CvBlock(p: CvBlockProps) {
             <div className={styles.swap}>
               <div className={styles.swapItem}>
                 <span className={styles.swapLabel}>Current</span>
-                <CvFileRow name={cv.fileName} meta={`${storedMeta(cv)} · Uploaded ${formatDate(cv.uploadedAt)}`} wrap />
+                <CvFileRow name={cv.fileName} meta={`Uploaded ${formatDate(cv.uploadedAt)}`} wrap />
               </div>
               <div className={styles.swapItem}>
                 <span className={styles.swapLabel}>New</span>
@@ -323,7 +321,7 @@ export function CvBlock(p: CvBlockProps) {
         {cv && (
           <div className={styles.dialogBody}>
             {p.error === "remove-failed" && errorAlert(cvErrorText("remove-failed"))}
-            <CvFileRow name={cv.fileName} meta={`${storedMeta(cv)} · Uploaded ${formatDate(cv.uploadedAt)}`} wrap />
+            <CvFileRow name={cv.fileName} meta={`Uploaded ${formatDate(cv.uploadedAt)}`} wrap />
           </div>
         )}
       </Modal>

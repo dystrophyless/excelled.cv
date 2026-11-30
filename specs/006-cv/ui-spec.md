@@ -58,7 +58,7 @@ the design is unapproved). With it the CV row leaves "Coming soon".
 | Chosen file meta | `PDF · 530 KB` (format · size) |
 | Upload button (secondary) / cancel (ghost) | Upload CV / Cancel |
 | Uploading meta | Uploading… |
-| Stored meta / status | `PDF · 482 KB` / `Uploaded 25 Nov 2026` (check icon) |
+| Stored status | `Uploaded 25 Nov 2026` (check icon); no format or size line |
 | Stored actions | Download (secondary) · Replace (secondary) · Remove (ghost) |
 | Refused: format | This isn't a PDF or DOCX file. |
 | Refused: empty | This file is empty. |
@@ -75,7 +75,7 @@ the design is unapproved). With it the CV row leaves "Coming soon".
 | Notice: removed elsewhere | "Your CV was removed in another tab" · "There is no CV now. You can upload a new one." |
 
 The notices make sense with or without a pending file of the student (a draft is dropped when it appears).
-| Replace dialog | title "Replace your CV?" · "The new file becomes your only CV. The current file is deleted and can't be restored." · labels Current / New (name, `PDF · size`, current also "Uploaded date") · [Keep current CV] (secondary) [Replace CV] (primary) |
+| Replace dialog | title "Replace your CV?" · "The new file becomes your only CV. The current file is deleted and can't be restored." · labels Current / New (name; current: "Uploaded date", new: `PDF · size`) · [Keep current CV] (secondary) [Replace CV] (primary) |
 | Remove dialog | title "Remove your CV?" · "The file is deleted from your profile and can't be restored. The rest of your profile stays as it is." · the file · [Keep CV] (secondary) [Remove CV] (destructive) |
 | Toasts | CV uploaded · CV replaced · CV removed |
 
@@ -172,6 +172,7 @@ their dialogs; all other errors render in the block.
 |---|---|---|---|
 | 1 | 2026-11-25 | — (first review) | — |
 | 2 | 2026-11-25 | Owner: empty state is a status, not an instruction; keep the rules visible after a refusal and shorten errors; demo names must match the profile (Maya Akhmetova); no gap before the extension in a long name; mobile link to the CV under the identity; also fix whatever else is wrong, choose the best | Status "No CV yet" beside the heading; zone says "Choose a file or drop it here" + always-visible hint; errors shortened, rules stay visible (also with a stored CV); names Maya_Akhmetova_*; middle truncation by measuring; `CvJump` identity link below 1024 (scroll + focus, reduced motion); notices reworded to fit with nothing pending; dialogs focus "Keep …" first; state bar hidden in screenshots |
+| 3 | 2026-11-30 | Owner: remove the unnecessary PDF format and file size from the CV section | Format and size removed from the stored CV row and dialogs, owner's request; the row keeps the name and "Uploaded date" |
 
 ## 7. Approval
 
