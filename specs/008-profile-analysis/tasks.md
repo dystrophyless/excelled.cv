@@ -91,7 +91,7 @@ a time in the foreground.
 **Independent test**: with 5+ skills open the analysis from My profile, it runs at once, shows notes, steps and strengths;
 reload shows the same; a step leads to Edit profile or Skills and back; hide a step; a failure offers Try again.
 
-- [ ] T007 [US1] (sol) Service `src/profile_analysis/service.py` + `src/profile_analysis/repository.py` exactly per research
+- [X] T007 [US1] (sol) Service `src/profile_analysis/service.py` + `src/profile_analysis/repository.py` exactly per research
   R7–R9, mirroring `src/student_skills/analysis.py` (90–135, 155–193) and `repository.py` (50–61): admission slot reserved
   before the insert and released when the task ends; `expected_made_at` compared under the profile lock; 202 snapshot read
   before scheduling; claim (unclaimed, ≥ 10 s left, ≥ 5 skills, limit rechecked, then `sent_at`); call; conditional finish
@@ -100,13 +100,13 @@ reload shows the same; a step leads to Edit profile or Skills and back; hide a s
   engine is disposed; the `State` snapshot in one `REPEATABLE READ, READ ONLY` transaction with every contract field
   (`has_saved`, `out_of_date` by fingerprint, analysis withheld when incomplete, `running`, `last`, `remaining`, `resets_at`,
   `now`)
-- [ ] T008 [US1] (sol) Router `src/profile_analysis/router.py` + `schemas.py`, registered in `src/main.py` under
+- [X] T008 [US1] (sol) Router `src/profile_analysis/router.py` + `schemas.py`, registered in `src/main.py` under
   `/api/student/profile-analysis`: `GET` (no trailing slash), `POST /runs`, `PUT /hidden` exactly per
   contracts/profile-analysis-api.md (order of checks; size-capped body read after the session check; strict types;
   sanitized `422 malformed`; every 409 except `account_changed` and 429 with `state`; `analysis_changed` for POST and PUT;
   PUT never calls the AI and is not counted); `no-store` on every response under the base, also errors from the origin
   middleware, the session dependency, validation and an unexpected 500
-- [ ] T009 [US1] API tests `tests/profile_analysis/test_runs.py`, `test_lifecycle.py`, `test_hidden.py`, `test_access.py`:
+- [X] T009 [US1] API tests `tests/profile_analysis/test_runs.py`, `test_lifecycle.py`, `test_hidden.py`, `test_access.py`:
   every POST and PUT status and code; outcome mapping; filtered answer stored; unusable answer fails and keeps the old
   analysis; claim refused (skills below 5, < 10 s left, limit) is not sent and not counted; connect failure not counted,
   read timeout counted; late finish after the deadline discarded; profile deleted before the claim and during the call → no
