@@ -15,7 +15,7 @@ from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
 from src.profile_analysis.service import ProfileAnalysisService
 from src.profiles.models import StudentProfile
 from src.student_skills.models import StudentSkill
-from tests.profile_analysis.conftest import error, reply, run_once, run_row, settle
+from tests.profile_analysis.conftest import error, reply, run_once, run_row, save_profile, settle
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def gate_claim(runner, monkeypatch):
 
 
 @pytest.mark.parametrize(('reason', 'outcome', 'remaining'), [
-    ('skills', 'incomplete', 5), ('time', 'failed', 5), ('limit', 'failed', 0),
+    ('skills', 'incomplete', 5), ('projects', 'incomplete', 5), ('time', 'failed', 5), ('limit', 'failed', 0),
 ])
 async def test_claim_refusal_is_unsent(analyst, runner, gate_claim, db, reason, outcome, remaining):
     response = await analyst.start()
@@ -40,6 +40,8 @@ async def test_claim_refusal_is_unsent(analyst, runner, gate_claim, db, reason, 
     run_id = response.json()['run']['running']['id']
     if reason == 'skills':
         await db.execute(delete(StudentSkill).where(StudentSkill.profile_id == analyst.profile_id, StudentSkill.position == 4))
+    elif reason == 'projects':
+        await save_profile(analyst, projects=[])
     elif reason == 'time':
         runner.clock.advance(seconds=51)
     else:
@@ -51,6 +53,8 @@ async def test_claim_refusal_is_unsent(analyst, runner, gate_claim, db, reason, 
     state = await analyst.get()
     assert state['run']['remaining'] == remaining and state['run']['last']['outcome'] == outcome
     assert state['run']['running'] is None and not runner.calls
+    if reason == 'projects':
+        assert state['complete'] is False and state['projects_count'] == 0
     pending = (await db.scalars(select(ProfileAnalysisRun).where(ProfileAnalysisRun.sent_at.is_(None)))).one()
     assert str(pending.id) == run_id and pending.finished_at is not None
 

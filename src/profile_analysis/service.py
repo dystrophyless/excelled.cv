@@ -63,7 +63,7 @@ class ProfileAnalysisService:
         code = None
         if not await repository.lock_profile(db, profile_id):
             code = 'student_profile_required'
-        elif await repository.skills_count(db, profile_id) < repository.MIN_SKILLS:
+        elif not await repository.is_complete(db, profile_id):
             code = 'profile_incomplete'
         if code is not None:
             await db.rollback()
@@ -176,7 +176,7 @@ class ProfileAnalysisService:
             inputs = request = None
             if job.deadline_at - now < _CLAIM_MARGIN:
                 outcome = Outcome.failed
-            elif await repository.skills_count(db, job.profile_id) < repository.MIN_SKILLS:
+            elif not await repository.is_complete(db, job.profile_id):
                 outcome = Outcome.incomplete
             else:
                 inputs = await read_inputs(db, job.profile_id, now)

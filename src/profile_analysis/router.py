@@ -24,7 +24,7 @@ Db = Annotated[AsyncSession, Depends(get_session)]
 
 _ERRORS = {
     'account_changed': (409, 'You are signed in as a different account. Reload the page.'),
-    'profile_incomplete': (409, 'Save at least five skills before analyzing your profile.'),
+    'profile_incomplete': (409, 'Save at least five skills and one project before analyzing your profile.'),
     'analysis_running': (409, 'Your profile analysis is already running.'),
     'analysis_changed': (409, 'Your profile analysis has changed. Check the current one, then try again.'),
     'malformed': (422, 'Check the request and try again.'),

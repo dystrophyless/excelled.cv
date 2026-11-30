@@ -254,7 +254,12 @@
       "SQL",
       "Jira"
     ],
-    "projects": [],
+    "projects": [
+      {
+        "title": "Library checkout test suite",
+        "description": "Wrote 18 test cases for a sample library app and checked error responses with Postman."
+      }
+    ],
     "languages": [
       [
         "English",

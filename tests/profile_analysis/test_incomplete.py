@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
-from tests.profile_analysis.conftest import BASE, SKILLS, error, reply, run_once, save_profile, save_skills
+from tests.profile_analysis.conftest import BASE, PROJECT, SKILLS, error, reply, run_once, save_profile, save_skills
 from tests.profile_analysis.test_client import ARGUMENTS
 
 
@@ -36,6 +36,41 @@ async def test_four_skills_withhold_analysis_and_refuse_runs(make_analyst, runne
         changed = await analyst.get()
         assert changed['complete'] is True and changed['has_saved'] is True
         assert changed['analysis'] == saved | {'out_of_date': True}
+
+
+async def test_no_project_refuses_runs_without_inserting(make_analyst, runner, db):
+    analyst = await make_analyst(projects=())
+    state = await analyst.get()
+    assert state['complete'] is False and state['projects_count'] == 0 and state['skills_count'] == 5
+    assert state['analysis'] is None and state['has_saved'] is False
+    assert state['run']['remaining'] == 5
+    detail = error(await analyst.start(), 409, 'profile_incomplete', state=True)
+    assert detail['message'] == 'Save at least five skills and one project before analyzing your profile.'
+    assert detail['state'] == state
+    assert await db.scalar(select(func.count()).select_from(ProfileAnalysisRun)) == 0
+    assert await db.scalar(select(func.count()).select_from(ProfileAnalysis)) == 0
+    assert not runner.calls
+
+
+@pytest.mark.parametrize('changed', [False, True])
+async def test_removing_last_project_withholds_saved_analysis_until_restored(analyst, runner, changed):
+    _, initial = await run_once(analyst, runner)
+    saved = initial['analysis']
+    assert saved['out_of_date'] is False
+    await save_profile(analyst, projects=[])
+    incomplete = await analyst.get()
+    assert incomplete['complete'] is False and incomplete['projects_count'] == 0
+    assert incomplete['analysis'] is None and incomplete['has_saved'] is True
+    assert incomplete['run']['remaining'] == 4
+    assert error(await analyst.start(saved['made_at']), 409, 'profile_incomplete', state=True)['state'] == incomplete
+    assert error(await analyst.hide(saved['made_at'], ['s1']), 409, 'profile_incomplete', state=True)['state'] == incomplete
+
+    project = PROJECT | {'description': 'Tracks supplies across three classrooms.'} if changed else PROJECT
+    await save_profile(analyst, projects=[project])
+    restored = await analyst.get()
+    assert restored['complete'] is True and restored['projects_count'] == 1
+    assert restored['analysis'] == saved | {'out_of_date': changed}
+    assert len(runner.calls) == 1
 
 
 async def test_no_fields_drops_notes_and_looking_for_step_but_keeps_usable_answer(analyst, runner):

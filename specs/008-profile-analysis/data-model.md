@@ -45,5 +45,5 @@ deadline_at passed while unfinished -> failed (counted only if sent_at is set)
 
 ## Derived on read (not stored)
 - `out_of_date` = the fingerprint of the current data ≠ `profile_analyses.fingerprint`.
-- `complete` = at least 5 rows in `student_skills` for the profile.
+- `complete` = at least 5 rows in `student_skills` and at least 1 row in `student_projects` for the profile.
 - `has_saved` = a `profile_analyses` row exists (reported when `complete` is false and the analysis is withheld).

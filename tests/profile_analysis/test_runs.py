@@ -16,7 +16,8 @@ async def test_first_run_persists_a_result_and_counts_one_dispatch(analyst, runn
     assert current['analysis']['hidden'] == [] and not current['analysis']['out_of_date']
     assert current['has_saved'] and current['complete'] and current['skills_count'] == 5
     assert current['fields'] == ['backend'] and current['account_id'] == analyst.id
-    assert current['limits'] == {'min_skills': 5, 'daily_analyses': 5}
+    assert current['projects_count'] == 1
+    assert current['limits'] == {'min_skills': 5, 'min_projects': 1, 'daily_analyses': 5}
     assert current['run']['last']['id'] == started['run']['running']['id']
     assert current['run']['last']['outcome'] == 'done' and current['run']['running'] is None
     assert current['run']['remaining'] == 4 and len(runner.calls) == 1

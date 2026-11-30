@@ -13,6 +13,7 @@ from src.main import app
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from src.profile_analysis.models import ProfileAnalysisRun
 from src.profile_analysis.service import ProfileAnalysisService
+from src.profiles.models import StudentProject
 from src.skills.normalize import skill_key
 from src.student_skills.models import StudentSkill
 from tests.conftest import cookie as cookie_header
@@ -20,6 +21,7 @@ from tests.profile_analysis.test_client import ARGUMENTS, Stream, envelope
 
 BASE = '/api/student/profile-analysis'
 SKILLS = ['Python', 'SQL', 'Git', 'FastAPI', 'PostgreSQL']
+PROJECT = {'title': 'Toy inventory API', 'description': 'Tracks supplies for a classroom.'}
 NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
 
 
@@ -86,12 +88,14 @@ class StudentAPI:
 
 @pytest.fixture
 def make_analyst(client, db, make_user, make_session, make_student_profile):
-    async def make(index=0, names=SKILLS):
+    async def make(index=0, names=SKILLS, projects=(PROJECT,)):
         user = await make_user(email=f'analyst-{index}@example.test')
         profile = await make_student_profile(user, full_name=f'Invented Student {index}')
         _, cookie = await make_session(user)
         db.add_all(StudentSkill(profile_id=profile.id, key=skill_key(name), name=name, position=i)
                    for i, name in enumerate(names))
+        db.add_all(StudentProject(profile_id=profile.id, position=i, **project)
+                   for i, project in enumerate(projects))
         await db.commit()
         return StudentAPI(client, user.id, cookie_header(cookie), profile.id)
     return make

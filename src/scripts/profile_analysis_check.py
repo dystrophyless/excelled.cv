@@ -8,7 +8,7 @@ from pathlib import Path
 
 from src.catalog.enums import Degree, LanguageLevel, VacancyField, VacancyType
 from src.config import settings
-from src.profile_analysis.client import analyze
+from src.profile_analysis.client import analyze, prepare_request
 from src.profile_analysis.inputs import build_inputs
 from src.profile_analysis.models import ProfileAnalysisOutcome
 
@@ -33,7 +33,9 @@ async def main() -> int:
             about=profile['about'], demand={VacancyField(field): rows for field, rows in profile['demand'].items()},
         )
         deadline = datetime.now(UTC) + timedelta(seconds=60)
-        result = await analyze(inputs.payload, key, deadline)
+        result = await analyze(
+            prepare_request(inputs.payload, key), deadline, fields=inputs.payload['fields'], skills=inputs.raw_skills,
+        )
         print(f"\n{profile['id']}: {result.outcome}", flush=True)
         if result.outcome is not ProfileAnalysisOutcome.done:
             all_done = False

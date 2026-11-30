@@ -85,6 +85,7 @@ class RunOut(BaseModel):
 
 class LimitsOut(BaseModel):
     min_skills: int
+    min_projects: int
     daily_analyses: int
 
 
@@ -92,6 +93,7 @@ class StateOut(BaseModel):
     account_id: int
     complete: bool
     skills_count: int
+    projects_count: int
     has_saved: bool
     fields: list[VacancyField]
     analysis: AnalysisOut | None
