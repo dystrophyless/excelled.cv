@@ -5,7 +5,7 @@ import { toast } from "@/components/ui";
 import { meKey, type Account } from "@/features/auth/api";
 import { useMe } from "@/features/auth/hooks";
 import { handleSessionError } from "@/features/cv/hooks";
-import { analysisKey } from "@/features/profile-analysis/api";
+import { dropAnalysis } from "@/features/profile-analysis/api";
 import { validBack } from "@/features/profile-analysis/returnTo";
 import { ApiError } from "@/lib/api";
 import { dismissSuggestions, saveSkills, skillsKey, startAnalysis, stateOf, type SkillsState } from "./api";
@@ -254,8 +254,8 @@ export function useSkillsPage(): SkillsViewProps {
         });
         if (!mounted.current) return;
         if (!(await put(next))) return;
-        // 008: the analysis may now be out of date
-        void queryClient.invalidateQueries({ queryKey: analysisKey(accountId) });
+        // 008: the analysis may now be out of date (or the profile incomplete): drop it, the page reads it again
+        dropAnalysis(queryClient, accountId);
         setEdit(null);
         if (opened.back) {
           // from an analysis step: the leave blocker is bypassed, one toast, back to the step

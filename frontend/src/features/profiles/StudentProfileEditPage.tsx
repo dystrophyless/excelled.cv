@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "@/components/ui";
 import { useAccountId } from "@/features/auth/hooks";
-import { analysisKey } from "@/features/profile-analysis/api";
+import { dropAnalysis } from "@/features/profile-analysis/api";
 import { savedReturn, sectionOfHash, validBack } from "@/features/profile-analysis/returnTo";
 import { EMPTY_PROFILE_CATALOG, studentProfileKey, toStudentProfile, updateStudent, type ApiStudentProfile } from "./api";
 import { useEditForm, useSectionFromHash } from "./edit";
@@ -68,8 +68,8 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
     save: async (values, version) => {
       const saved = await updateStudent(values, version);
       queryClient.setQueryData(studentProfileKey(accountId), saved);
-      // 008: the analysis may now be out of date
-      void queryClient.invalidateQueries({ queryKey: analysisKey(accountId) });
+      // 008: the analysis may now be out of date (or the profile incomplete): drop it, the page reads it again
+      dropAnalysis(queryClient, accountId);
       return saved;
     },
     conflictProfile: (error) => {

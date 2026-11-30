@@ -246,7 +246,7 @@ export function ProfileAnalysisPage() {
     void navigate(to);
   };
   const routes = useMemo(
-    () => ({ profile: PROFILE_ROUTE, signIn: ANALYSIS_SIGN_IN, skills: skillsUrl(ANALYSIS_PATH), chooseFields: editUrl("looking_for", ANALYSIS_PATH) }),
+    () => ({ profile: PROFILE_ROUTE, signIn: ANALYSIS_SIGN_IN, skills: skillsUrl(focusReturn("req-skills")), chooseFields: editUrl("looking_for", ANALYSIS_PATH) }),
     [],
   );
 

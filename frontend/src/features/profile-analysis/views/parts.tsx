@@ -66,7 +66,7 @@ export function ReadinessReadout({ analysis: a, fields, onEditProjects }: {
         ))}
       </ul>
       {grouped && (
-        <div className={styles.readGroup} data-testid="analysis-blank-action">
+        <div id="notes" tabIndex={-1} className={styles.readGroup} data-testid="analysis-blank-action">
           <p className={styles.panelBody}>If you've done a project in these areas, describe what you built.</p>
           {action("notes", "Edit projects for the fields without feedback")}
         </div>

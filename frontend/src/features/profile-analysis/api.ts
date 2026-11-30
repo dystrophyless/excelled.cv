@@ -35,6 +35,14 @@ export type AnalysisSnapshot = AnalysisData & { accountId: number };
 /** Scoped to the account: another account never sees (or inherits) this cache. */
 export const analysisKey = (accountId: number | undefined) => ["me", accountId ?? null, "profile-analysis"] as const;
 
+/**
+ * A save that can change completeness (profile, skills) must not leave the old snapshot to be drawn ahead of the next read:
+ * the snapshot is dropped, so the analysis page shows its loading state until a fresh GET succeeds (or its load error).
+ */
+export function dropAnalysis(queryClient: { removeQueries: (f: { queryKey: readonly unknown[]; exact: boolean }) => void }, accountId: number | undefined) {
+  queryClient.removeQueries({ queryKey: analysisKey(accountId), exact: true });
+}
+
 const BASE = "/api/student/profile-analysis";
 
 export const toSnapshot = (s: ApiAnalysisState): AnalysisSnapshot => ({
