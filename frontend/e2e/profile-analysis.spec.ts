@@ -4,7 +4,7 @@ import { signedInAs } from "./support/auth-api";
 import {
   ACCOUNT_ID, MADE_AT, RESETS_AT, analysisFixture, analysisServer, type ApiAnalysisState,
 } from "./support/profile-analysis-api";
-import { mockProfileCatalog, studentProfileFixture, studentServer } from "./support/profiles-api";
+import { mockProfileCatalog, newStudent, studentProfileFixture, studentServer } from "./support/profiles-api";
 import { skillsServer, type ApiSkillsState } from "./support/skills-api";
 
 /*
@@ -250,6 +250,16 @@ test.describe("what the tray says (research R14)", () => {
     await send(page).click();
     await expect(page.getByTestId("analysis-running")).toBeVisible();
     await expect(page.getByTestId("analysis-busy")).toHaveCount(0);
+  });
+
+  test("a failed run, Try again, then a busy refusal: the busy line (this tab's newest event) is shown", async ({ page }) => {
+    const { server } = await open(page, { run: run({ last: { id: "r1", outcome: "failed", finished_at: "2026-12-02T09:10:00Z" } }) });
+    await expect(page.getByTestId("analysis-failed")).toBeVisible();
+    server.failStart("busy");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-busy")).toContainText("Too many analyses are running. Try again in a minute.");
+    await expect(page.getByTestId("analysis-failed")).toHaveCount(0);
+    await expect(send(page)).toHaveText("Try again");
   });
 
   test("unavailable without a key: the message and no action", async ({ page }) => {
@@ -681,5 +691,192 @@ test.describe("texts at their limits, keyboard, layout", () => {
     await expect(page.getByTestId("analysis-readout")).toContainText("Backend");
     await expectNoHorizontalScroll(page);
     await expectNoA11yViolations(page);
+  });
+});
+
+/* ── US2: keeping the analysis current ─────────────────────────────────────────────────────────────── */
+
+/** Saving the profile or the skills makes the stored analysis out of date on the (mock) server, as the real fingerprint does. */
+async function outdateOnSave(page: Page, server: Awaited<ReturnType<typeof analysisServer>>) {
+  for (const path of ["**/api/student/profile", /\/api\/student\/skills(\?.*)?$/]) {
+    await page.route(path, (r) => {
+      if (r.request().method() === "PUT" && server.state.analysis) server.state.analysis.out_of_date = true;
+      return r.fallback();
+    });
+  }
+}
+
+test.describe("out of date (US2)", () => {
+  test("S1 shows 'Profile changed' beside the entry; S2 shows 'Out of date' and Update analysis", async ({ page }) => {
+    await open(page, withAnalysis({ analysis: analysisFixture({ out_of_date: true }) }), { path: null });
+    await openProfile(page);
+    await expect(page.getByTestId("analysis-entry")).toHaveAttribute("data-changed", "true");
+    await expect(page.getByTestId("analysis-entry")).toContainText("Profile changed");
+    await entry(page).click();
+    await expect(page.getByTestId("analysis-out-of-date")).toHaveText("Out of date");
+    await expect(overview(page)).toHaveAttribute("data-mode", "out-of-date");
+    await expect(send(page)).toHaveText("Update analysis");
+    await expectNoA11yViolations(page);
+  });
+
+  test("an out-of-date analysis never updates by itself", async ({ page }) => {
+    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ out_of_date: true }) }), { path: `${ANALYSIS}?start=1` });
+    await expect(send(page)).toHaveText("Update analysis");
+    await page.waitForTimeout(500);
+    expect(server.posts).toHaveLength(0);
+  });
+
+  test("editing the profile from a step: back on the page it reads out of date without a reload; Update replaces everything", async ({ page }) => {
+    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ hidden: ["s2"] }) }));
+    await outdateOnSave(page, server);
+    await expect(page.getByTestId("analysis-out-of-date")).toHaveCount(0);
+    await page.getByRole("button", { name: "Edit projects" }).click();
+    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
+    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(page.getByTestId("analysis-out-of-date")).toBeVisible();
+    await expect(step(page, "s1")).toHaveAttribute("data-state", "edited");
+    await expect(send(page)).toHaveText("Update analysis");
+    expect(server.posts).toHaveLength(0);
+    await expectNoA11yViolations(page);
+
+    await send(page).click();
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: MADE_AT }]);
+    await expect(overview(page)).toHaveAttribute("data-mode", "running");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible(); // the old result stays under "Updating"
+    server.finish("done");
+    await expect(overview(page)).toHaveAttribute("data-mode", "current", { timeout: 6000 });
+    await expect(page.getByTestId("analysis-out-of-date")).toHaveCount(0);
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0); // a new analysis starts with nothing hidden
+    await expect(step(page, "s1")).toHaveAttribute("data-state", "open"); // markers belong to the old analysis
+    await expect(page.getByTestId("analysis-said")).toHaveText("Analysis updated.");
+  });
+
+  test("saving skills from a step makes it out of date too", async ({ page }) => {
+    const { server } = await open(page, withAnalysis(), { skills: { skills: FIVE_SKILLS } });
+    await outdateOnSave(page, server);
+    await page.getByRole("button", { name: "Review Docker in Skills" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(step(page, "s3")).toHaveAttribute("data-state", "added");
+    await expect(page.getByTestId("analysis-out-of-date")).toBeVisible();
+  });
+
+  test("a failed update keeps the old result, its hidden steps, and Try again", async ({ page }) => {
+    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ out_of_date: true, hidden: ["s4"] }) }));
+    await send(page).click();
+    await expect(overview(page)).toHaveAttribute("data-mode", "running");
+    server.finish("failed");
+    await expect(page.getByTestId("analysis-failed")).toContainText("Update failed.", { timeout: 6000 });
+    await expect(page.getByTestId("analysis-said")).toHaveText("Update failed.");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    await expect(send(page)).toHaveText("Try again");
+    await expect(page.getByTestId("analysis-out-of-date")).toBeVisible();
+  });
+
+  test("a stale tab selects Update after another tab updated: 409 is adopted and no second run starts", async ({ page }) => {
+    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ out_of_date: true }) }));
+    // tab A finished an update meanwhile
+    server.elsewhere({ analysis: analysisFixture({ made_at: "2026-12-02T09:40:00Z", out_of_date: false }) });
+    await send(page).click();
+    await expect(overview(page)).toHaveAttribute("data-mode", "current");
+    await expect(send(page)).toHaveCount(0);
+    expect(server.posts).toHaveLength(1);
+    expect(server.state.run.running).toBeNull();
+  });
+
+  test("limit with an analysis: 'You can update again …' and no button", async ({ page }) => {
+    await open(page, withAnalysis({ analysis: analysisFixture({ out_of_date: true }), run: run({ remaining: 0, resets_at: RESETS_AT }) }));
+    await expect(page.getByTestId("analysis-limit")).toHaveText("You can update again 3 Dec at 09:40.");
+    await expect(page.getByTestId("analysis-out-of-date")).toBeVisible();
+    await expect(send(page)).toHaveCount(0);
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    await expectNoA11yViolations(page);
+  });
+});
+
+/* ── US3: incomplete data, no fields ───────────────────────────────────────────────────────────────── */
+
+const FEW = { complete: false, skills_count: 2, analysis: null, fields: ["backend"] } satisfies Partial<ApiAnalysisState>;
+
+test.describe("incomplete data (US3)", () => {
+  test("incomplete: the message and Add skills, no start, no steps", async ({ page }) => {
+    const { server } = await open(page, FEW);
+    await expect(overview(page)).toHaveAttribute("data-mode", "incomplete");
+    await expect(page.getByTestId("analysis-incomplete")).toContainText("2 of 5 saved skills. Add 3 you can demonstrate.");
+    await expect(page.getByTestId("analysis-incomplete")).not.toContainText("Your earlier analysis comes back then.");
+    await expect(page.getByRole("button", { name: "Add skills" })).toBeVisible();
+    await expect(send(page)).toHaveCount(0);
+    await expect(page.getByTestId("analysis-steps")).toHaveCount(0);
+    expect(server.posts).toHaveLength(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("the entry from My profile goes to the explanation without starting anything", async ({ page }) => {
+    const { server } = await open(page, FEW, { path: null });
+    await openProfile(page);
+    await expect(page.getByTestId("analysis-entry")).not.toHaveAttribute("data-changed", /.*/);
+    await entry(page).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(page.getByTestId("analysis-incomplete")).toBeVisible();
+    expect(server.posts).toHaveLength(0);
+  });
+
+  test("incomplete with a stored analysis: withheld, says it comes back, and is restored at 5 skills", async ({ page }) => {
+    const { server } = await open(page, { ...FEW, has_saved: true });
+    await expect(page.getByTestId("analysis-incomplete")).toContainText("Your earlier analysis comes back then.");
+    await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
+    server.elsewhere({ complete: true, skills_count: 5, has_saved: true, analysis: analysisFixture({ out_of_date: true }) });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    await expect(page.getByTestId("analysis-out-of-date")).toBeVisible();
+    await expect(page.getByTestId("analysis-incomplete")).toHaveCount(0);
+  });
+
+  test("a 409 profile_incomplete on Analyze adopts the state and shows the message", async ({ page }) => {
+    const { server } = await open(page);
+    server.failStart("incomplete");
+    server.elsewhere({ complete: false, skills_count: 4 });
+    await send(page).click();
+    await expect(page.getByTestId("analysis-incomplete")).toContainText("4 of 5 saved skills. Add 1 you can demonstrate.");
+  });
+
+  test("ready, no fields chosen: the general intro and Analyze profile work", async ({ page }) => {
+    const { server } = await open(page, { fields: [] });
+    await expect(page.getByTestId("analysis-intro")).toHaveText("Get feedback on your profile");
+    await expect(send(page)).toHaveText("Analyze profile");
+    await expectNoA11yViolations(page);
+    await send(page).click();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    expect(server.posts).toHaveLength(1);
+  });
+
+  test("an analysis with no fields: 'No fields chosen.' with Choose fields, no looking-for step", async ({ page }) => {
+    await open(page, {
+      fields: [],
+      analysis: analysisFixture({
+        notes: [],
+        improvements: [
+          { id: "s1", kind: "profile", section: "looking_for", skill: null, title: "Choose the fields you look for", reason: "Your profile names no field, so the feedback stays general." },
+          { id: "s2", kind: "profile", section: "about", skill: null, title: "Say in About what you build with", reason: "Your About says you build APIs but not with what." },
+        ],
+      }),
+      has_saved: true,
+    });
+    await expect(page.getByTestId("analysis-no-fields")).toContainText("No fields chosen.");
+    await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
+    await expect(page.getByTestId("analysis-step")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Choose fields" })).toHaveCount(1);
+    await expectNoA11yViolations(page);
+  });
+
+  test("an account without a profile is sent to onboarding", async ({ page }) => {
+    await newStudent(page, { email: EMAIL });
+    await mockProfileCatalog.ok(page);
+    await analysisServer(page);
+    await page.goto(ANALYSIS);
+    await expect(page).toHaveURL(/\/onboarding(\?|$)/);
   });
 });

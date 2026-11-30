@@ -170,7 +170,7 @@ update replaces it; a failed update keeps the old one; the limit says when.
   endpoints makes `out_of_date` true, changes to name, contacts, links, city, CV and vacancies do not (SC-004); data changed
   between claim and finish → stored and stale at once; a failed update keeps the old analysis and its hidden set; limit
   window edges and `resets_at`
-- [ ] T017 [US2] (ui-builder) Out of date on S1 and S2: profile save (003) and skills save (007) invalidate the analysis
+- [X] T017 [US2] (ui-builder) Out of date on S1 and S2: profile save (003) and skills save (007) invalidate the analysis
   query; "Profile changed" tag on My profile; "Out of date" tag and Update analysis on the page; updating over the old
   result; update failed keeps the old result; limit with analysis ("You can update again …"); an out-of-date analysis never
   updates by itself. e2e in `frontend/e2e/profile-analysis.spec.ts`: edit the profile → out of date without a reload; the
@@ -186,7 +186,7 @@ without fields see "No fields chosen."
   `has_saved` true/false; POST → 409 `profile_incomplete`, nothing stored or counted; back to 5 → the stored analysis
   returns, stale if data changed; no fields looked for → `notes` empty, a `looking_for` step dropped, run succeeds when
   another step and a strength remain; no student profile → 403
-- [ ] T019 [US3] (ui-builder) Incomplete and incomplete-saved on S1 and S2, no-fields and ready-no-fields states per ui-spec,
+- [X] T019 [US3] (ui-builder) Incomplete and incomplete-saved on S1 and S2, no-fields and ready-no-fields states per ui-spec,
   Add skills and Choose fields links per research R12; e2e for each in `frontend/e2e/profile-analysis.spec.ts` (including
   withheld then restored analysis, and an account without a profile sent to onboarding), axe
 
