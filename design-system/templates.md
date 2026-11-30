@@ -92,6 +92,9 @@ States: `default` `loading`; `?preview=1`
 The profile as employers see it + an owner-only panel (strength, CV with upload / replace / download / remove, visibility). Primary action "Edit profile".
 Edit profile → Preview opens `?preview=1`: info Alert "This is what companies see" + "Back to editing", owner panel hidden
 (`TwoColumn` without `aside` renders main full width).
+Owner-only AI results read top to bottom (`/app/profile/analysis`, 008) use the same archetype at `Container content`
+without an aside: `PageHeader` (BackLink "My profile") → compact status `Tray` (caveat + readout; the one send action on
+the footer) → `Section` "Start here" (one step) → `Section`s of rows in `Card`s. See patterns.md §17. Reference: `/prototypes/008-profile-analysis/analysis`.
 
 ### Tracker (list) — `/styleguide/templates/tracker`
 States: `default` `loading` `empty`

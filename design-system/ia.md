@@ -37,6 +37,7 @@ One account has one role, chosen at sign-up. Employers belong to a company (seve
 | `/app/profile` | My profile as employers see it + owner-only CV block (upload, replace, download, remove); employers cannot see the CV | Detail |
 | `/app/profile/edit` | Edit profile: about, education, projects, experience, languages (the CV is managed on `/app/profile`, skills on `/app/profile/skills`; neither is edited here) | Form |
 | `/app/profile/skills` | Skills: analyse the stored PDF CV, review and save suggestions, add and remove skills by hand | Detail (own profile) |
+| `/app/profile/analysis` | Profile analysis: AI feedback by field, "Start here" + next steps with deep links, what already works; started and updated by the student; reached from the "Profile analysis" header button on My profile (text link under the title on phones) | Detail (own profile), one column |
 | `/app/settings` | Account (sign-in email read-only, password), notifications, privacy, delete account | Settings |
 
 Old addresses `/app/vacancies` and `/app/vacancies/:id` redirect to `/app/opportunities` and `/app/opportunities/:id`. Employers keep "Vacancies" (`/company/vacancies`); students call the same records "opportunities" because the list also holds research.
