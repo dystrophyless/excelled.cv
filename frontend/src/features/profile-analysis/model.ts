@@ -1,0 +1,138 @@
+import type { IconName } from "@/components/icons";
+import { hasSkill } from "@/features/skills/model";
+
+/*
+ * Profile analysis (008), round 4: client types and the exact copy of ui-spec.md. The API client maps the contract's
+ * snake_case into these (builder). Fields marked "proposed" are the contract changes of ux-rationale.md § 12.
+ */
+
+export const ANALYSIS_LIMITS = { minSkills: 5, runsPer24h: 5, maxSkills: 30 } as const;
+
+/** Where a profile step is fixed: an Edit profile section (proposed `improvements[].section`). */
+export type AnalysisSection = "about" | "projects" | "languages" | "studies" | "looking_for";
+
+export type Strength = { title: string; reason: string };
+
+export type Improvement = {
+  /** proposed: stable id within the analysis (hide, return to the step) */
+  id: string;
+  kind: "skill" | "profile";
+  title: string;
+  reason: string;
+  /** proposed: kind = profile → the section to open */
+  section?: AnalysisSection | null;
+  /** proposed: kind = skill → the one skill to review in Skills */
+  skill?: string | null;
+};
+
+/** proposed (toolcall): per field, what the profile already shows (plus) and what is missing (minus), each ≤ 80; both null = not enough information. */
+export type FieldNote = { field: string; shown: string | null; missing: string | null };
+
+export type ProfileAnalysis = {
+  madeAt: string;
+  outOfDate: boolean;
+  /** what the profile shows per field (the readout; owner's choice, round 5) */
+  notes: FieldNote[];
+  strengths: Strength[];
+  improvements: Improvement[];
+  /** proposed: ids the student hid as inaccurate (kept with the analysis; a new analysis starts empty) */
+  hidden: string[];
+};
+
+export type AnalysisOutcome = "done" | "incomplete" | "unavailable" | "failed";
+
+export type AnalysisRun = {
+  available: boolean;
+  running: { id: string; startedAt: string; sentAt: string | null } | null;
+  last: { id: string; outcome: AnalysisOutcome; finishedAt: string } | null;
+  remaining: number;
+  resetsAt: string | null;
+};
+
+export type AnalysisData = {
+  complete: boolean;
+  skillsCount: number;
+  /** proposed: an analysis is stored but hidden because fewer than 5 skills are saved */
+  hasSaved: boolean;
+  fields: string[];
+  analysis: ProfileAnalysis | null;
+  run: AnalysisRun;
+  now: string;
+};
+
+export type AnalysisLoadState = "loading" | "error" | "ready" | "session-ended";
+
+/** A refusal of POST /runs shown until the next action: 503 analysis_busy. */
+export type AnalysisNotice = "busy" | null;
+
+/* ── Steps ──────────────────────────────────────────────────────────────── */
+
+export const SECTION_TARGET: Record<AnalysisSection, { anchor: string; action: string; icon: IconName; done: string }> = {
+  about: { anchor: "about", action: "Edit About", icon: "profile", done: "About edited" },
+  projects: { anchor: "projects", action: "Edit projects", icon: "project", done: "Projects edited" },
+  languages: { anchor: "languages", action: "Edit languages", icon: "language", done: "Languages edited" },
+  studies: { anchor: "studies", action: "Edit studies", icon: "education", done: "Studies edited" },
+  looking_for: { anchor: "looking-for", action: "Choose fields", icon: "vacancy", done: "Fields edited" },
+};
+
+export type StepState = "open" | "added" | "edited";
+export type ShownStep = Improvement & { state: StepState };
+
+const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * The steps the page renders, in order: profile fixes, then skills. A step needs a target (section or skill); duplicates
+ * (same skill, same section + title) are dropped; hidden ones are left out; a skill now in Skills is "added", a section
+ * edited since the analysis is "edited". Fewer than 3 is fine: nothing is padded.
+ */
+export function shownSteps(a: ProfileAnalysis, skills: string[], edited: AnalysisSection[], noFields: boolean): ShownStep[] {
+  const seen = new Set<string>();
+  const out: ShownStep[] = [];
+  for (const i of a.improvements) {
+    if (a.hidden.includes(i.id)) continue;
+    const target = i.kind === "skill" ? i.skill : i.section;
+    if (!target) continue;
+    // with no fields the readout already offers "Choose fields": one way to the same place
+    if (noFields && i.section === "looking_for") continue;
+    const key = i.kind === "skill" ? `skill:${norm(i.skill!)}` : `section:${i.section}:${norm(i.title)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const state: StepState = i.kind === "skill" && hasSkill(skills, i.skill!) ? "added" : i.section && edited.includes(i.section) ? "edited" : "open";
+    out.push({ ...i, state });
+  }
+  return [...out.filter((s) => s.kind === "profile"), ...out.filter((s) => s.kind === "skill")];
+}
+
+export const stepAnchor = (s: Improvement) => `step-${s.id}`;
+
+/* ── Copy (ui-spec § 2, exact) ─────────────────────────────────────────── */
+
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const TZ = "Asia/Almaty";
+/** "2 Dec" */
+export const formatDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: TZ });
+const formatTime = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ });
+/** "3 Dec at 09:40" (the rolling 24-hour limit: never "today" / "tomorrow") */
+export const formatAt = (iso: string) => `${formatDay(iso)} at ${formatTime(iso)}`;
+
+/** A failed or unavailable run newer than the shown analysis. */
+export function lastProblem(d: AnalysisData): "failed" | "unavailable" | null {
+  const last = d.run.last;
+  if (!last || d.run.running) return null;
+  if (d.analysis && Date.parse(last.finishedAt) <= Date.parse(d.analysis.madeAt)) return null;
+  return last.outcome === "failed" ? "failed" : last.outcome === "unavailable" ? "unavailable" : null;
+}
+
+/**
+ * Round 8: the first analysis starts by itself when the page was opened from the entry on My profile (`?start=1`) and nothing
+ * stands in the way. Never for an update, never as a retry.
+ */
+export function canAutoStart(d: AnalysisData, busy: boolean) {
+  return d.complete && !d.analysis && !d.run.running && d.run.available && d.run.remaining > 0 && !busy && lastProblem(d) === null;
+}
+
+/** My profile's entry opens the page with `?start=1` exactly when that would start the first analysis. */
+export const entryStarts = (d: AnalysisData) => canAutoStart(d, false);
+
+export const runPhase = (r: NonNullable<AnalysisRun["running"]>) => (r.sentAt ? "writing" : "preparing");

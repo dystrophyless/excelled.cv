@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useBlocker, useLocation, useNavigate } from "react-router";
+import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { StateSwitcher, useViewState } from "@/components/dev";
 import { toast } from "@/components/ui";
 import {
@@ -360,6 +360,11 @@ function useSectionFromHash() {
 function StudentEditInner({ state }: { state: EditState }) {
   const navigate = useNavigate();
   useSectionFromHash();
+  // 008: opened from a step of the profile analysis (`?back=<url>#section`): Back and Save return there, Save says which section
+  const [params] = useSearchParams();
+  const { hash } = useLocation();
+  const back = params.get("back");
+  const savedTo = back ? `${back}${back.includes("?") ? "&" : "?"}edited=${hash.slice(1).replace("-", "_")}` : null;
   const loaded = toStudentValues(STUDENT);
   const f = useEditForm<StudentValues, StudentErrors>({
     state,
@@ -372,7 +377,11 @@ function StudentEditInner({ state }: { state: EditState }) {
       languages: [...loaded.languages, { ...emptyLanguage(), language: "English", level: "fluent" }],
     },
     validate: validateStudent,
-    onSaved: () => { toast.success(PROFILE_TOASTS.saved); window.setTimeout(() => navigate(ROUTES.profile), 0); },
+    onSaved: () => {
+      if (savedTo) { window.setTimeout(() => navigate(savedTo), 0); return; }
+      toast.success(PROFILE_TOASTS.saved);
+      window.setTimeout(() => navigate(ROUTES.profile), 0);
+    },
   });
 
   return (
@@ -385,12 +394,13 @@ function StudentEditInner({ state }: { state: EditState }) {
       saving={f.saving}
       leaveOpen={f.leaveOpen}
       catalog={CATALOG}
-      routes={{ profile: ROUTES.profile }}
+      routes={{ profile: back ?? ROUTES.profile }}
+      backLabel={back ? "Profile analysis" : undefined}
       onChange={f.onChange}
       onSave={f.onSave}
       onDiscard={f.onDiscard}
       onLeaveCancel={f.onLeaveCancel}
-      onLeaveConfirm={() => { if (!f.onLeaveConfirm()) navigate(ROUTES.profile); }}
+      onLeaveConfirm={() => { if (!f.onLeaveConfirm()) navigate(back ?? ROUTES.profile); }}
       onLoadLatest={f.onLoadLatest}
       onRetry={() => navigate(ROUTES.edit)}
     />

@@ -1,0 +1,389 @@
+/* Profile analysis (008, round 4). Tokens only. Layout notes: ui-spec.md § S2. */
+
+.trayLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+.headEnd {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.cardStack {
+  display: grid;
+  gap: var(--space-14);
+  min-width: 0;
+}
+
+.divider {
+  height: 1px;
+  background: var(--color-line-subtle);
+}
+
+.iconTile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-md);
+  height: var(--control-md);
+  border-radius: var(--radius-control);
+  background: var(--color-tray);
+  color: var(--color-muted-strong);
+}
+
+.iconTile[data-tone="success"] {
+  background: var(--color-success-tint);
+  color: var(--color-success);
+}
+
+/* ── Readout by field ──────────────────────────────────── */
+
+.readList {
+  display: grid;
+  gap: var(--space-20); /* between fields: clearly larger than the 2px between a field's own lines (owner, round 10) */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.readRow {
+  display: grid;
+  grid-template-columns: minmax(0, 168px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2) var(--space-16);
+  min-width: 0;
+}
+
+.readField {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.readParts {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.readPart {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.partIcon {
+  flex: none;
+  margin-top: calc((var(--leading-sm) - var(--icon-sm)) / 2);
+  color: var(--color-muted-strong);
+}
+
+.readPart[data-kind="shown"] .partIcon {
+  color: var(--color-success);
+}
+
+.readText {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.readText[data-empty] {
+  color: var(--color-text);
+}
+
+/* Phone: the field is a bold lead-in of its line ("Backend: …"), the rows lose their icon tiles */
+@media (max-width: 639.98px) {
+  .readList {
+    gap: var(--space-16);
+  }
+
+  .readRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .readParts {
+    gap: 0;
+  }
+
+  .row:not([data-quiet]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .row:not([data-quiet]) > .iconTile {
+    display: none;
+  }
+
+}
+
+.noFields {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-10);
+}
+
+/* ── Panels (intro, incomplete, running) ───────────────── */
+
+.panel {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.panelText {
+  display: grid;
+  flex: 1;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.panelTitle {
+  margin: 0;
+  text-wrap: pretty;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+.panelBody {
+  max-width: 64ch;
+  margin: 0;
+  text-wrap: pretty;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+}
+
+.running {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+  min-height: 72px;
+  align-content: center;
+}
+
+/* ── Tray footer: the one send action ──────────────────── */
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  width: 100%;
+  min-width: 0;
+}
+
+.footActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+@media (max-width: 1023.98px) {
+  .foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .footActions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .footActions > button {
+    width: 100%;
+  }
+
+}
+
+/* ── Steps and strengths ───────────────────────────────── */
+
+.steps {
+  display: grid;
+  gap: var(--space-32);
+}
+
+.startCard {
+  border-color: var(--color-line-strong);
+}
+
+.groups {
+  display: grid;
+  gap: var(--space-20);
+}
+
+.rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--control-md) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-12);
+  padding: var(--space-24) 0; /* round 11: each item reads as its own unit (was 14) */
+  scroll-margin: var(--space-32);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-line-subtle);
+}
+
+.row:first-child {
+  padding-top: 0;
+}
+
+.row:last-child {
+  padding-bottom: 0;
+}
+
+/* A done step is one line: its title is centred on the tile */
+.row[data-state="added"],
+.row[data-state="edited"] {
+  align-items: center;
+}
+
+.row:focus-visible {
+  border-radius: var(--radius-control);
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.row[data-quiet] {
+  grid-template-columns: var(--icon-md) minmax(0, 1fr);
+  gap: var(--space-10);
+  padding: var(--space-20) 0; /* round 11 (was 10) */
+}
+
+.row[data-quiet]:first-child {
+  padding-top: 0;
+}
+
+.row[data-quiet]:last-child {
+  padding-bottom: 0;
+}
+
+.check {
+  margin-top: calc((var(--leading-title) - var(--icon-md)) / 2);
+  color: var(--color-success);
+}
+
+.rowText {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.rowTitle {
+  margin: 0;
+  text-wrap: pretty;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.rowReason {
+  max-width: 64ch;
+  margin: 0;
+  text-wrap: pretty;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}
+
+/* A very long skill name must not push the page wider: the button ends at the card edge and its label is cut with an ellipsis */
+.rowActions > :global(.ui-button) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rowActions :global(.ui-button__label) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hiddenLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  margin: 0;
+  padding-top: var(--space-24);
+  border-top: 1px solid var(--color-line-subtle);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+}
+
+.skeletonLines {
+  display: grid;
+  gap: var(--space-10);
+}
+
+/* ── S1: the link on My profile ────────────────────────── */
+
+.profileLink {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.profileActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* Desktop: Profile analysis + Edit profile in one row */
+.headerButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}
+
+/* Below 1024 the two text links get a 44px target; the padding is cancelled by the margin, so nothing moves */
+@media (max-width: 1023.98px) {
+  .backLink,
+  .entryLink {
+    padding-block: var(--space-12);
+    margin-block: calc(-1 * var(--space-12));
+  }
+}

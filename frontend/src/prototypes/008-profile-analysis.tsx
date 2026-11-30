@@ -1,0 +1,325 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+import { StateSwitcher, useViewState } from "@/components/dev";
+import { toast } from "@/components/ui";
+import { CATALOG, ROUTES as PROFILE_ROUTES, STUDENT, STUDENT_MINIMAL } from "@/features/profiles/mocks";
+import type { StudentProfile } from "@/features/profiles/model";
+import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
+import { SAVED } from "@/features/skills/mocks";
+import { hasSkill } from "@/features/skills/model";
+import {
+  ANALYSIS, ANALYSIS_FEW, ANALYSIS_LONG, ANALYSIS_NO_FIELDS, RESETS_AT, RUN_IDLE, data, regenerate, type Changes,
+} from "@/features/profile-analysis/mocks";
+import {
+  SECTION_TARGET, canAutoStart, entryStarts,
+  type AnalysisData, type AnalysisLoadState, type AnalysisNotice, type AnalysisRun, type AnalysisSection, type ShownStep,
+} from "@/features/profile-analysis/model";
+import { ProfileAnalysisView } from "@/features/profile-analysis/views/ProfileAnalysisView";
+import { useCvModel } from "./006-cv";
+
+/*
+ * Prototype wiring for 008-profile-analysis (round 4), clickable end to end. The "server" is a timer plus sessionStorage, so
+ * the loop survives leaving the page:
+ *   Edit projects → Edit profile (003 prototype) with `?back=` → Save → back here at the step, "edited", out of date.
+ *   Review Docker in Skills → Skills (007 prototype) with Docker waiting unsaved and the CV suggestions kept → Save → back here.
+ *   Update analysis → a new analysis made from exactly those changes (mocks.regenerate); nothing else moves.
+ */
+
+const BASE = "/prototypes/008-profile-analysis";
+const STORE = "proto-008-profile-analysis";
+const PREPARE_MS = 800;
+const WRITE_MS = 3200;
+
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+const running = (startedAgo: number, sentAfter: number | null): AnalysisRun["running"] => ({
+  id: "run-1", startedAt: ago(startedAgo), sentAt: sentAfter === null ? null : ago(startedAgo - sentAfter),
+});
+/** A failed try after the shown analysis (made 2 Dec, 14:05). */
+const failedRun = (): AnalysisRun => ({ ...RUN_IDLE, remaining: 3, last: { id: "run-0", outcome: "failed", finishedAt: "2026-12-02T09:15:00Z" } });
+
+export const ANALYSIS_STATES = [
+  "result", "loading", "load-error", "session-ended",
+  "incomplete", "incomplete-saved", "ready", "ready-no-fields", "two-left",
+  "running", "running-slow", "running-reload",
+  "out-of-date", "edited", "updating", "hidden", "few", "no-fields", "three-fields", "long-texts",
+  "failed", "failed-with-analysis", "busy", "limit", "limit-with-analysis", "unavailable", "unavailable-with-analysis",
+] as const;
+type AnalysisPreviewState = (typeof ANALYSIS_STATES)[number];
+
+type Model = {
+  load: AnalysisLoadState;
+  data: AnalysisData;
+  skills: string[];
+  /** What the student changed since the shown analysis (the only input of the next one) */
+  changes: Changes;
+  notice: AnalysisNotice;
+  starting: boolean;
+};
+
+const NONE: Changes = { added: [], edited: [] };
+
+function initial(s: AnalysisPreviewState): Model {
+  const base: Model = { load: "ready", data: data({ analysis: ANALYSIS }), skills: SAVED, changes: NONE, notice: null, starting: false };
+  const none = { ...base, data: data() };
+  // stale because the student listed Docker after the analysis
+  const docker: Model = { ...base, skills: [...SAVED, "Docker"], changes: { added: ["Docker"], edited: [] }, data: data({ analysis: { ...ANALYSIS, outOfDate: true } }) };
+  switch (s) {
+    case "loading": return { ...base, load: "loading" };
+    case "load-error": return { ...base, load: "error" };
+    case "session-ended": return { ...base, load: "session-ended" };
+    case "incomplete": return { ...base, skills: SAVED.slice(0, 2), data: data({ complete: false, skillsCount: 2 }) };
+    case "incomplete-saved": return { ...base, skills: SAVED.slice(0, 2), data: data({ complete: false, skillsCount: 2, hasSaved: true }) };
+    case "ready": return none;
+    case "ready-no-fields": return { ...none, data: data({ fields: [] }) };
+    case "two-left": return { ...none, data: data({ run: { ...RUN_IDLE, remaining: 2 } }) };
+    case "running": return { ...none, data: data({ run: { ...RUN_IDLE, running: running(1500, 700) } }) };
+    case "running-slow": return { ...none, data: data({ run: { ...RUN_IDLE, running: running(18000, 800) } }) };
+    case "running-reload": return { ...none, data: data({ run: { ...RUN_IDLE, running: running(400, null) } }) };
+    case "out-of-date": return docker;
+    case "edited": return { ...docker, changes: { added: ["Docker"], edited: ["projects"] } };
+    case "updating": return { ...docker, data: { ...docker.data, run: { ...RUN_IDLE, running: running(1200, 700) } } };
+    case "hidden": return { ...base, data: data({ analysis: { ...ANALYSIS, hidden: ["p2"] } }) };
+    case "few": return { ...base, data: data({ analysis: ANALYSIS_FEW }) };
+    case "no-fields": return { ...base, data: data({ analysis: ANALYSIS_NO_FIELDS, fields: [] }) };
+    case "three-fields": return {
+      ...base,
+      data: data({
+        fields: ["backend", "data_engineering", "data_science"],
+        analysis: {
+          ...ANALYSIS,
+          notes: [...ANALYSIS.notes, { field: "data_science", shown: null, missing: null }],
+        },
+      }),
+    };
+    case "long-texts": return { ...base, data: data({ analysis: ANALYSIS_LONG, fields: ["backend", "data_engineering", "data_science"] }) };
+    case "failed": return { ...none, data: data({ run: failedRun() }) };
+    case "failed-with-analysis": return { ...docker, data: { ...docker.data, run: failedRun() } };
+    case "busy": return { ...docker, notice: "busy" };
+    case "limit": return { ...none, data: data({ run: { ...RUN_IDLE, remaining: 0, resetsAt: RESETS_AT } }) };
+    case "limit-with-analysis": return { ...docker, data: { ...docker.data, run: { ...RUN_IDLE, remaining: 0, resetsAt: RESETS_AT } } };
+    case "unavailable": return { ...none, data: data({ run: { ...RUN_IDLE, available: false } }) };
+    case "unavailable-with-analysis": return { ...base, data: data({ analysis: ANALYSIS, run: { ...RUN_IDLE, available: false } }) };
+    default: return base;
+  }
+}
+
+const readStore = (state: string): Model | null => {
+  try {
+    const raw = sessionStorage.getItem(STORE);
+    const saved = raw ? (JSON.parse(raw) as { state: string; model: Model }) : null;
+    return saved && saved.state === state ? saved.model : null;
+  } catch { return null; }
+};
+
+/** The local "server". Coming back with `?added=` or `?edited=` applies that change to the stored model, once. */
+function useAnalysisModel(start: AnalysisPreviewState) {
+  const [params, setParams] = useSearchParams();
+  const [focusStep, setFocusStep] = useState<string | null>(null);
+  const [m, setM] = useState<Model>(() => {
+    const added = params.get("added")?.split(",").filter(Boolean) ?? [];
+    const edited = (params.get("edited") ?? "") as AnalysisSection | "";
+    const stored = readStore(start);
+    if (!stored || (added.length === 0 && !edited)) return initial(start);
+    const a = stored.data.analysis;
+    return {
+      ...stored,
+      starting: false,
+      skills: [...stored.skills, ...added.filter((s) => !hasSkill(stored.skills, s))],
+      changes: {
+        added: [...stored.changes.added, ...added.filter((s) => !hasSkill(stored.changes.added, s))],
+        edited: edited && !stored.changes.edited.includes(edited) ? [...stored.changes.edited, edited] : stored.changes.edited,
+      },
+      data: a ? { ...stored.data, analysis: { ...a, outOfDate: true } } : stored.data,
+    };
+  });
+  const timers = useRef<number[]>([]);
+  const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
+
+  useEffect(() => { sessionStorage.setItem(STORE, JSON.stringify({ state: start, model: m })); }, [m, start]);
+
+  // Back from Edit profile or Skills: toast once, return to the step, drop the params so a reload doesn't apply them again
+  useEffect(() => {
+    const added = params.get("added");
+    const edited = params.get("edited");
+    if (!added && !edited) return;
+    const a = m.data.analysis;
+    const step = a?.improvements.find((i) => (added && i.skill && added.toLowerCase().split(",").includes(i.skill.toLowerCase())) || (edited && i.section === edited));
+    if (step) setFocusStep(step.id);
+    toast.success("Saved");
+    const next = new URLSearchParams(params);
+    next.delete("added");
+    next.delete("edited");
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A run that was going when the page opened finishes too
+  useEffect(() => {
+    const r = m.data.run.running;
+    if (r && !r.sentAt) later(PREPARE_MS, () => setM((x) => (x.data.run.running ? { ...x, data: { ...x.data, run: { ...x.data.run, running: { ...x.data.run.running, sentAt: new Date().toISOString() } } } } : x)));
+    if (r && start !== "running-slow") later(PREPARE_MS + WRITE_MS, finish);
+    const list = timers.current;
+    return () => list.forEach((t) => window.clearTimeout(t));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function finish() {
+    setM((x) => {
+      if (!x.data.run.running) return x;
+      const madeAt = new Date().toISOString();
+      const prev = x.data.analysis;
+      const next = prev ? regenerate(prev, x.changes, madeAt) : { ...(x.data.fields.length === 0 ? ANALYSIS_NO_FIELDS : ANALYSIS), madeAt, outOfDate: false };
+      return {
+        ...x,
+        changes: NONE,
+        data: { ...x.data, analysis: next, now: madeAt, run: { ...x.data.run, running: null, last: { id: "run-2", outcome: "done", finishedAt: madeAt } } },
+      };
+    });
+  }
+
+  /** `now`: the auto-start goes straight to running (no button was pressed). `fail`: the prototype's failing first run. */
+  function analyze(now = false, fail = false) {
+    if (m.data.run.remaining <= 0) return;
+    const begin = () => {
+      const startedAt = new Date().toISOString();
+      // idempotent: a second call while one runs changes nothing (React StrictMode runs mount effects twice)
+      setM((x) => (x.data.run.running ? x : {
+        ...x,
+        starting: false,
+        notice: null,
+        data: { ...x.data, now: startedAt, run: { ...x.data.run, remaining: x.data.run.remaining - 1, last: null, running: { id: `run-${Date.now()}`, startedAt, sentAt: null } } },
+      }));
+      later(PREPARE_MS, () => setM((x) => (x.data.run.running && !x.data.run.running.sentAt ? { ...x, data: { ...x.data, run: { ...x.data.run, running: { ...x.data.run.running, sentAt: new Date().toISOString() } } } } : x)));
+      later(PREPARE_MS + WRITE_MS, fail ? failRun : finish);
+    };
+    if (now) { begin(); return; }
+    setM((x) => ({ ...x, starting: true, notice: null }));
+    later(500, begin);
+  }
+
+  function failRun() {
+    const at = new Date().toISOString();
+    setM((x) => ({ ...x, data: { ...x.data, now: at, run: { ...x.data.run, running: null, last: { id: "run-f", outcome: "failed", finishedAt: at } } } }));
+  }
+
+  const setHidden = (fn: (h: string[]) => string[]) =>
+    setM((x) => (x.data.analysis ? { ...x, data: { ...x.data, analysis: { ...x.data.analysis, hidden: fn(x.data.analysis.hidden) } } } : x));
+
+  function hide(step: ShownStep) {
+    setHidden((h) => [...h, step.id]);
+    toast("Suggestion hidden", { action: { label: "Undo", onClick: () => setHidden((h) => h.filter((id) => id !== step.id)) } });
+  }
+
+  return {
+    m, focusStep, analyze, hide,
+    showHidden: () => setHidden(() => []),
+    retryLoad: () => {
+      setM((x) => ({ ...x, load: "loading" }));
+      later(900, () => setM(initial("result")));
+    },
+  };
+}
+
+function AnalysisInner({ state }: { state: AnalysisPreviewState }) {
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const { m, focusStep, analyze, hide, showHidden, retryLoad } = useAnalysisModel(state);
+  // Round 8: arrived from the entry on My profile → the first analysis starts at once; `start` leaves the URL
+  // (replace) so a reload cannot start a second run. Never for an update or a retry.
+  useEffect(() => {
+    if (params.get("start") !== "1") return;
+    const fail = params.get("fail") === "1";
+    const next = new URLSearchParams(params);
+    next.delete("start");
+    next.delete("fail");
+    setParams(next, { replace: true });
+    if (m.load === "ready" && canAutoStart(m.data, m.notice === "busy")) analyze(true, fail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const here = `${BASE}/analysis?state=${state}`;
+  const back = encodeURIComponent(here);
+  return (
+    <ProfileAnalysisView
+      state={m.load}
+      data={m.data}
+      fields={CATALOG.fields}
+      skills={m.skills}
+      edited={m.changes.edited}
+      notice={m.notice}
+      starting={m.starting}
+      focusStep={focusStep}
+      routes={{
+        profile: `${BASE}/profile${m.data.analysis?.outOfDate ? "?state=changed" : ""}`,
+        signIn: "/prototypes/001-user-auth/sign-in",
+        skills: `/prototypes/007-cv-skills/skills?state=cv-ready-skills&back=${back}`,
+        chooseFields: `${PROFILE_ROUTES.edit}?back=${back}#looking-for`,
+      }}
+      onAnalyze={() => analyze()}
+      onEdit={(step) => navigate(`${PROFILE_ROUTES.edit}?back=${back}#${SECTION_TARGET[step.section!].anchor}`)}
+      onReview={(step) => navigate(`/prototypes/007-cv-skills/skills?state=suggestions&add=${encodeURIComponent(step.skill!)}&back=${back}`)}
+      onHide={hide}
+      onShowHidden={showHidden}
+      onGoTo={(to) => navigate(to)}
+      onRetryLoad={retryLoad}
+    />
+  );
+}
+
+export function AnalysisPrototype() {
+  const state = useViewState(ANALYSIS_STATES);
+  return (
+    <>
+      <AnalysisInner key={state} state={state} />
+      <StateSwitcher states={ANALYSIS_STATES} />
+    </>
+  );
+}
+
+/* ── S1: the way there from My profile ───────────────── */
+
+export const PROFILE_STATES = ["current", "first", "first-fails", "changed", "incomplete", "limit", "minimal-profile"] as const;
+type ProfilePreviewState = (typeof PROFILE_STATES)[number];
+
+/** What the analysis API says for each My profile state (decides where the entry leads). */
+const ENTRY: Record<ProfilePreviewState, { s2: AnalysisPreviewState; data: AnalysisData; changed?: boolean }> = {
+  current: { s2: "result", data: data({ analysis: ANALYSIS }) },
+  first: { s2: "ready", data: data() },
+  "first-fails": { s2: "ready", data: data() },
+  changed: { s2: "out-of-date", data: data({ analysis: { ...ANALYSIS, outOfDate: true } }), changed: true },
+  incomplete: { s2: "incomplete", data: data({ complete: false, skillsCount: 2 }) },
+  limit: { s2: "limit", data: data({ run: { ...RUN_IDLE, remaining: 0, resetsAt: RESETS_AT } }) },
+  "minimal-profile": { s2: "result", data: data({ analysis: ANALYSIS }) },
+};
+
+function ProfileInner({ state }: { state: ProfilePreviewState }) {
+  const navigate = useNavigate();
+  const cv = useCvModel("uploaded");
+  const profile: StudentProfile = state === "minimal-profile" ? { ...STUDENT_MINIMAL, lookingForFields: ["backend", "data_engineering"] } : STUDENT;
+  const e = ENTRY[state];
+  const starts = entryStarts(e.data);
+  return (
+    <StudentProfileView
+      state="ready"
+      profile={profile}
+      catalog={CATALOG}
+      routes={{ edit: PROFILE_ROUTES.edit }}
+      cv={cv}
+      skills={{ state: "ready", skills: state === "incomplete" ? SAVED.slice(0, 2) : SAVED, suggestionCount: 0, hasCv: true, routes: { skills: "/prototypes/007-cv-skills/skills" } }}
+      analysis={{
+        to: `${BASE}/analysis?state=${e.s2}${starts ? `&start=1${state === "first-fails" ? "&fail=1" : ""}` : ""}`,
+        changed: e.changed,
+        onGoTo: (to) => navigate(to),
+      }}
+    />
+  );
+}
+
+export function AnalysisProfilePrototype() {
+  const state = useViewState(PROFILE_STATES);
+  return (
+    <>
+      <ProfileInner key={state} state={state} />
+      <StateSwitcher states={PROFILE_STATES} />
+    </>
+  );
+}

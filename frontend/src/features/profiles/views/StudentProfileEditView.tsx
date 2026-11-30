@@ -28,6 +28,8 @@ export type StudentProfileEditViewProps = {
   leaveOpen?: boolean;
   catalog: ProfileCatalog;
   routes: { profile: string };
+  /** The back link's label when the edit was opened from elsewhere (008: "Profile analysis"); default "Profile" */
+  backLabel?: string;
   onChange: (patch: Partial<StudentValues>) => void;
   onSave: () => void;
   onDiscard: () => void;
@@ -45,7 +47,7 @@ export type StudentProfileEditViewProps = {
 export function StudentProfileEditView(p: StudentProfileEditViewProps) {
   const header = (
     <PageHeader
-      eyebrow={<BackLink to={p.routes.profile}>Profile</BackLink>}
+      eyebrow={<BackLink to={p.routes.profile}>{p.backLabel ?? "Profile"}</BackLink>}
       title="Edit profile"
       description="Keep your studies, goals and contacts up to date."
     />
