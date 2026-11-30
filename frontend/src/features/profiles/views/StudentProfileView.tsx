@@ -106,7 +106,7 @@ export function StudentProfileView(p: StudentProfileViewProps) {
                   data-testid="owner-panel"
                   aria-busy={loading || undefined}
                   header={<PrivateNote />}
-                  footer={loading || !pr ? <Skeleton width={140} height={12} /> : <span>Updated {formatDate(pr.updatedAt)}</span>}
+                  footer={loading || !pr ? <Skeleton width={140} height={12} /> : <span>Profile updated {formatDate(pr.updatedAt)}</span>}
                 >
                   {loading || !pr ? <LinesSkeleton lines={4} /> : <ProfileChecklist profile={pr} editTo={p.routes.edit} cv={<CvBlock {...p.cv} />} />}
                 </Tray>

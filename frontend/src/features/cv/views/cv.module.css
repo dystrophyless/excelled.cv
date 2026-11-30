@@ -90,18 +90,6 @@
   color: var(--color-muted);
 }
 
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--color-muted-strong);
-}
-
-.statusIcon {
-  flex: none;
-  color: var(--color-success);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -128,7 +116,8 @@
 .swapLabel {
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-  color: var(--color-muted);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
 }
 
 .skeletonRow {

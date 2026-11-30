@@ -41,7 +41,7 @@ TwoColumn end 360 sticky
             CvBlock: h2 "CV" · [notice Alert] · one of: drop zone | chosen file | stored CV
             ── divider ──
             Coming soon: Skills
-    footer: "Updated …"
+    footer: "Profile updated …"
 Modal S1a (replace) · Modal S1b (remove)
 ```
 `StudentProfileView` gets an optional `cv?: CvBlockProps`. Without it the panel keeps "Coming soon: CV" (fallback while
@@ -54,11 +54,11 @@ the design is unapproved). With it the CV row leaves "Coming soon".
 | Status beside the heading (no CV) | No CV yet (muted, right of "CV") |
 | Drop zone title | Choose a file or drop it here ("or drop it here" is hidden on touch devices, `pointer: coarse`) |
 | Drop zone hint (inside the zone, always visible, also beside an error) | PDF or DOCX, up to 5 MB. |
-| Identity link (below 1024 only) | Add CV · CV uploaded · CV (while loading or failed) |
-| Chosen file meta | `PDF · 530 KB` (format · size) |
+| Identity link (below 1024 only) | Add CV (no CV) · Manage CV (a CV is stored) · CV (while loading or failed) |
+| Chosen file | the file name only (no format or size); rule stays in the picker: "PDF only, up to 5 MB" |
 | Upload button (secondary) / cancel (ghost) | Upload CV / Cancel |
 | Uploading meta | Uploading… |
-| Stored status | `Uploaded 25 Nov 2026` (check icon); no format or size line |
+| Stored status | `Uploaded 25 Nov 2026` (quiet line, no check icon); no format or size line |
 | Stored actions | Download (secondary) · Replace (secondary) · Remove (ghost) |
 | Refused: format | This isn't a PDF or DOCX file. |
 | Refused: empty | This file is empty. |
@@ -69,14 +69,16 @@ the design is unapproved). With it the CV row leaves "Coming soon".
 | Replace failed (in dialog) | Couldn't replace your CV. Your current CV is unchanged. |
 | Remove failed (in dialog) | Couldn't remove your CV. It is still saved. |
 | Download failed | Couldn't download your CV. Try again. |
-| Load error | title "Couldn't load your CV" · "Check your connection and try again." · [Try again] |
+| Load error | title "Couldn't load your CV" · "Check your connection and try again." · [Try again] (stays mounted and loading while it runs; on success focus goes to the stored CV or the file input, on failure it stays on Try again) |
+| Upload live region | "Uploading your CV" (role=status, outside the busy block) |
+| Phone (below 1024) | buttons are 40 px (`md`); the stored actions drop their icons; Remove stays last and quiet |
 | Notice: added elsewhere | "A CV was added in another tab" · "This is the current CV. Nothing was overwritten." |
 | Notice: replaced elsewhere | "Your CV was replaced in another tab" · "This is the current CV. Nothing was overwritten." |
 | Notice: removed elsewhere | "Your CV was removed in another tab" · "There is no CV now. You can upload a new one." |
 
 The notices make sense with or without a pending file of the student (a draft is dropped when it appears).
-| Replace dialog | title "Replace your CV?" · "The new file becomes your only CV. The current file is deleted and can't be restored." · labels Current / New (name; current: "Uploaded date", new: `PDF · size`) · [Keep current CV] (secondary) [Replace CV] (primary) |
-| Remove dialog | title "Remove your CV?" · "The file is deleted from your profile and can't be restored. The rest of your profile stays as it is." · the file · [Keep CV] (secondary) [Remove CV] (destructive) |
+| Replace dialog | title "Replace your CV?" · "The new file becomes your only CV. The current file is deleted and can't be restored." · labels Current / New (stronger text; the file name only, no date, format or size) · [Keep current CV] (secondary) [Replace CV] (primary) |
+| Remove dialog | title "Remove your CV?" · "The file is deleted from your profile and can't be restored. The rest of your profile stays as it is." · the file name (no date) · [Keep CV] (secondary) [Remove CV] (destructive) |
 | Toasts | CV uploaded · CV replaced · CV removed |
 
 No sentence says employers see the CV, that it is used to apply, or that skills are read from it (FR-016).
@@ -172,7 +174,8 @@ their dialogs; all other errors render in the block.
 |---|---|---|---|
 | 1 | 2026-11-25 | — (first review) | — |
 | 2 | 2026-11-25 | Owner: empty state is a status, not an instruction; keep the rules visible after a refusal and shorten errors; demo names must match the profile (Maya Akhmetova); no gap before the extension in a long name; mobile link to the CV under the identity; also fix whatever else is wrong, choose the best | Status "No CV yet" beside the heading; zone says "Choose a file or drop it here" + always-visible hint; errors shortened, rules stay visible (also with a stored CV); names Maya_Akhmetova_*; middle truncation by measuring; `CvJump` identity link below 1024 (scroll + focus, reduced motion); notices reworded to fit with nothing pending; dialogs focus "Keep …" first; state bar hidden in screenshots |
-| 3 | 2026-11-30 | Owner: remove the unnecessary PDF format and file size from the CV section | Format and size removed from the stored CV row and dialogs, owner's request; the row keeps the name and "Uploaded date" |
+| 3 | 2026-11-30 | Owner: remove the unnecessary PDF format and file size from the CV section | Format and size removed from the stored file's meta (row and dialogs), owner's request; the row keeps the name and "Uploaded date" |
+| 4 | 2026-11-30 | Sol review: focus recovery, 40 px phone targets, check and dialog dates removed, chosen-file meta removed, Manage CV shortcut | Try again keeps focus and recovers it; `md` buttons on phones; check icon and dialog dates removed; chosen file shows only its name; identity link says Manage CV; footer reads "Profile updated …" |
 
 ## 7. Approval
 

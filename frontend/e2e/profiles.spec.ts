@@ -393,7 +393,7 @@ test.describe("S2 My profile", () => {
     await expect(page.getByRole("link", { name: /GitHub/ })).toHaveAttribute("href", "https://github.com/maya-akh");
     await expect(page.getByTestId("contact-telegram")).toHaveAttribute("href", "https://t.me/maya_akh");
     await expect(page.getByTestId("profile-completeness")).toHaveCount(0);
-    await expect(page.getByTestId("owner-panel")).toContainText("Updated 20 Nov 2026");
+    await expect(page.getByTestId("owner-panel")).toContainText("Profile updated 20 Nov 2026");
     // round 16: Looking for sits above About
     const lookingForY = (await page.getByTestId("profile-looking-for").boundingBox())!.y;
     const aboutY = (await page.getByTestId("profile-about").boundingBox())!.y;

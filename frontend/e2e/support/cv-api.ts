@@ -61,6 +61,8 @@ export async function cvServer(page: Page, initial: ApiCvFixture | null = null, 
     bytes: initialBytes,
     postFailures: [] as PostFailure[],
     getFailures: [] as ("server" | "network")[],
+    /** Every GET fails (a dev-mode aborted GET cannot eat it) until `recover()` */
+    getAlways: null as "server" | "network" | null,
     fileFailures: [] as ("server" | "network")[],
     putFailures: [] as PostFailure[],
     deleteFailures: [] as ("network" | "server" | "lose-answer")[],
@@ -93,7 +95,7 @@ export async function cvServer(page: Page, initial: ApiCvFixture | null = null, 
     const request = route.request();
     if (request.method() === "GET") {
       gets.push(Date.now());
-      const failure = state.getFailures.shift();
+      const failure = state.getAlways ?? state.getFailures.shift();
       if (failure === "network") return route.abort("failed");
       if (failure === "server") return err(route, 500, "server_error");
       return json(route, 200, { cv: state.cv, limits: CV_LIMITS_API }, { "Cache-Control": "no-store" });
@@ -179,6 +181,9 @@ export async function cvServer(page: Page, initial: ApiCvFixture | null = null, 
     current: () => state.cv,
     failPost: (...kinds: PostFailure[]) => { state.postFailures.push(...kinds); },
     failGet: (...kinds: ("server" | "network")[]) => { state.getFailures.push(...kinds); },
+    /** GET fails every time until `recover()` */
+    failGetUntilRecovered: (kind: "server" | "network" = "server") => { state.getAlways = kind; },
+    recover: () => { state.getAlways = null; },
     failFile: (...kinds: ("server" | "network")[]) => { state.fileFailures.push(...kinds); },
     /** Another tab changed the CV (null: removed). `bytes` is what a download then returns. */
     elsewhere: (cv: ApiCvFixture | null, bytes?: Buffer) => { state.cv = cv; if (bytes) state.bytes = bytes; },

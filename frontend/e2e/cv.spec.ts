@@ -59,7 +59,8 @@ test.describe("US1 upload", () => {
     await choose(page, pdfFile("Maya_Akhmetova_CV_2026.pdf", 530 * 1024));
     const chosen = page.getByTestId("cv-chosen");
     await expect(chosen).toContainText("Maya_Akhmetova_CV_2026.pdf");
-    await expect(chosen).toContainText("PDF · 530 KB");
+    await expect(chosen).not.toContainText("KB"); // only the file name
+    await expect(chosen).not.toContainText("PDF ·");
     await expect(upload(page)).toBeFocused(); // file chosen -> Upload CV
     expect(server.posts).toHaveLength(0);
     await expectNoA11yViolations(page);
@@ -69,6 +70,7 @@ test.describe("US1 upload", () => {
     const stored = page.getByTestId("cv-stored");
     await expect(stored).toContainText("Maya_Akhmetova_CV_2026.pdf");
     await expect(page.getByTestId("cv-status")).toContainText("Uploaded 25 Nov 2026");
+    await expect(page.getByTestId("cv-status").locator("svg")).toHaveCount(0); // no check icon
     await expect(stored).not.toContainText("KB"); // format and size are not shown for the stored CV
     await expect(stored).toBeFocused();
     await expect(stored).toHaveAccessibleName("Your CV: Maya_Akhmetova_CV_2026.pdf");
@@ -84,7 +86,7 @@ test.describe("US1 upload", () => {
     const server = await open(page);
     const name = "Резюме Майя Ахметова 2026.pdf";
     await choose(page, pdfFile(name, 4096));
-    await expect(page.getByTestId("cv-chosen")).toContainText("PDF · 4 KB");
+    await expect(page.getByTestId("cv-chosen")).not.toContainText("KB");
     await upload(page).click();
     await expect(page.getByTestId("cv-stored")).toHaveAccessibleName(`Your CV: ${name}`);
     expect(server.posts[0].name).toBe(name);
@@ -311,7 +313,7 @@ test.describe("US1 load", () => {
     await mockProfileCatalog.ok(page);
     await mockStudentProfile.ok(page);
     const server = await cvServer(page, cvFixture());
-    server.failGet("server", "server"); // the query retries once by itself
+    server.failGetUntilRecovered("server"); // fails every GET until the error is asserted
     await page.goto("/app/profile");
     const failed = page.getByTestId("cv-load-error");
     await expect(failed).toContainText("Couldn't load your CV");
@@ -320,8 +322,17 @@ test.describe("US1 load", () => {
     await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
     await expect(page.getByRole("button", { name: "Edit profile" })).toBeEnabled();
     await expectNoA11yViolations(page);
-    await failed.getByRole("button", { name: "Try again" }).click();
+    const again = failed.getByRole("button", { name: "Try again" });
+    await again.focus();
+    await again.click(); // still failing: the control stays, focus stays on it
+    await expect(again).toHaveAttribute("aria-busy", "true"); // the control stays mounted, loading
+    await expect(again).not.toHaveAttribute("aria-busy", "true"); // the request failed
+    await expect(failed).toBeVisible();
+    await expect(again).toBeFocused();
+    server.recover();
+    await again.click();
     await expect(page.getByTestId("cv-stored")).toContainText("Maya_Akhmetova_CV.pdf");
+    await expect(page.getByTestId("cv-stored")).toBeFocused(); // recovery moves focus to the stored CV
     await expect(failed).toHaveCount(0);
   });
 
@@ -330,7 +341,7 @@ test.describe("US1 load", () => {
     await mockProfileCatalog.ok(page);
     await mockStudentProfile.ok(page);
     const server = await cvServer(page, null);
-    server.failGet("network", "network");
+    server.failGetUntilRecovered("network");
     await page.goto("/app/profile");
     await expect(page.getByTestId("cv-load-error")).toBeVisible();
     await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
@@ -432,10 +443,10 @@ test.describe("US1 layout", () => {
     await expect(page.getByTestId("cv-jump")).toBeHidden();
   });
 
-  test("the identity link says CV uploaded when one is stored", async ({ page }) => {
+  test("the identity link says Manage CV when one is stored", async ({ page }) => {
     test.skip(!page.viewportSize() || page.viewportSize()!.width >= 1024, "mobile only");
     await open(page, cvFixture());
-    await expect(page.getByTestId("cv-jump")).toHaveText("CV uploaded");
+    await expect(page.getByTestId("cv-jump")).toHaveText("Manage CV");
   });
 });
 
@@ -464,8 +475,8 @@ test.describe("US2 replace", () => {
     await expect(dialog).toContainText("Replace your CV?");
     await expect(dialog).toContainText("Maya_Akhmetova_CV.pdf");
     await expect(dialog).toContainText("Maya_Akhmetova_CV_2026.pdf");
-    await expect(dialog).toContainText("PDF · 530 KB"); // the new file still shows what was chosen
-    await expect(dialog).toContainText("Uploaded 25 Nov 2026");
+    await expect(dialog).not.toContainText("PDF ·");
+    await expect(dialog).not.toContainText("Uploaded"); // no dates in the dialog
     await expect(dialog).not.toContainText("482 KB");
     await expect(dialog.getByRole("button", { name: "Keep current CV" })).toBeFocused();
     expect(server.puts).toHaveLength(0); // choosing stores nothing
