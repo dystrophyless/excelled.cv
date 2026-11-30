@@ -208,6 +208,22 @@ without fields see "No fields chosen."
   `now` comparison; hidden queue scoped to `(account_id, made_at)`; stored notes shown even after all fields are removed
   (R5); Skills step seed merged into the live draft, never replacing student edits; e2e for each
 - [X] T024 Design QA (`/speckit-design-qa`) and its fixes
+### Changes from the owner's manual check (2026-11-30)
+
+- [X] T027 (ui-designer) ui-spec revision and prototype states: incomplete without a project (message + **Edit projects**),
+  incomplete with both missing, and the empty field hint "Nothing in your profile shows {Field} work yet." + **Edit
+  projects** replacing "Not enough information." (spec US3 scenario 4, FR-009; research R5); screenshots; owner approval
+- [ ] T028 (sol) Backend: completeness = 5 skills and 1 project in `read_state`, `_check_complete` and the claim
+  (`src/profile_analysis/{repository,service}.py`); `projects_count` and `limits.min_projects` in the state schema;
+  409 message "Save at least five skills and one project before analyzing your profile."; note matching by label or key,
+  case-insensitive; over-limit title/reason/note shortened at a word boundary with "…" up to 4× (R6), skill names never
+  shortened; prompt asks for at least one line per field (`src/profile_analysis/{answer,client,schemas,router}.py`); tests
+  in `tests/profile_analysis/` for each (no project → 409 and `complete: false`; removing the last project hides the stored
+  analysis; lower-case and key-named notes kept; 81–320 shortened, 321 dropped, skill 41 dropped)
+- [ ] T029 (ui-builder) Client for T027/T028: `projects_count`, the incomplete panel for each missing part, the empty field
+  hint with Edit projects and return to the analysis; e2e in `frontend/e2e/profile-analysis.spec.ts` and the mocks
+- [ ] T030 Full check run (pytest, build, lints, the e2e suites one at a time), code review of the change, docs sync
+
 - [ ] T025 The owner follows the quickstart upgrade order, checks manual rows 1–24 with invented profiles and records SC-002
   with `src/scripts/profile_analysis_check.py`
 - [ ] T026 After the owner's confirmation: push and open the PR. After the merge and the owner's confirmation: annotated tag

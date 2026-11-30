@@ -85,8 +85,13 @@ answer.
 
 ## R5. Field notes
 - **Decision**: the readout is one `notes` entry per field the student looked for at analysis time: `shown` and `missing`,
-  each ≤ 80 characters or null. Both null → "Not enough information." No number, no level (owner, round 5–6).
-- Notes are matched to the analysed fields by label → catalog key on the server; a note for a field not looked for is
+  each ≤ 80 characters or null. No number, no level (owner, round 5–6). The prompt asks for at least one of the two lines
+  for every field. Both null → the page shows a fixed hint and an action (owner's manual check, ui-spec § 2): "No feedback
+  for this field yet. If you've done a project in this area, describe what you built." with **Edit projects** (Edit
+  profile, projects section, back to the analysis; one shared action when two or more fields are blank). Both null may mean
+  the AI gave no note, so the hint makes no claim about the profile. No AI call and no run is used.
+- Notes are matched to the analysed fields on the server by label or catalog key, case-insensitive after `normalize`
+  (owner's manual check; an exact-label match lost every note in the first real run); a note for a field not looked for is
   dropped; repeated notes for one field: the first wins; a field without a note gets `{shown: null, missing: null}`. No
   fields looked for → `notes` is empty and the page shows "No fields chosen." with Choose fields.
 - The page always shows the stored `notes` (the fields at analysis time), also when the student has since removed a field;
@@ -96,9 +101,11 @@ answer.
 - **Malformed → failed**: `arguments` not JSON, not an object, or `notes` / `strengths` / `improvements` missing or not
   arrays. Extra keys are ignored.
 - **Items**: each text is cleaned with the 007 `normalize` (control and format characters removed, NFC, spaces collapsed,
-  trimmed). An item that is not an object, has a wrong-typed member, an empty title or reason, or a text over its limit is
-  dropped (exactly at the limit is kept); a note line that is empty, wrong-typed or over 80 becomes null. Nothing is
-  truncated or repaired.
+  trimmed). An item that is not an object, has a wrong-typed member or an empty title or reason is dropped; a note line
+  that is empty or wrong-typed becomes null. **Over the limit (owner's manual check)**: a title, reason or note line longer
+  than its limit but at most 4× it (raw length) is shortened to the last word boundary that leaves room for "…" and ends with
+  "…" (a single word longer than the limit is cut at the limit − 1); over 4× is dropped as before. A skill name is never
+  shortened: over 40 drops the step.
 - **Steps**: `kind` must be `skill` or `profile`; a `profile` step needs a valid `section`, a `skill` step needs a `skill`
   (cleaned, 1..40). Dropped: a step without a valid target; a `skill` step whose skill is already in the analysed skills
   (the 007 `skill_key` comparison); a `looking_for` step when no fields are looked for; a duplicate (same section, same
@@ -146,10 +153,12 @@ Same lifecycle as 007 (`src/student_skills/analysis.py` lines 90–135 and 155�
   so a dispatch inside the window is never pruned. Hiding a step never counts.
 
 ## R9. Completeness
-- Complete = a student profile and at least 5 rows in `student_skills`. The study fields are required by the profile schema.
-- `GET` with fewer than 5 skills returns `complete: false`, no analysis, and `has_saved` (FR-015), even if one is stored; the
-  stored one is kept and shown again when the student has 5 skills, marked stale if the data changed.
-- `POST` with fewer than 5 → 409 `profile_incomplete`; nothing stored.
+- Complete = a student profile, at least 5 rows in `student_skills` and at least 1 project (owner's manual check). The
+  study fields are required by the profile schema.
+- `GET` when incomplete returns `complete: false`, `skills_count`, `projects_count`, no analysis, and `has_saved` (FR-015),
+  even if one is stored; the stored one is kept and shown again when the profile is complete, marked stale if the data
+  changed.
+- `POST` when incomplete → 409 `profile_incomplete`; nothing stored. The claim re-checks both counts (incomplete outcome).
 - No student profile → 403 as in 007; the app's profile guard sends the student to onboarding before the page loads.
 
 ## R10. Client data (same rules as 007 R11)

@@ -44,7 +44,7 @@ Decided by the owner:
 
 - Q: How is readiness per field shown? → A: As evidence, not a grade: for each field looked for, one line of what the profile
   already shows and one line of what it does not show yet, in plain words (each at most 80 characters, either may be absent;
-  both absent → "Not enough information."). No number, no stages; the Decisions call is dropped.
+  both absent → "Not enough information."; superseded by the manual-check session below). No number, no stages; the Decisions call is dropped.
 - Q: How much text? → A: Only text that changes what the student does. No summary, no AI caveat line (the label "AI feedback
   on your profile" is the only AI marker), no date on screen, no source labels.
 - Q: What is a finding? → A: An area to improve is a step with a target: a profile section to edit (About, projects,
@@ -67,6 +67,14 @@ The design rationale is in [ux-rationale.md](./ux-rationale.md); screens and cop
   `[link]`; the rest of the text is sent as written.
 - Q: After filtering, only strengths or only steps are left. → A: The analysis fails ("Analysis failed." with Try again): a
   result needs at least one strength and at least one step.
+
+### Session 2026-11-30 (owner's manual check)
+
+- Q: A profile with skills but no project gives the AI almost nothing to say. → A: An analysis needs at least 5 confirmed
+  skills **and at least one project**; otherwise the page says what is missing with a way to add it.
+- Q: A field line reads "Not enough information." → A: Never a dead end: an empty field shows a short hint of what to add
+  and a button to the projects section (wording after a design review: it claims nothing about the profile). Field lines and other AI lines that are a little too long are shortened at a word,
+  not dropped, and a field is matched whatever its letter case.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -124,21 +132,23 @@ phone number and see that it stays current.
 
 ### User Story 3 - Incomplete data (Priority: P2)
 
-A student whose skills are missing or too few is told what to complete instead of getting an analysis.
+A student whose skills are too few or who has no project is told what to complete instead of getting an analysis.
 
 **Why this priority**: The QA sheet requires a clear message instead of an analysis or an error.
 
-**Independent Test**: With fewer than 5 skills, open the analysis and see the message and the link to skills; add skills and
-see that the analysis can start.
+**Independent Test**: With fewer than 5 skills or no project, open the analysis and see the message and the way to add what
+is missing; add it and see that the analysis can start.
 
 **Acceptance Scenarios**:
 
 1. **Given** a student with fewer than 5 confirmed skills, **When** they view the analysis, **Then** no analysis is shown or
    offered, and a message says what is missing with a link to add skills.
-2. **Given** an earlier analysis and the skills since reduced below 5, **When** the student views it, **Then** the message is
-   shown instead of the analysis and updating is not offered.
+2. **Given** an earlier analysis and the skills since reduced below 5 or every project removed, **When** the student views
+   it, **Then** the message is shown instead of the analysis and updating is not offered.
 3. **Given** a student without fields they are looking for, **When** an analysis is made, **Then** it has no per-field
    lines and offers to choose fields; the rest is shown.
+4. **Given** a student with 5 or more skills and no project, **When** they view the analysis, **Then** no analysis is shown
+   or offered, and a message says a project is needed with a button that opens the projects section of Edit profile.
 
 ### Edge Cases
 
@@ -165,7 +175,8 @@ see that the analysis can start.
 
 **Starting and limits**
 
-- **FR-001**: A signed-in student with a profile and at least 5 confirmed skills MUST be able to start an analysis. The first
+- **FR-001**: A signed-in student with a profile, at least 5 confirmed skills and at least one project MUST be able to start
+  an analysis. The first
   one MUST start when the student opens the analysis from its entry on My profile; later ones (an update) MUST start only
   from the update action. Nothing MUST start by itself otherwise (a reload, a direct link, a failed run).
 - **FR-002**: No consent notice is shown (owner's decision, 2026-11-30). The tray label "AI feedback on your profile" says
@@ -193,6 +204,9 @@ see that the analysis can start.
   characters or empty); 1 to 5 strengths; and 1 to 5 steps, each with a title of at most 60 and a reason of at most 160
   characters and a target (a profile section or one skill). Duplicates and steps for skills the student already lists MUST be
   dropped; a step without a valid target MUST NOT be shown. An answer without at least one strength and one step left MUST fail the analysis.
+  A line over its limit (up to 4 times it) MUST be shortened at a word boundary, not dropped; a field note MUST be matched
+  to its field regardless of letter case and surrounding spaces. A field with neither line MUST show a hint of what to add
+  and a button to the matching profile section, never only "Not enough information".
 - **FR-010**: Every line MUST be a plain, concrete statement about the student's profile (copy rule in the ui-spec); a missing
   skill is "not listed", never "you don't know it".
 - **FR-011**: The analysis MUST be labelled as AI feedback and shown as plain text only.
@@ -242,7 +256,7 @@ see that the analysis can start.
 ## Assumptions
 
 - The academic part of a profile is always present, because a student profile cannot be saved without university, degree
-  and major; "incomplete" therefore means too few confirmed skills.
+  and major; "incomplete" therefore means fewer than 5 confirmed skills or no project.
 - The analysis is in English, like the rest of the platform.
 - ScaleDown's tool-call model is in alpha. The check of 2026-11-29 is recorded in Clarifications.
 - Coaching the student to rewrite weak texts (projects, About, work experience) with AI questions and suggested texts is

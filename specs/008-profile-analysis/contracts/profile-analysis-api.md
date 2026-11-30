@@ -7,8 +7,9 @@ Base `/api/student/profile-analysis`. Session cookie, role `student`, profile re
 ```text
 State = {
   "account_id": int,
-  "complete": bool,                    # at least `limits.min_skills` saved skills
+  "complete": bool,                    # at least `limits.min_skills` saved skills and `limits.min_projects` projects
   "skills_count": int,
+  "projects_count": int,
   "has_saved": bool,                   # an analysis is stored (it is withheld while `complete` is false)
   "fields": [VacancyField],            # the fields the student looks for now
   "analysis": {
@@ -27,7 +28,7 @@ State = {
     "remaining": int,
     "resets_at": datetime | null
   },
-  "limits": {"min_skills": 5, "daily_analyses": 5},
+  "limits": {"min_skills": 5, "min_projects": 1, "daily_analyses": 5},
   "now": datetime
 }
 Outcome = "done" | "incomplete" | "unavailable" | "failed"
@@ -52,7 +53,7 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 |---|---|---|
 | 401 / 403 | as in the CV API | no session / wrong role / no profile / foreign origin |
 | 409 | `account_changed` | `account_id` is not the signed-in account; nothing changed |
-| 409 | `profile_incomplete` | fewer than 5 saved skills; `state` |
+| 409 | `profile_incomplete` | fewer than 5 saved skills or no project; `state` |
 | 409 | `analysis_running` | one runs; `state` (the page adopts it and polls) |
 | 409 | `analysis_changed` | POST: `expected_made_at` is not the stored analysis's `made_at` (null = none stored), or `auto` is true and a run failed or was unavailable after it (research R13); PUT: no analysis, or `made_at` is not the stored one; `state`; nothing changed or counted |
 | 422 | `malformed` | body not as above (wrong types, extra size, non-strict booleans), or PUT names an id that is not a step of the analysis; the body is `{"detail": {"code": "malformed", "message"}}` only, never FastAPI's default echo of the input |
