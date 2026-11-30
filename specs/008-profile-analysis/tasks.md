@@ -213,7 +213,7 @@ without fields see "No fields chosen."
 - [X] T027 (ui-designer) ui-spec revision and prototype states: incomplete without a project (message + **Edit projects**),
   incomplete with both missing, and the empty field hint "Nothing in your profile shows {Field} work yet." + **Edit
   projects** replacing "Not enough information." (spec US3 scenario 4, FR-009; research R5); screenshots; owner approval
-- [ ] T028 (sol) Backend: completeness = 5 skills and 1 project in `read_state`, `_check_complete` and the claim
+- [X] T028 (sol) Backend: completeness = 5 skills and 1 project in `read_state`, `_check_complete` and the claim
   (`src/profile_analysis/{repository,service}.py`); `projects_count` and `limits.min_projects` in the state schema;
   409 message "Save at least five skills and one project before analyzing your profile."; note matching by label or key,
   case-insensitive; over-limit title/reason/note shortened at a word boundary with "…" up to 4× (R6), skill names never
