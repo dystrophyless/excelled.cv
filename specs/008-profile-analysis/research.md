@@ -36,7 +36,7 @@ answer.
 ## R3. What is sent
 - **Decision**: one compact JSON built on the server:
   `{university, degree, major, study_year | null, graduated, gpa | null, fields: [label], position_types: [label],
-  skills: [name], projects: [{title, description | null}], languages: ["English B2"], about | null,
+  skills: [name], projects: [{title, description | null}], languages: ["English Fluent"], about | null,
   demand: {field label: [[skill name, count]]}}`.
 - **Serialization**: labels are the English display labels of the catalog; `gpa` is a string with two decimals ("3.67");
   `fields` and `position_types` in catalog order; `skills` in the student's saved order (`position`); `projects` and
@@ -72,7 +72,7 @@ answer.
 - **Content rules**: strengths only from skills, studies, projects, languages or About present; steps are a missing skill
   (prefer `demand` skills the student does not list) or a profile gap (no projects, vague texts without results or numbers,
   empty About, few languages); "choose fields" is a step only when `fields` is not empty (the page itself offers Choose
-  fields otherwise); never name a listed skill as missing; a language at A1–B1 is not a strength; a GPA is mentioned only
+  fields otherwise); never name a listed skill as missing; a language at Basic level is not a strength; a GPA is mentioned only
   when high, never as a weakness. A listed skill without a project that uses it may still be a minus.
 - **Tool `submit_analysis`** parameters, all required:
   - `notes`: one per field looked for, `{field: label, shown: str | null, missing: str | null}`, each text ≤ 80;
