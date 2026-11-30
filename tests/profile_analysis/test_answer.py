@@ -104,12 +104,47 @@ def test_overlong_raw_values_are_dropped_before_normalization(monkeypatch):
     monkeypatch.setattr(module, 'normalize', bounded)
     padded = 'A' + ' ' * (4 * 80 - 1)
     result = parse(
-        notes=[{'field': 'Backend', 'shown': oversized, 'missing': padded}], fields=['Backend'],
+        notes=[{'field': oversized}, {'field': 'Backend', 'shown': oversized, 'missing': padded},
+               {'field': 'Frontend', 'shown': padded, 'missing': oversized}],
+        fields=['Backend', 'Frontend'],
         strengths=[STRENGTH | {'title': oversized}, STRENGTH | {'reason': oversized}, STRENGTH],
-        improvements=[skill(oversized, 'Try another skill'), STEP],
+        improvements=[STEP | {'kind': oversized}, STEP | {'section': oversized},
+                      STEP | {'title': oversized}, STEP | {'reason': oversized},
+                      skill(oversized, 'Try another skill'), STEP],
     )
-    assert result.notes == [{'field': 'backend', 'shown': None, 'missing': 'A'}]
-    assert result.dropped == (0, 2, 1)
+    assert result.notes == [{'field': 'backend', 'shown': None, 'missing': 'A'},
+                            {'field': 'frontend', 'shown': 'A', 'missing': None}]
+    assert result.dropped == (1, 2, 5)
+
+
+def test_note_field_raw_cap_uses_longest_catalog_name():
+    label = 'Data Science (incl. ML)'
+    limit = 4 * len(label)
+    name = label.ljust(limit)
+    result = parse(fields=[label], notes=[{'field': name + ' ', 'shown': 'Over cap.'},
+                                         {'field': name, 'shown': 'At cap.'}])
+    assert result.notes == [{'field': 'data_science', 'shown': 'At cap.', 'missing': None}]
+    assert result.dropped == (1, 0, 0)
+
+
+def test_notes_are_not_matched_when_no_fields_requested(monkeypatch):
+    normalize = module.normalize
+
+    def without_note(value):
+        assert value != 'Backend'
+        return normalize(value)
+
+    monkeypatch.setattr(module, 'normalize', without_note)
+    result = parse(notes=[{'field': 'Backend', 'shown': 'Unexpected note.'}, None])
+    assert result.notes == []
+    assert result.dropped == (2, 0, 0)
+
+
+def test_step_enums_require_exact_matches():
+    result = parse(improvements=[STEP | {'kind': 'Profile'}, STEP | {'kind': ' profile '},
+                                 STEP | {'section': 'Projects'}, STEP | {'section': ' projects '}, STEP])
+    assert result.improvements == [STEP | {'id': 's1', 'skill': None}]
+    assert result.dropped == (0, 0, 4)
 
 
 def test_note_matches_distinct_catalog_key():

@@ -91,9 +91,10 @@ answer.
   profile, projects section, back to the analysis; one shared action when two or more fields are blank). Both null may mean
   the AI gave no note, so the hint makes no claim about the profile. No AI call and no run is used.
 - Notes are matched to the analysed fields on the server by label or catalog key, case-insensitive after `normalize`
-  (owner's manual check; an exact-label match lost every note in the first real run); a note for a field not looked for is
-  dropped; repeated notes for one field: the first wins; a field without a note gets `{shown: null, missing: null}`. No
-  fields looked for → `notes` is empty and the page shows "No fields chosen." with Choose fields.
+  (owner's manual check; an exact-label match lost every note in the first real run). A raw field name over 4× the longest
+  catalog label or key is dropped before normalization. A note for a field not looked for is dropped; repeated notes for
+  one field: the first wins; a field without a note gets `{shown: null, missing: null}`. No fields looked for → matching
+  is skipped, `notes` is empty and the page shows "No fields chosen." with Choose fields.
 - The page always shows the stored `notes` (the fields at analysis time), also when the student has since removed a field;
   the analysis is then out of date anyway.
 
@@ -126,9 +127,9 @@ Same lifecycle as 007 (`src/student_skills/analysis.py` lines 90–135 and 155�
   inserted. `expected_made_at` (R13) is compared with the stored analysis under the profile lock in the same transaction as
   the insert.
 - **Claim**: one transaction: lock the profile row; the run must be unfinished, unclaimed (`sent_at IS NULL`), with at
-  least 10 s left before `deadline_at`; the profile must still have ≥ 5 skills; build input and fingerprint from this read;
-  check the rolling limit again counting this run; set `sent_at = now`; commit. Any check failing → finish `incomplete`
-  (skills) or `failed` (time, limit) unsent and not counted.
+  least 10 s left before `deadline_at`; the profile must still have ≥ 5 skills and ≥ 1 project; build input and fingerprint
+  from this read; check the rolling limit again counting this run; set `sent_at = now`; commit. Any check failing → finish
+  `incomplete` (skills or projects) or `failed` (time, limit) unsent and not counted.
 - **Call**: R1, inside `asyncio.timeout`. The request is built and checked before the claim; if the call is abandoned
   locally before any byte is sent (no time left after the claim commit), the run clears its own `sent_at` under the profile
   lock, also when it is already expired. Raw answer strings longer than 4× their limit are dropped before normalization, so

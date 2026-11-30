@@ -9,6 +9,8 @@ from src.student_skills.names import normalize, skill_key
 
 SECTIONS = ('about', 'projects', 'languages', 'studies', 'looking_for')
 _FIELD_KEYS = {LABELS[field]: field.value for field in ACCEPTED_FIELDS}
+_FIELD_RAW_LIMIT = 4 * max(len(name) for pair in _FIELD_KEYS.items() for name in pair)
+_KINDS = ('skill', 'profile')
 _LISTS = ('notes', 'strengths', 'improvements')
 
 
@@ -24,11 +26,15 @@ class AnalysisAnswer:
     dropped: tuple[int, int, int]
 
 
-def _text(value: object, limit: int, *, shorten: bool = True) -> str | None:
+def _normalize_bounded(value: object, raw_limit: int) -> str | None:
     # NFC can take superlinear time on long runs of combining marks.
-    if not isinstance(value, str) or len(value) > 4 * limit:
+    if not isinstance(value, str) or len(value) > raw_limit:
         return None
-    cleaned = normalize(value)
+    return normalize(value)
+
+
+def _text(value: object, limit: int, *, shorten: bool = True) -> str | None:
+    cleaned = _normalize_bounded(value, 4 * limit)
     if not cleaned:
         return None
     if len(cleaned) <= limit:
@@ -49,6 +55,8 @@ def _title_reason(item: object) -> dict[str, str] | None:
 
 
 def _notes(items: list, fields: Sequence[str]) -> tuple[list[dict[str, str | None]], int]:
+    if not fields:
+        return [], len(items)
     field_by_name = {
         normalize(name).casefold(): _FIELD_KEYS[label]
         for label in fields
@@ -56,9 +64,9 @@ def _notes(items: list, fields: Sequence[str]) -> tuple[list[dict[str, str | Non
     }
     matched = {}
     for item in items:
-        if not isinstance(item, dict) or not isinstance(name := item.get('field'), str):
+        if not isinstance(item, dict) or not (name := _normalize_bounded(item.get('field'), _FIELD_RAW_LIMIT)):
             continue
-        key = field_by_name.get(normalize(name).casefold())
+        key = field_by_name.get(name.casefold())
         if key is not None and key not in matched:
             matched[key] = {'shown': _text(item.get('shown'), 80), 'missing': _text(item.get('missing'), 80)}
     return [
@@ -91,6 +99,9 @@ def _improvements(items: list, fields: Sequence[str], skills: Sequence[str]) -> 
         if cleaned is None:
             continue
         kind, raw_section, raw_skill = item.get('kind'), item.get('section'), item.get('skill')
+        # Enum tokens use exact string comparisons, never normalization or case-folding.
+        if not isinstance(kind, str) or kind not in _KINDS:
+            continue
         if raw_section is not None and not isinstance(raw_section, str):
             continue
         skill = _text(raw_skill, 40, shorten=False)
