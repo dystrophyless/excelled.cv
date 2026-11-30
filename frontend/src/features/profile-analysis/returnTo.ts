@@ -17,6 +17,13 @@ export function stepReturn(stepId: string, madeAt: string): string {
   return url.pathname + url.search;
 }
 
+/** The path a requirement row or a field note returns to: `/app/profile/analysis?focus=<source>` (no made_at: no "edited" marker). */
+export function focusReturn(source: string): string {
+  const url = new URL(ANALYSIS_PATH, ORIGIN());
+  url.searchParams.set("focus", source);
+  return url.pathname + url.search;
+}
+
 /** Edit profile for a step: `/app/profile/edit?back=<return>#<anchor>`. `back` is the analysis path, with a step context when there is one. */
 export function editUrl(section: AnalysisSection, back: string): string {
   const url = new URL(EDIT_PATH, ORIGIN());

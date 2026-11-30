@@ -25,6 +25,8 @@ const tray = (page: Page) => page.getByRole("heading", { level: 2, name: "AI fee
 const step = (page: Page, id: string) => page.locator(`#step-${id}`);
 const entry = (page: Page) => page.getByTestId("analysis-entry").locator("button, a").first();
 
+const req = (page: Page, key: "skills" | "project") => page.locator(`[data-testid="analysis-requirement"][data-requirement="${key}"]`);
+
 const FIVE_SKILLS = ["Python", "SQL", "Git", "FastAPI", "PostgreSQL"];
 
 type Options = { skills?: Partial<ApiSkillsState>; path?: string | null };
@@ -629,7 +631,7 @@ test.describe("the round trip", () => {
 
   test("Add skills (incomplete) opens Skills with `back`", async ({ page }) => {
     await open(page, { complete: false, skills_count: 2, analysis: null }, { skills: { skills: ["Python", "SQL"] } });
-    await expect(page.getByTestId("analysis-incomplete")).toContainText("2 of 5 saved skills. Add 3 you can demonstrate.");
+    await expect(req(page, "skills")).toContainText("2 of 5 saved");
     await page.getByRole("button", { name: "Add skills" }).click();
     await expect(page).toHaveURL(/\/app\/profile\/skills\?back=%2Fapp%2Fprofile%2Fanalysis$/);
     await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
@@ -805,9 +807,16 @@ test.describe("incomplete data (US3)", () => {
   test("incomplete: the message and Add skills, no start, no steps", async ({ page }) => {
     const { server } = await open(page, FEW);
     await expect(overview(page)).toHaveAttribute("data-mode", "incomplete");
-    await expect(page.getByTestId("analysis-incomplete")).toContainText("2 of 5 saved skills. Add 3 you can demonstrate.");
-    await expect(page.getByTestId("analysis-incomplete")).not.toContainText("Your earlier analysis comes back then.");
+    const panel = page.getByTestId("analysis-incomplete");
+    await expect(panel.getByRole("heading", { level: 3, name: "To get feedback, your profile needs:" })).toBeVisible();
+    await expect(page.getByTestId("analysis-requirement")).toHaveCount(2);
+    await expect(req(page, "skills")).toHaveAttribute("data-state", "open");
+    await expect(req(page, "skills")).toContainText("2 of 5 saved");
+    await expect(req(page, "project")).toHaveAttribute("data-state", "done");
+    await expect(req(page, "project")).toContainText("2 added");
     await expect(page.getByRole("button", { name: "Add skills" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add a project" })).toHaveCount(0);
+    await expect(panel).not.toContainText("you'll see your earlier analysis again");
     await expect(send(page)).toHaveCount(0);
     await expect(page.getByTestId("analysis-steps")).toHaveCount(0);
     expect(server.posts).toHaveLength(0);
@@ -826,7 +835,7 @@ test.describe("incomplete data (US3)", () => {
 
   test("incomplete with a stored analysis: withheld, says it comes back, and is restored at 5 skills", async ({ page }) => {
     const { server } = await open(page, { ...FEW, has_saved: true });
-    await expect(page.getByTestId("analysis-incomplete")).toContainText("Your earlier analysis comes back then.");
+    await expect(page.getByTestId("analysis-incomplete")).toContainText("Once this is complete, you'll see your earlier analysis again.");
     await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
     server.elsewhere({ complete: true, skills_count: 5, has_saved: true, analysis: analysisFixture({ out_of_date: true }) });
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -840,7 +849,130 @@ test.describe("incomplete data (US3)", () => {
     server.failStart("incomplete");
     server.elsewhere({ complete: false, skills_count: 4 });
     await send(page).click();
-    await expect(page.getByTestId("analysis-incomplete")).toContainText("4 of 5 saved skills. Add 1 you can demonstrate.");
+    await expect(req(page, "skills")).toContainText("4 of 5 saved");
+    await expect(req(page, "skills")).toHaveAttribute("data-state", "open");
+  });
+
+  test("only skills saved: the checklist shows 6 saved, Add a project is offered", async ({ page }) => {
+    const { server } = await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: null });
+    await expect(req(page, "skills")).toHaveAttribute("data-state", "done");
+    await expect(req(page, "skills")).toContainText("6 saved");
+    await expect(req(page, "project")).toHaveAttribute("data-state", "open");
+    await expect(req(page, "project")).toContainText("No projects added");
+    await expect(page.getByRole("button", { name: "Add skills" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Add a project" })).toBeVisible();
+    await expect(send(page)).toHaveCount(0);
+    expect(server.posts).toHaveLength(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("both missing: two open rows, the first button is primary, the second secondary", async ({ page }) => {
+    await open(page, { complete: false, skills_count: 2, projects_count: 0, analysis: null, has_saved: true });
+    await expect(page.getByTestId("analysis-incomplete")).toHaveAttribute("data-missing", "both");
+    await expect(req(page, "skills")).toContainText("2 of 5 saved");
+    await expect(req(page, "project")).toContainText("No projects added");
+    const add = req(page, "skills").getByRole("button", { name: "Add skills" });
+    const proj = req(page, "project").getByRole("button", { name: "Add a project" });
+    await expect(add).toBeVisible();
+    await expect(proj).toBeVisible();
+    await expect(page.getByTestId("analysis-incomplete")).toContainText("Once both are complete, you'll see your earlier analysis again.");
+    const bg = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await bg(add)).not.toBe(await bg(proj));
+    await expectNoA11yViolations(page);
+  });
+
+  test("Add a project → Edit profile #projects → Save returns, then the stored analysis shows; nothing starts", async ({ page }) => {
+    const { server, profile } = await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: analysisFixture(), has_saved: true });
+    await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
+    await page.getByRole("button", { name: "Add a project" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#projects$/);
+    expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?focus=req-project`);
+    await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
+    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
+    server.elsewhere({ complete: true, projects_count: 1 });
+    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    expect(profile.puts).toHaveLength(1);
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    await expect(page.getByTestId("analysis-incomplete")).toHaveCount(0);
+    expect(server.posts).toHaveLength(0);
+  });
+
+  test("Add a project → Save returns to the intro when there is no stored analysis; no auto-start", async ({ page }) => {
+    const { server } = await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: null });
+    await page.getByRole("button", { name: "Add a project" }).click();
+    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
+    server.elsewhere({ complete: true, projects_count: 1 });
+    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(page.getByTestId("analysis-intro")).toBeVisible();
+    await expect(send(page)).toHaveText("Analyze profile");
+    expect(server.posts).toHaveLength(0);
+  });
+
+  test("Back with still no project: focus returns to the requirement row, no marker", async ({ page }) => {
+    await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: null });
+    await page.getByRole("button", { name: "Add a project" }).click();
+    await expect(page).toHaveURL(/#projects$/);
+    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(req(page, "project")).toBeFocused();
+    await expect(page.getByTestId("analysis-incomplete")).toBeVisible();
+    await expect(page.locator('[data-state="edited"]')).toHaveCount(0);
+  });
+
+  test("the row is gone on return: focus moves to the tray heading", async ({ page }) => {
+    await open(page, { complete: true, skills_count: 6, projects_count: 1, analysis: null }, { path: `${ANALYSIS}?focus=req-project` });
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(tray(page)).toBeFocused();
+  });
+
+  test("removing the last project hides the stored analysis and shows the checklist", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    server.elsewhere({ complete: false, projects_count: 0 });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(req(page, "project")).toHaveAttribute("data-state", "open");
+    await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
+    await expect(page.getByTestId("analysis-steps")).toHaveCount(0);
+    await expect(page.getByTestId("analysis-incomplete")).toContainText("Once this is complete, you'll see your earlier analysis again.");
+  });
+
+  test("a 409 profile_incomplete on Analyze with no project adopts the checklist", async ({ page }) => {
+    const { server } = await open(page);
+    server.failStart("incomplete");
+    server.elsewhere({ complete: false, projects_count: 0 });
+    await send(page).click();
+    await expect(req(page, "project")).toHaveAttribute("data-state", "open");
+    await expect(req(page, "skills")).toHaveAttribute("data-state", "done");
+  });
+
+  test("an empty field note: the hint and Edit projects; the way back focuses the note", async ({ page }) => {
+    const blank = { field: "backend", shown: null, missing: null };
+    await open(page, { analysis: analysisFixture({ notes: [blank, { field: "data_engineering", shown: "You list SQL and PostgreSQL", missing: "No scheduled data project" }] }), has_saved: true });
+    const note = page.locator("#note-backend");
+    await expect(note).toContainText("No feedback for this field yet. If you've done a project in this area, describe what you built.");
+    await note.getByRole("button", { name: /Edit projects for/ }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#projects$/);
+    expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?focus=note-backend`);
+    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(note).toBeFocused();
+    await expect(page.locator('[data-state="edited"]')).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("two or more empty notes share one Edit projects action", async ({ page }) => {
+    const blanks = [{ field: "backend", shown: null, missing: null }, { field: "data_engineering", shown: null, missing: null }];
+    await open(page, { analysis: analysisFixture({ notes: blanks }), has_saved: true });
+    await expect(page.getByTestId("analysis-readout").getByRole("button")).toHaveCount(0);
+    const group = page.getByTestId("analysis-blank-action");
+    await expect(group).toContainText("If you've done a project in these areas, describe what you built.");
+    await group.getByRole("button", { name: /Edit projects/ }).click();
+    expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?focus=notes`);
+    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(group).toBeVisible();
   });
 
   test("ready, no fields chosen: the general intro and Analyze profile work", async ({ page }) => {

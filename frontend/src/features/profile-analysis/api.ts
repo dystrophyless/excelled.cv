@@ -25,7 +25,7 @@ export type ApiAnalysisState = {
     remaining: number;
     resets_at: string | null;
   };
-  limits: { min_skills: number; daily_analyses: number };
+  limits: { min_skills: number; min_projects: number; daily_analyses: number };
   now: string;
 };
 

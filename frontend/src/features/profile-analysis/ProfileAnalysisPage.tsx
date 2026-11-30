@@ -12,12 +12,14 @@ import { analysisKey, startRun, stateOf, type AnalysisSnapshot } from "./api";
 import { HIDDEN_TOASTS, liveAccountId, useHiddenSteps, usePutAnalysis, useProfileAnalysis } from "./hooks";
 import { canAutoStart, type AnalysisData, type AnalysisLoadState, type AnalysisNotice, type ShownStep } from "./model";
 import {
-  ANALYSIS_PATH, ANALYSIS_SIGN_IN, addEdited, editUrl, isSection, readEdited, skillsUrl, stepReturn,
+  ANALYSIS_PATH, ANALYSIS_SIGN_IN, addEdited, editUrl, focusReturn, isSection, readEdited, skillsUrl, stepReturn,
 } from "./returnTo";
 import { ProfileAnalysisView } from "./views/ProfileAnalysisView";
 
 const PROFILE_ROUTE = "/app/profile";
 const STEP_ID = /^[A-Za-z0-9_-]{1,16}$/;
+/** A requirement row (`req-…`), a field note (`note-…`) or the shared action of several notes (`notes`) */
+const FOCUS_ID = /^(?:req-[a-z]{1,16}|note-[A-Za-z0-9_-]{1,64}|notes)$/;
 
 /** What the return context of a step carried: `?step=&made=&edited=` (research R12). Read once, at mount. */
 function readReturn(search: string) {
@@ -27,7 +29,8 @@ function readReturn(search: string) {
   const edited = q.get("edited");
   return {
     start: q.get("start") === "1",
-    present: q.has("step") || q.has("made") || q.has("edited"),
+    present: q.has("step") || q.has("made") || q.has("edited") || q.has("focus"),
+    focus: q.get("focus") && FOCUS_ID.test(q.get("focus") ?? "") ? q.get("focus") : null,
     step: step && STEP_ID.test(step) ? step : null,
     made: Number.isFinite(made) && q.get("made") ? made : null,
     edited: isSection(edited) ? edited : null,
@@ -209,7 +212,7 @@ export function ProfileAnalysisPage() {
   const returned = useRef(false);
   useEffect(() => {
     if (returned.current || !entry.present) return;
-    if (query.isError) { returned.current = true; dropParams(["step", "made", "edited"]); return; }
+    if (query.isError) { returned.current = true; dropParams(["step", "made", "edited", "focus"]); return; }
     if (!query.isFetchedAfterMount || !view || accountId === undefined) return;
     returned.current = true;
     const a = view.complete ? view.analysis : null;
@@ -223,7 +226,9 @@ export function ProfileAnalysisPage() {
       // the analysis is not the one the student left: no marker, the tray heading takes the focus (once the page is drawn)
       setFocusHeading(true);
     }
-    dropParams(["step", "made", "edited"]);
+    // back from "Add a project" / "Edit projects": the requirement row or note it started from (the heading when it is gone)
+    if (entry.focus) setFocusStep(entry.focus);
+    dropParams(["step", "made", "edited", "focus"]);
   }, [entry, query.isError, query.isFetchedAfterMount, view, accountId, dropParams]);
   const edited = useMemo(
     () => readEdited(accountId, madeAt ?? undefined),
@@ -269,7 +274,7 @@ export function ProfileAnalysisPage() {
       onAnalyze={() => void send(data, false)}
       onEdit={(s) => { if (s.section && madeAt) onGoTo(editUrl(s.section, stepReturn(s.id, madeAt))); }}
       onReview={(s) => { if (s.skill && madeAt) onGoTo(skillsUrl(stepReturn(s.id, madeAt), s.skill)); }}
-      onEditProjects={() => onGoTo(editUrl("projects", ANALYSIS_PATH))}
+      onEditProjects={(source) => onGoTo(editUrl("projects", focusReturn(source)))}
       onHide={onHide}
       onShowHidden={onShowHidden}
       onGoTo={onGoTo}

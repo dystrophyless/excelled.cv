@@ -25,6 +25,7 @@ export type ApiAnalysisState = {
   account_id: number;
   complete: boolean;
   skills_count: number;
+  projects_count: number;
   has_saved: boolean;
   fields: string[];
   analysis: ApiAnalysis | null;
@@ -35,7 +36,7 @@ export type ApiAnalysisState = {
     remaining: number;
     resets_at: string | null;
   };
-  limits: { min_skills: number; daily_analyses: number };
+  limits: { min_skills: number; min_projects: number; daily_analyses: number };
   now: string;
 };
 
@@ -50,7 +51,7 @@ export const ACCOUNT_ID = 42;
 export const T0 = "2026-12-02T09:20:00Z"; // 14:20 in Almaty
 export const MADE_AT = "2026-12-02T09:05:00Z";
 export const RESETS_AT = "2026-12-03T04:40:00Z"; // 3 Dec at 09:40 in Almaty
-export const LIMITS_API = { min_skills: 5, daily_analyses: 5 };
+export const LIMITS_API = { min_skills: 5, min_projects: 1, daily_analyses: 5 };
 
 export const analysisFixture = (overrides: Partial<ApiAnalysis> = {}): ApiAnalysis => ({
   made_at: MADE_AT,
@@ -77,6 +78,7 @@ export const stateFixture = (overrides: Partial<ApiAnalysisState> = {}): ApiAnal
   account_id: ACCOUNT_ID,
   complete: true,
   skills_count: 6,
+  projects_count: 2,
   has_saved: false,
   fields: ["backend", "data_engineering"],
   analysis: null,
