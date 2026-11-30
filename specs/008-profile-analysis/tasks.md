@@ -207,7 +207,7 @@ without fields see "No fields chosen."
   confirms, live-account check at every final cache write; `expected_made_at` from the rendered snapshot and `auto`; exact
   `now` comparison; hidden queue scoped to `(account_id, made_at)`; stored notes shown even after all fields are removed
   (R5); Skills step seed merged into the live draft, never replacing student edits; e2e for each
-- [ ] T024 Design QA (`/speckit-design-qa`) and its fixes
+- [X] T024 Design QA (`/speckit-design-qa`) and its fixes
 - [ ] T025 The owner follows the quickstart upgrade order, checks manual rows 1–24 with invented profiles and records SC-002
   with `src/scripts/profile_analysis_check.py`
 - [ ] T026 After the owner's confirmation: push and open the PR. After the merge and the owner's confirmation: annotated tag
