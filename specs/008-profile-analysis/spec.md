@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Approved (design 2026-11-30)
 
 **Input**: User description: "008 Profile analysis: an AI analysis of the student's academic profile and confirmed skills that
 shows strengths and areas for improvement (US-19)."
@@ -17,7 +17,7 @@ Decided by the owner:
 
 - Q: How is the analysis made? → A: By AI, not by fixed rules.
 - Q: Which AI? → A: ScaleDown, with the key already used for CV skills (007). Its tool-call model writes the analysis in a
-  fixed structure, and its Decisions model gives scores to fixed questions.
+  fixed structure. (Its Decisions model for scores was dropped on 2026-11-30.)
 - Q: When does it run? → A: When the student asks for it. The result is kept. After the profile or the skills change, it is
   shown as out of date and the student can update it. A daily limit applies, as for CV skills.
 
@@ -26,9 +26,9 @@ Decided by the owner:
   text, and the skills that published opportunities in the student's fields ask for most often. Never sent: name, contacts,
   links, city, the CV, account data, or anything about employers. The About text is sent as the student wrote it, whatever
   it contains.
-- Q: Which scores? → A: One readiness score from 0 to 100 for each field the student is looking for (at most 3).
+- Q: Which scores? → A: Superseded on 2026-11-30: no scores (see below).
 - Q: The limit? → A: 5 analyses per student in 24 hours, one at a time, counted apart from CV skills.
-- Q: Where is it shown? → A: A Profile analysis section on the profile page, with the full analysis on its own page.
+- Q: Where is it shown? → A: Superseded on 2026-11-30: its own page, reached by a button beside Edit profile.
 - Q: What makes the data complete enough? → A: A student profile (its study fields are required) and at least 5 confirmed
   skills. A confirmed skill is one saved in the profile's Skills section (007); suggestions not reviewed yet do not count.
 
@@ -37,6 +37,28 @@ in 2.5 to 4 s; no strength was invented and no missing skill was one the student
 named as weak; text in a project that told the AI to give a perfect score was ignored and reported as unprofessional.
 Readiness scores took 0.3 s and ranked the profiles sensibly (71, 65, 58, 58, 47). Weak points to handle in the prompt: a
 profile gap once labelled as a skill, A2 English once called a strength, and blunt wording about a low GPA.
+
+### Session 2026-11-30 (design, after a critique by a second model)
+
+Decided by the owner:
+
+- Q: How is readiness per field shown? → A: As evidence, not a grade: for each field looked for, one line of what the profile
+  already shows and one line of what it does not show yet, in plain words (each at most 80 characters, either may be absent;
+  both absent → "Not enough information."). No number, no stages; the Decisions call is dropped.
+- Q: How much text? → A: Only text that changes what the student does. No summary, no AI caveat line (the label "AI feedback
+  on your profile" is the only AI marker), no date on screen, no source labels.
+- Q: What is a finding? → A: An area to improve is a step with a target: a profile section to edit (About, projects,
+  languages, studies, fields) or a skill to review in Skills. A step without a target is not shown. Strengths are what
+  already works. The server drops duplicates and skills the student already lists; 1 to 5 of each are enough, nothing is padded.
+- Q: A wrong suggestion? → A: The student can hide a step; it stays hidden for that analysis and costs no run.
+- Q: Adding a skill from a step? → A: It opens Skills with the skill filled in but not saved; saving keeps waiting CV
+  suggestions and returns to the analysis at that step. Editing a profile section returns there the same way.
+- Q: Should the student have to press "Analyze profile" on the page? → A: No for the first analysis: it starts when the
+  student opens the page from the entry on My profile. An out-of-date analysis is
+  updated with the Update button only, so several edits in a row do not use up the limit.
+- Q: Consent notice? → A: None. (A notice beside every sending action was designed in rounds 4–9; the owner removed it.)
+
+The design rationale is in [ux-rationale.md](./ux-rationale.md); screens and copy rules in [ui-spec.md](./ui-spec.md).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -51,17 +73,20 @@ same result without a new analysis. Repeat with the AI service unavailable.
 
 **Acceptance Scenarios**:
 
-1. **Given** a student with complete data and no analysis, **When** they view the analysis, **Then** they are offered to
-   start one, with a notice beside the action that their profile data and skills are sent to an external AI service and that
-   starting means agreeing.
-2. **Given** that notice, **When** the student does not start, **Then** nothing is sent.
-3. **Given** complete data, **When** the student starts an analysis, **Then** progress is shown and then a short summary,
-   3 to 5 strengths and 3 to 5 areas for improvement, each with a reason, and a readiness score for each field the student
-   is looking for.
-4. **Given** a finished analysis, **When** the student reloads or returns later, **Then** the same analysis is shown with
-   the date it was made, and nothing is sent again.
-5. **Given** an analysis, **When** it is shown, **Then** it says that it was written by AI and may be inaccurate.
-6. **Given** complete data, **When** the analysis fails or takes too long, **Then** an error with retry is shown and an
+1. **Given** a student with complete data and no analysis, **When** they open the analysis from its entry on My profile,
+   **Then** it starts at once.
+2. **Given** that student, **When** they do not open it, or reach the page another way, **Then** nothing is sent until they
+   choose Analyze profile.
+3. **Given** complete data, **When** the student starts an analysis, **Then** progress is shown and then, under the label
+   "AI feedback on your profile", what the profile shows and lacks for each field looked for, one step to start with, the
+   other steps, and what already works.
+4. **Given** a finished analysis, **When** the student reloads or returns later, **Then** the same analysis is shown and
+   nothing is sent again.
+5. **Given** a step, **When** the student follows it, **Then** they reach the profile section to edit, or Skills with the
+   skill filled in but not saved; after saving they return to the analysis at that step, which shows as done.
+6. **Given** a step the student thinks is wrong, **When** they hide it, **Then** it is no longer shown for this analysis, it
+   can be shown again, and no run is used.
+7. **Given** complete data, **When** the analysis fails or takes too long, **Then** an error with retry is shown and an
    earlier analysis, if any, stays.
 
 ---
@@ -104,8 +129,8 @@ see that the analysis can start.
    offered, and a message says what is missing with a link to add skills.
 2. **Given** an earlier analysis and the skills since reduced below 5, **When** the student views it, **Then** the message is
    shown instead of the analysis and updating is not offered.
-3. **Given** a student without fields they are looking for, **When** an analysis is made, **Then** it has no readiness
-   scores and suggests choosing fields; the rest is shown.
+3. **Given** a student without fields they are looking for, **When** an analysis is made, **Then** it has no per-field
+   lines and offers to choose fields; the rest is shown.
 
 ### Edge Cases
 
@@ -131,10 +156,11 @@ see that the analysis can start.
 
 **Starting and limits**
 
-- **FR-001**: A signed-in student with a profile and at least 5 confirmed skills MUST be able to start an analysis; it MUST
-  NOT start by itself.
-- **FR-002**: Beside the action, before it is used, the student MUST be told that their profile data and skills are sent to
-  an external AI service and that starting means agreeing.
+- **FR-001**: A signed-in student with a profile and at least 5 confirmed skills MUST be able to start an analysis. The first
+  one MUST start when the student opens the analysis from its entry on My profile; later ones (an update) MUST start only
+  from the update action. Nothing MUST start by itself otherwise (a reload, a direct link, a failed run).
+- **FR-002**: No consent notice is shown (owner's decision, 2026-11-30). The tray label "AI feedback on your profile" says
+  that AI is involved; nothing is sent before the student opens the analysis from its entry or selects an action that sends.
 - **FR-003**: At most 5 analyses per student MUST be sent in any 24 hours, one at a time, counted apart from CV skill
   analyses. Analyses never sent MUST NOT count; one whose delivery is unknown counts.
 - **FR-004**: An analysis MUST end within 60 seconds from its start, as a success or an error, also when the server restarts
@@ -153,12 +179,17 @@ see that the analysis can start.
 
 **The result**
 
-- **FR-009**: A successful analysis MUST have a summary of at most 600 characters, 3 to 5 strengths and 3 to 5 areas for
-  improvement, each with a title of at most 80 and a reason of at most 300 characters, and a score from 0 to 100 for each
-  field looked for. An answer that does not meet this MUST fail the analysis.
-- **FR-010**: Areas for improvement MUST be able to name missing skills and missing profile parts (for example no projects).
-- **FR-011**: The analysis MUST be shown with its date and a note that it was written by AI and may be inaccurate, and as
-  plain text only.
+- **FR-009**: A successful analysis MUST have, for each field looked for, a "shows" and a "missing" line (each at most 80
+  characters or empty); 1 to 5 strengths; and 1 to 5 steps, each with a title of at most 60 and a reason of at most 160
+  characters and a target (a profile section or one skill). Duplicates and steps for skills the student already lists MUST be
+  dropped; a step without a valid target MUST NOT be shown. An answer with nothing usable left MUST fail the analysis.
+- **FR-010**: Every line MUST be a plain, concrete statement about the student's profile (copy rule in the ui-spec); a missing
+  skill is "not listed", never "you don't know it".
+- **FR-011**: The analysis MUST be labelled as AI feedback and shown as plain text only.
+- **FR-020**: A step MUST lead to its target and back: a profile section opens in Edit profile; a skill opens Skills with it
+  filled in but not saved, and saving MUST keep waiting CV suggestions. After saving, the student returns to the step.
+- **FR-021**: The student MUST be able to hide and show again a step of the current analysis without starting a run; a new
+  analysis starts with none hidden.
 - **FR-012**: A student MUST have at most one saved analysis; a new successful one replaces it.
 
 **Staying current**
@@ -179,8 +210,8 @@ see that the analysis can start.
 
 ### Key Entities
 
-- **Profile analysis**: the student's latest analysis: summary, strengths, areas for improvement, field scores, when it was
-  made, and a fingerprint of the data it was made from.
+- **Profile analysis**: the student's latest analysis: per-field lines, steps with their targets, strengths, hidden steps,
+  when it was made, and a fingerprint of the data it was made from.
 - **Analysis record**: when an analysis was started, sent and finished, and its outcome; enforces the limit and holds no
   profile data.
 
@@ -189,8 +220,8 @@ see that the analysis can start.
 ### Measurable Outcomes
 
 - **SC-001**: A student with complete data gets an analysis with one action and without typing anything.
-- **SC-002**: On 6 invented profiles, 100% of strengths refer to a skill, study or project in the profile, and 90% of
-  skill gaps are skills the profile does not have.
+- **SC-002**: On 6 invented profiles, 100% of strengths and "shows" lines refer to something in the profile, 100% of skill
+  steps name a skill the profile does not list (after filtering), and 90% of steps are judged useful and plainly worded.
 - **SC-003**: In 100% of checked requests to the AI service, nothing in FR-006 is sent.
 - **SC-004**: 100% of edits to analysed data make the analysis out of date, and 100% of edits to other data do not.
 - **SC-005**: 100% of students with incomplete data see the message, not an analysis or an error.
