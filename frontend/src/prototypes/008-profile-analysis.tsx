@@ -8,7 +8,7 @@ import { StudentProfileView } from "@/features/profiles/views/StudentProfileView
 import { SAVED } from "@/features/skills/mocks";
 import { hasSkill } from "@/features/skills/model";
 import {
-  ANALYSIS, ANALYSIS_FEW, ANALYSIS_LONG, ANALYSIS_NO_FIELDS, RESETS_AT, RUN_IDLE, data, regenerate, type Changes,
+  ANALYSIS, ANALYSIS_EMPTY_NOTE, ANALYSIS_FEW, ANALYSIS_LONG, ANALYSIS_NO_FIELDS, RESETS_AT, RUN_IDLE, data, regenerate, type Changes,
 } from "@/features/profile-analysis/mocks";
 import {
   SECTION_TARGET, canAutoStart, entryStarts,
@@ -39,9 +39,9 @@ const failedRun = (): AnalysisRun => ({ ...RUN_IDLE, remaining: 3, last: { id: "
 
 export const ANALYSIS_STATES = [
   "result", "loading", "load-error", "session-ended",
-  "incomplete", "incomplete-saved", "ready", "ready-no-fields", "two-left",
+  "incomplete", "incomplete-saved", "incomplete-no-project", "incomplete-no-project-saved", "incomplete-both", "ready", "ready-no-fields", "two-left",
   "running", "running-slow", "running-reload",
-  "out-of-date", "edited", "updating", "hidden", "few", "no-fields", "three-fields", "long-texts",
+  "out-of-date", "edited", "updating", "hidden", "few", "empty-note", "empty-notes", "no-fields", "three-fields", "long-texts",
   "failed", "failed-with-analysis", "busy", "limit", "limit-with-analysis", "unavailable", "unavailable-with-analysis",
 ] as const;
 type AnalysisPreviewState = (typeof ANALYSIS_STATES)[number];
@@ -58,6 +58,26 @@ type Model = {
 
 const NONE: Changes = { added: [], edited: [] };
 
+/**
+ * The incomplete variants recount on return: skills = the saved list, projects = what Edit profile saved. When both are met the
+ * page shows the stored result (out of date: the profile changed) or the first-analysis intro, never a run by itself.
+ */
+function recount(x: Model, start: AnalysisPreviewState, projects: number): Model {
+  if (!start.startsWith("incomplete")) return x;
+  const complete = x.skills.length >= 5 && projects >= 1;
+  const saved = start.endsWith("saved");
+  return {
+    ...x,
+    data: {
+      ...x.data,
+      complete,
+      skillsCount: x.skills.length,
+      projectsCount: projects,
+      analysis: saved ? { ...ANALYSIS, outOfDate: complete } : null,
+    },
+  };
+}
+
 function initial(s: AnalysisPreviewState): Model {
   const base: Model = { load: "ready", data: data({ analysis: ANALYSIS }), skills: SAVED, changes: NONE, notice: null, starting: false };
   const none = { ...base, data: data() };
@@ -68,7 +88,12 @@ function initial(s: AnalysisPreviewState): Model {
     case "load-error": return { ...base, load: "error" };
     case "session-ended": return { ...base, load: "session-ended" };
     case "incomplete": return { ...base, skills: SAVED.slice(0, 2), data: data({ complete: false, skillsCount: 2 }) };
-    case "incomplete-saved": return { ...base, skills: SAVED.slice(0, 2), data: data({ complete: false, skillsCount: 2, hasSaved: true }) };
+    case "incomplete-saved": return { ...base, skills: SAVED.slice(0, 2), data: data({ complete: false, skillsCount: 2, hasSaved: true, analysis: ANALYSIS }) };
+    case "incomplete-no-project": return { ...base, data: data({ complete: false, projectsCount: 0 }) };
+    case "incomplete-no-project-saved": return { ...base, data: data({ complete: false, projectsCount: 0, hasSaved: true, analysis: ANALYSIS }) };
+    case "incomplete-both": return { ...base, skills: SAVED.slice(0, 2), data: data({ complete: false, skillsCount: 2, projectsCount: 0 }) };
+    case "empty-notes": return { ...base, data: data({ analysis: { ...ANALYSIS, notes: ANALYSIS.notes.map((n) => ({ ...n, shown: null, missing: null })) } }) };
+    case "empty-note": return { ...base, data: data({ analysis: ANALYSIS_EMPTY_NOTE }) };
     case "ready": return none;
     case "ready-no-fields": return { ...none, data: data({ fields: [] }) };
     case "two-left": return { ...none, data: data({ run: { ...RUN_IDLE, remaining: 2 } }) };
@@ -118,10 +143,12 @@ function useAnalysisModel(start: AnalysisPreviewState) {
   const [m, setM] = useState<Model>(() => {
     const added = params.get("added")?.split(",").filter(Boolean) ?? [];
     const edited = (params.get("edited") ?? "") as AnalysisSection | "";
+    const projects = params.get("projects");
     const stored = readStore(start);
-    if (!stored || (added.length === 0 && !edited)) return initial(start);
+    // `from=1` marks a return (Save or Back) from Edit profile / Skills: Back without saving keeps what was stored, nothing else is read
+    if (!stored || (added.length === 0 && !edited && params.get("from") !== "1")) return initial(start);
     const a = stored.data.analysis;
-    return {
+    const next: Model = {
       ...stored,
       starting: false,
       skills: [...stored.skills, ...added.filter((s) => !hasSkill(stored.skills, s))],
@@ -129,8 +156,9 @@ function useAnalysisModel(start: AnalysisPreviewState) {
         added: [...stored.changes.added, ...added.filter((s) => !hasSkill(stored.changes.added, s))],
         edited: edited && !stored.changes.edited.includes(edited) ? [...stored.changes.edited, edited] : stored.changes.edited,
       },
-      data: a ? { ...stored.data, analysis: { ...a, outOfDate: true } } : stored.data,
+      data: a && (added.length > 0 || edited) ? { ...stored.data, analysis: { ...a, outOfDate: true } } : stored.data,
     };
+    return recount(next, start, projects !== null && Number.isFinite(Number(projects)) ? Number(projects) : stored.data.projectsCount);
   });
   const timers = useRef<number[]>([]);
   const later = (ms: number, fn: () => void) => { timers.current.push(window.setTimeout(fn, ms)); };
@@ -141,14 +169,18 @@ function useAnalysisModel(start: AnalysisPreviewState) {
   useEffect(() => {
     const added = params.get("added");
     const edited = params.get("edited");
-    if (!added && !edited) return;
+    const focus = params.get("focus");
+    if (!added && !edited && !focus) return;
     const a = m.data.analysis;
     const step = a?.improvements.find((i) => (added && i.skill && added.toLowerCase().split(",").includes(i.skill.toLowerCase())) || (edited && i.section === edited));
-    if (step) setFocusStep(step.id);
-    toast.success("Saved");
+    // the element the student left from (checklist row or field note), else the step, else (element gone) the tray heading
+    setFocusStep(focus ?? step?.id ?? null);
+    if (added || edited) toast.success("Saved");
     const next = new URLSearchParams(params);
     next.delete("added");
     next.delete("edited");
+    next.delete("projects");
+    next.delete("focus");
     setParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -236,8 +268,11 @@ function AnalysisInner({ state }: { state: AnalysisPreviewState }) {
     if (m.load === "ready" && canAutoStart(m.data, m.notice === "busy")) analyze(true, fail);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const here = `${BASE}/analysis?state=${state}`;
+  const here = `${BASE}/analysis?state=${state}&from=1`;
   const back = encodeURIComponent(here);
+  const incompleteStart = state.startsWith("incomplete");
+  // Add skills / Add a project open the editors with the counts this page shows; `focus` names where the student comes back to
+  const editProjects = (source: string) => navigate(`${PROFILE_ROUTES.edit}?back=${encodeURIComponent(`${here}&focus=${source}`)}&projects=${m.data.projectsCount}#projects`);
   return (
     <ProfileAnalysisView
       state={m.load}
@@ -251,12 +286,13 @@ function AnalysisInner({ state }: { state: AnalysisPreviewState }) {
       routes={{
         profile: `${BASE}/profile${m.data.analysis?.outOfDate ? "?state=changed" : ""}`,
         signIn: "/prototypes/001-user-auth/sign-in",
-        skills: `/prototypes/007-cv-skills/skills?state=cv-ready-skills&back=${back}`,
+        skills: `/prototypes/007-cv-skills/skills?state=cv-ready-skills&back=${encodeURIComponent(`${here}&focus=req-skills`)}${incompleteStart ? `&saved=${m.skills.length}` : ""}`,
         chooseFields: `${PROFILE_ROUTES.edit}?back=${back}#looking-for`,
       }}
       onAnalyze={() => analyze()}
-      onEdit={(step) => navigate(`${PROFILE_ROUTES.edit}?back=${back}#${SECTION_TARGET[step.section!].anchor}`)}
+      onEdit={(step) => navigate(`${PROFILE_ROUTES.edit}?back=${back}&projects=${m.data.projectsCount}#${SECTION_TARGET[step.section!].anchor}`)}
       onReview={(step) => navigate(`/prototypes/007-cv-skills/skills?state=suggestions&add=${encodeURIComponent(step.skill!)}&back=${back}`)}
+      onEditProjects={editProjects}
       onHide={hide}
       onShowHidden={showHidden}
       onGoTo={(to) => navigate(to)}

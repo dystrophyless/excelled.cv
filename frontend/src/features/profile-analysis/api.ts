@@ -7,6 +7,7 @@ export type ApiAnalysisState = {
   account_id: number;
   complete: boolean;
   skills_count: number;
+  projects_count: number;
   has_saved: boolean;
   fields: string[];
   analysis: {
@@ -40,6 +41,7 @@ export const toSnapshot = (s: ApiAnalysisState): AnalysisSnapshot => ({
   accountId: s.account_id,
   complete: s.complete,
   skillsCount: s.skills_count,
+  projectsCount: s.projects_count,
   hasSaved: s.has_saved,
   fields: s.fields,
   analysis: s.analysis

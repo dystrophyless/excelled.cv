@@ -107,6 +107,19 @@
   color: var(--color-text);
 }
 
+/* Edit projects under the hint of an empty note: small, quiet, on its own line */
+.readGroup {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-8);
+  margin-top: var(--space-16);
+}
+
+.readAction {
+  justify-self: start;
+  margin-top: var(--space-4);
+}
+
 /* Phone: the field is a bold lead-in of its line ("Backend: …"), the rows lose their icon tiles */
 @media (max-width: 639.98px) {
   .readList {
@@ -213,6 +226,94 @@
     width: 100%;
   }
 
+}
+
+/* ── Incomplete: the requirements ──────────────────────── */
+
+.reqLead {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-regular);
+  color: var(--color-muted-strong);
+}
+
+.reqList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.req {
+  display: grid;
+  grid-template-columns: var(--icon-md) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-16) 0;
+  scroll-margin: var(--space-32);
+}
+
+.req:focus-visible {
+  border-radius: var(--radius-control);
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.req + .req {
+  border-top: 1px solid var(--color-line-subtle);
+}
+
+/* The marker sits in a slot as tall as the label's first line, so it aligns with it */
+.reqMark {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  height: var(--leading-title);
+}
+
+.reqIcon {
+  color: var(--color-muted-strong);
+}
+
+.reqIcon[data-done] {
+  color: var(--color-success);
+}
+
+.reqText {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.reqLabel {
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+.reqStatus {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+}
+
+.reqButton {
+  justify-self: end;
+}
+
+/* Phone: the button sits under its row, full width */
+@media (max-width: 639.98px) {
+  .req {
+    grid-template-columns: var(--icon-md) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .reqButton {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
 }
 
 /* ── Steps and strengths ───────────────────────────────── */

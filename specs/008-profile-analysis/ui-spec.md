@@ -1,7 +1,7 @@
 # UI spec: Profile analysis
 
 **Feature**: `008-profile-analysis` · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **UX**: [ux-rationale.md](./ux-rationale.md) (§ 11–17; the data in § 10–12 is superseded by § 13–17 and [research.md](./research.md))
-**Status**: Approved (2026-11-30)
+**Status**: Approved (2026-11-30, revision 13)
 **Prototype**: `/prototypes/008-profile-analysis/analysis` · `/prototypes/008-profile-analysis/profile`
 
 ## 1. Screens
@@ -50,7 +50,7 @@ Phone: same order; field lines read "**Backend:** …"; step rows lose their ico
 - success check (`success` icon, `--color-success`) + what the profile already shows (≤ 80): "A Telegram bot with about 900 users, built with Python, FastAPI and PostgreSQL"
 - neutral minus (`gap` icon = CircleMinus, `--color-muted-strong`) + what is missing (≤ 80): "None of your projects says how it runs on a server (for example with Docker)"
 
-Either line may be absent; both absent: "Not enough information." No "Strengths:" / "Missing:" labels on screen; screen readers
+Either line may be absent. Both absent (the model gave no note; round 13): never a claim about the profile. One blank field: the row reads "No feedback for this field yet. If you've done a project in this area, describe what you built." and a secondary **Edit projects** button (icon `edit`, the same glyph as the step's Edit projects; sm on desktop, md on phones; `aria-label` "Edit projects for {Field}") sits under it, in the lines column (desktop) / under the text (phone). Two or more blank fields: each row reads "No feedback for this field yet." and ONE shared line "If you've done a project in these areas, describe what you built." + one **Edit projects** button follows the list (`analysis-blank-action`; a button per field pushed "Start here" below the fold on phones). The action opens Edit profile `#projects` with `?back=` to the analysis. "Start here" stays a separate section below. No "Strengths:" / "Missing:" labels on screen; screen readers
 hear "Shown:" / "Missing:" (sr-only). Desktop: name column 168 | lines; phone: the name above its lines.
 Spacing: 2 px between a field's own lines; between fields `--space-20` on desktop, `--space-16` on phones (round 10; was 10 / 8).
 
@@ -99,15 +99,16 @@ Hide: toast "Suggestion hidden" [Undo]; line "1 hidden" [Show again]; focus → 
 |---|---|
 | Intro | Get feedback for Backend and Data Engineering (no fields: Get feedback on your profile) |
 | Running | loader "Preparing your profile" → "AI is writing your feedback"; after 15 s "Taking longer than usual. You can leave this page." |
-| Incomplete | "2 of 5 saved skills. Add 3 you can demonstrate." (+ "Your earlier analysis comes back then." when one is stored) · footer **Add skills** |
+| Incomplete (complete = at least 5 saved skills and 1 project) | No tray footer. h3 "To get feedback, your profile needs:" labels the list (`aria-labelledby`). Two rows, always both. Row 1 "At least 5 saved skills", status "2 of 5 saved" (done: "6 saved"), button **Add skills**. Row 2 "At least 1 project", status "No projects added" (done: "2 added"), button **Add a project** (Edit profile `#projects`, back to the analysis). Open row = neutral minus marker + button; done row = success check, no button. Marker is `--icon-md` (16 px) in a slot as tall as the label's first line; desktop buttons are vertically centred. The first open row's button is the one primary, a later open row's is secondary (both missing: Add skills primary, Add a project secondary). Quiet line under the list when an analysis is stored: both open "Once both are complete, you'll see your earlier analysis again."; one open "Once this is complete, you'll see your earlier analysis again." Phone: row text, then its button full width under it, in every variant. Screen readers hear "Done:" / "Not done:" before the row label (not before the count). Return from Edit profile / Skills: focus goes to the requirement row (`#req-skills`, `#req-project`) or the field note / shared action the student left from (`#note-{field}`); if that element is gone (checklist complete), to the tray heading. |
+| Field note with neither line | One field: "No feedback for this field yet. If you've done a project in this area, describe what you built." + secondary **Edit projects**. 2+ fields: "No feedback for this field yet." per row + one shared "If you've done a project in these areas, describe what you built." + **Edit projects** |
 | No fields | "No fields chosen." [Choose fields] |
 | Return toast | Saved |
 | Live region | Analyzing your profile. · Updating your analysis. · Analysis ready. · Analysis updated. · Update failed. |
 | Load error / session ended | "Couldn't load your profile analysis" [Try again] / "Your session ended" [Sign in] |
 
 **States** (`/prototypes/008-profile-analysis/analysis?state=`, each at 1440 and 390 in `design/screens/`):
-result (default) · loading · load-error · session-ended · incomplete · incomplete-saved · ready · ready-no-fields · two-left ·
-running · running-slow · running-reload · out-of-date · edited · updating · hidden · few · no-fields · three-fields ·
+result (default) · loading · load-error · session-ended · incomplete · incomplete-saved · incomplete-no-project · incomplete-no-project-saved · incomplete-both · ready · ready-no-fields · two-left ·
+running · running-slow · running-reload · out-of-date · edited · updating · hidden · few · empty-note · empty-notes · no-fields · three-fields ·
 long-texts · failed · failed-with-analysis · busy · limit · limit-with-analysis · unavailable · unavailable-with-analysis.
 
 **First analysis starts by itself (round 8)**: the page starts a run on load only when all hold — opened with `?start=1`, the
@@ -132,7 +133,7 @@ field) — 836. Word count of the default page 233 → 232. Round 7 (plain wordi
 length 836.
 
 **Test hooks**: `analysis-overview` (`data-mode`), `analysis-said`, `analysis-readout`, `analysis-no-fields`, `analysis-intro`,
-`analysis-incomplete`, `analysis-running` (`data-phase`), `analysis-send`, `analysis-out-of-date`,
+`analysis-incomplete` (`data-missing` = skills | project | both), `analysis-running` (`data-phase`), `analysis-send`, `analysis-out-of-date`,
 `analysis-failed`, `analysis-busy`, `analysis-limit`, `analysis-unavailable`, `analysis-start`, `analysis-steps`,
 `analysis-step` (`data-kind`, `data-state`), `analysis-hidden`, `analysis-strengths`, `analysis-strength`, `analysis-entry`.
 
@@ -166,9 +167,11 @@ the round 7 copy rule above (plain concrete sentences about the profile, no bare
 | 10 | 2026-11-30 | design-architect | owner: no consent notice; more space between field blocks in the readout |
 | 11 | 2026-11-30 | design-architect | owner: more air in divided lists — row padding 14 → 24 (steps), 10 → 20 (strengths), title–reason 2 → 4, reason–buttons 8 → 12, hidden line 12 → 24 |
 | 12 | 2026-11-30 | main session (spec review) | behaviour only, no visual change: tray precedence and Try again after a provider refusal (research R14); first run needs the entry's router state (R13); return context `?step=&made=` (R12) |
+| 13 | 2026-11-30 | ui-designer | owner's manual check (first version of the incomplete panel, a sentence plus footer buttons, rejected: "looks weird, not clear what is required"; replaced by the two-row requirements list described in the copy table, all five incomplete states use it): complete = 5 skills and 1 project; incomplete panel names what is missing (skills / project / both) with Edit projects; empty field note = fixed hint + Edit projects instead of "Not enough information."; new states incomplete-no-project, incomplete-no-project-saved, incomplete-both, empty-note, empty-notes. Sol review: empty note no longer claims anything about the profile (the model may simply have given no note), and **blank notes are grouped into one shared action when 2 or more fields are blank** (owner earlier accepted one button per field; changed because it pushed "Start here" below the fold on phones; one blank field keeps its own button); checklist copy "At least 5 saved skills" / "At least 1 project", "No projects added", sr-only "Done:" / "Not done:" before the label; markers aligned to the label's first line; h3 labels the list; `AnalysisData.projectsCount` and `onEditProjects(source)` are required props (no silent fallbacks); prototype save-and-return recomputes counts and completeness, no run on return, Back without saving changes nothing. Owner: hierarchy of the checklist: the lead-in is a quiet h3 (`--text-sm`, regular, `--color-muted-strong`), the requirement labels are the strongest text (`--text-title`, semibold, ink), status small below |
 
 ## 6. Approval
 
+- Revision 13 (incomplete checklist: `incomplete`, `incomplete-saved`, `incomplete-no-project`, `incomplete-no-project-saved`, `incomplete-both`; empty field notes: `empty-note`, `empty-notes`) approved by the product owner on 2026-11-30, after a design review on Sol.
 - Approved by the product owner on: 2026-11-30, together with the 007 Skills aside density change (see the 007 ui-spec revision log)
 - Approved screenshots: `design/screens/` (68 files: 56 for the analysis page, 12 for My profile = 34 states × 1440 / 390) and
   `design/screens/viewport/` (21 captures at 1440x900, 1280x720 and 390x844)

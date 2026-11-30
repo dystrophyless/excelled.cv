@@ -193,7 +193,7 @@ An AI answer is turned into things to do, never shown as a report to read, and n
   limits are rolling, never "today"), the retry visible without scrolling at 390.
 - **No scores; plus and minus apart.** Show evidence per item as up to two short lines: a success check (`success` icon) with
   what is already there, a neutral minus (`gap` icon) with what is missing — never one sentence mixing both, no "Strengths:"
-  labels (sr-only "Shown:" / "Missing:" for screen readers). "Not enough information." when neither exists. No grades,
+  labels (sr-only "Shown:" / "Missing:" for screen readers). When neither exists (the model gave no note) say only "No feedback for this field yet. If you've done a project in this area, describe what you built." with a secondary **Edit projects** (2+ blank fields: one shared action after the list), never a claim about the profile. No grades,
   levels, percentages or 0–100 numbers.
 - **Plain words.** Every AI line is a concrete sentence about the user's own data in words a 2nd-year student understands —
   never a bare category ("tooling", "stack", "pipeline"). A minus says what to add ("None of your projects says how it runs

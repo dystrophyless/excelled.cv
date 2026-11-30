@@ -30,6 +30,11 @@ export type ProfileAnalysisViewProps = {
   onAnalyze: () => void;
   onEdit: (step: ShownStep) => void;
   onReview: (step: ShownStep) => void;
+  /**
+   * Edit profile at the projects section, returning to the analysis. `source` is the element to focus on return:
+   * "req-project" (checklist row), "note-{field}" (one blank field note) or "notes" (the shared action of 2+ blank notes).
+   */
+  onEditProjects: (source: string) => void;
   onHide: (step: ShownStep) => void;
   onShowHidden: () => void;
   onGoTo: (to: string) => void;
@@ -118,9 +123,11 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   // Back from Edit profile or Skills: the step is in view and focused
   useEffect(() => {
     if (!p.focusStep) return;
-    const el = document.getElementById(`step-${p.focusStep}`);
-    el?.scrollIntoView({ block: "center" });
-    el?.focus({ preventScroll: true });
+    // a step, a checklist row (`req-...`) or a field note (`note-...`); when that element is gone (the checklist is complete), the tray heading
+    const el = document.getElementById(`step-${p.focusStep}`) ?? document.getElementById(p.focusStep);
+    if (!el) { headingRef.current?.focus(); return; }
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
   }, [p.focusStep]);
 
   // A hidden step leaves: focus goes to the step that took its place, or to "Show again"
@@ -147,14 +154,15 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
     return (
       <>
         {live}
-        <Tray
-          data-testid="analysis-overview"
-          data-mode="incomplete"
-          header={heading()}
-          footerAlign="end"
-          footer={<Button size={compact ? "md" : "sm"} icon={<Icon name="add" />} onClick={() => p.onGoTo(p.routes.skills)}>Add skills</Button>}
-        >
-          <IncompletePanel count={d.skillsCount} hasSaved={d.hasSaved} />
+        <Tray data-testid="analysis-overview" data-mode="incomplete" header={heading()}>
+          <IncompletePanel
+            count={d.skillsCount}
+            projectsCount={d.projectsCount}
+            hasSaved={d.hasSaved}
+            compact={compact}
+            onAddSkills={() => p.onGoTo(p.routes.skills)}
+            onAddProject={() => p.onEditProjects("req-project")}
+          />
         </Tray>
       </>
     );
@@ -195,7 +203,7 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   else {
     body = (
       <>
-        {noNotes ? <NoFields onChoose={() => p.onGoTo(p.routes.chooseFields)} /> : <ReadinessReadout analysis={a} fields={p.fields} />}
+        {noNotes ? <NoFields onChoose={() => p.onGoTo(p.routes.chooseFields)} /> : <ReadinessReadout analysis={a} fields={p.fields} onEditProjects={p.onEditProjects} />}
       </>
     );
   }

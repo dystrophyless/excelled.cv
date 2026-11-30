@@ -124,8 +124,10 @@ function useSkillsModel(start: SkillsPreviewState): SkillsViewProps {
   const [params] = useSearchParams();
   const add = params.get("add");
   const back = params.get("back");
+  const savedCount = Number(params.get("saved"));
   const [m, setM] = useState<Model>(() => {
-    const x = initial(start);
+    const first = initial(start);
+    const x = params.get("saved") && Number.isFinite(savedCount) && back ? { ...first, saved: SAVED.slice(0, savedCount), draft: SAVED.slice(0, savedCount) } : first;
     return add && !hasSkill(x.draft, add) ? { ...x, draft: [...x.draft, add], suggestions: x.suggestions.filter((s) => !sameSkill(s, add)) } : x;
   });
   const set = (patch: Partial<Model>) => setM((x) => ({ ...x, ...patch }));

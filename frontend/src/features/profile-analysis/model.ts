@@ -6,7 +6,7 @@ import { hasSkill } from "@/features/skills/model";
  * snake_case into these (builder). Fields marked "proposed" are the contract changes of ux-rationale.md § 12.
  */
 
-export const ANALYSIS_LIMITS = { minSkills: 5, runsPer24h: 5, maxSkills: 30 } as const;
+export const ANALYSIS_LIMITS = { minSkills: 5, minProjects: 1, runsPer24h: 5, maxSkills: 30 } as const;
 
 /** Where a profile step is fixed: an Edit profile section (proposed `improvements[].section`). */
 export type AnalysisSection = "about" | "projects" | "languages" | "studies" | "looking_for";
@@ -52,6 +52,8 @@ export type AnalysisRun = {
 export type AnalysisData = {
   complete: boolean;
   skillsCount: number;
+  /** Projects on the profile. Complete = at least 5 saved skills and 1 project */
+  projectsCount: number;
   /** proposed: an analysis is stored but hidden because fewer than 5 skills are saved */
   hasSaved: boolean;
   fields: string[];

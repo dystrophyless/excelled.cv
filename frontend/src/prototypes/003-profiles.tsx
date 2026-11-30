@@ -365,7 +365,9 @@ function StudentEditInner({ state }: { state: EditState }) {
   const { hash } = useLocation();
   const back = params.get("back");
   const savedTo = back ? `${back}${back.includes("?") ? "&" : "?"}edited=${hash.slice(1).replace("-", "_")}` : null;
-  const loaded = toStudentValues(STUDENT);
+  // 008: the analysis says how many projects the profile has (`?projects=0`), the editor starts from the same fixture
+  const noProjects = Boolean(back) && params.get("projects") === "0";
+  const loaded = toStudentValues(noProjects ? { ...STUDENT, projects: [] } : STUDENT);
   const f = useEditForm<StudentValues, StudentErrors>({
     state,
     loaded,
@@ -377,8 +379,8 @@ function StudentEditInner({ state }: { state: EditState }) {
       languages: [...loaded.languages, { ...emptyLanguage(), language: "English", level: "fluent" }],
     },
     validate: validateStudent,
-    onSaved: () => {
-      if (savedTo) { window.setTimeout(() => navigate(savedTo), 0); return; }
+    onSaved: (_before, after) => {
+      if (savedTo) { window.setTimeout(() => navigate(`${savedTo}&projects=${after.projects.length}`), 0); return; }
       toast.success(PROFILE_TOASTS.saved);
       window.setTimeout(() => navigate(ROUTES.profile), 0);
     },

@@ -269,6 +269,7 @@ export function ProfileAnalysisPage() {
       onAnalyze={() => void send(data, false)}
       onEdit={(s) => { if (s.section && madeAt) onGoTo(editUrl(s.section, stepReturn(s.id, madeAt))); }}
       onReview={(s) => { if (s.skill && madeAt) onGoTo(skillsUrl(stepReturn(s.id, madeAt), s.skill)); }}
+      onEditProjects={() => onGoTo(editUrl("projects", ANALYSIS_PATH))}
       onHide={onHide}
       onShowHidden={onShowHidden}
       onGoTo={onGoTo}

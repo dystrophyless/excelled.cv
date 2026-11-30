@@ -87,7 +87,13 @@ export const ANALYSIS_NO_FIELDS: ProfileAnalysis = {
 /** Only one finding survives the filters: the page shows one, not three padded ones. */
 export const ANALYSIS_FEW: ProfileAnalysis = { ...ANALYSIS, improvements: [ANALYSIS.improvements[1]], strengths: ANALYSIS.strengths.slice(0, 1) };
 
-const fit = (base: string, n: number) => (base + " ").repeat(Math.ceil(n / (base.length + 1))).slice(0, n).trimEnd();
+/** A field with neither line: the fixed hint and Edit projects (round 13). */
+export const ANALYSIS_EMPTY_NOTE: ProfileAnalysis = {
+  ...ANALYSIS,
+  notes: [ANALYSIS.notes[0], { field: "data_engineering", shown: null, missing: null }],
+};
+
+const fit =(base: string, n: number) => (base + " ").repeat(Math.ceil(n / (base.length + 1))).slice(0, n).trimEnd();
 
 /** Every text at the proposed limits: note 100, title 60, reason 160; 3 fields, 5 steps, 5 strengths. */
 export const ANALYSIS_LONG: ProfileAnalysis = {
@@ -118,6 +124,7 @@ export const ANALYSIS_LONG: ProfileAnalysis = {
 export const data = (over: Partial<AnalysisData> = {}): AnalysisData => ({
   complete: true,
   skillsCount: 6,
+  projectsCount: 2,
   hasSaved: false,
   fields: ["backend", "data_engineering"],
   analysis: null,
