@@ -5,6 +5,24 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+Feature `008-profile-analysis`.
+
+### Upgrade order
+1. Back up the database.
+2. Run `uv run python -m src.scripts.create_tables`. This adds two tables, an enum and their indexes; on a 0.8.0 database nothing else changes.
+3. No new settings are required; `SCALEDOWN_API_KEY` is already used by 0.8.0.
+
+### Added
+- Profile analysis page at `/app/profile/analysis` and a Profile analysis entry on My profile. It provides per-field feedback, strengths and steps that lead to Edit profile or Skills and back; students can hide a step.
+- Analysis input includes studies, fields, position types, skills, projects, languages and About. Contacts and links in typed text are masked; name, contacts, links, city and CV are never sent.
+- Analyses are marked out of date after profile or skill edits and can be updated manually. Limit: 5 per rolling 24 hours, counted separately from CV skills; at least 5 saved skills are required.
+
+### Changed
+- Skills save accepts optional `keep_suggestions`.
+- Skills aside is denser: no CV file line, compact waiting state, one action row and more room for suggestions.
+
 ## [0.8.0] - 2026-11-29
 
 Feature `007-cv-skills`.
@@ -181,7 +199,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.5.0...v0.6.0

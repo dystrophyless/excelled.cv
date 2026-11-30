@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.8.0-2f6bff)
+![Version](https://img.shields.io/badge/version-0.9.0-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.9.0** | Profile analysis: AI feedback per field, guided steps to profile sections or skills, and strengths; 5 analyses per rolling 24 hours |
 | **0.8.0** | CV skills: find skills in the PDF CV, review and save them, or add them by hand; CV uploads are PDF only |
 | **0.7.0** | Student CV: upload, download, replace and remove one private PDF or DOCX |
 | **0.6.0** | Public landing page; the role is chosen explicitly at the start of sign-up |
@@ -62,6 +63,10 @@ matching. See [CHANGELOG.md](CHANGELOG.md).
 - Skills can also be added and removed by hand (up to 30, 40 characters each, with suggestions of known skills). My profile shows them.
 - Limits: 5 analyses per rolling 24 hours, CV of at most 10 pages. Password-protected, unreadable or too long PDFs are refused before sending and not counted.
 - Replacing or removing the CV clears its suggestions; saved skills stay.
+
+**Profile analysis** (`specs/008-profile-analysis`)
+- AI feedback per profile field, guided steps to edit a profile section or add a skill, and strengths. Typed contacts and links are masked; names, contacts, links, city and CV are never sent.
+- Uses the existing `SCALEDOWN_API_KEY`; limited to 5 analyses per rolling 24 hours.
 
 **Student opportunities** (`specs/004-student-opportunities`)
 - One list of active internships, vacancies and research opportunities, with a details page for each.
