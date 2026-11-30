@@ -25,7 +25,10 @@ class AnalysisAnswer:
 
 
 def _text(value: object, limit: int) -> str | None:
-    cleaned = normalize(value) if isinstance(value, str) else ''
+    # NFC can take superlinear time on long runs of combining marks.
+    if not isinstance(value, str) or len(value) > 4 * limit:
+        return None
+    cleaned = normalize(value)
     return cleaned if 1 <= len(cleaned) <= limit else None
 
 

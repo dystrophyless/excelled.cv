@@ -1,10 +1,10 @@
 """Wire schemas for the student profile analysis API."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, field_serializer
 
 from src.catalog.enums import VacancyField
 from src.profile_analysis.models import ProfileAnalysisOutcome
@@ -28,6 +28,7 @@ class MutationIn(BaseModel):
 
 class StartIn(MutationIn):
     expected_made_at: WireDatetime | None
+    auto: bool = False
 
 
 class HiddenIn(MutationIn):
@@ -97,3 +98,7 @@ class StateOut(BaseModel):
     run: RunOut
     limits: LimitsOut
     now: datetime
+
+    @field_serializer('now', when_used='json')
+    def serialize_now(self, value: datetime) -> str:
+        return value.astimezone(UTC).isoformat(timespec='microseconds').replace('+00:00', 'Z')

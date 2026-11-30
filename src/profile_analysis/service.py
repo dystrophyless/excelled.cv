@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 from pydantic import SecretStr
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -71,6 +71,7 @@ class ProfileAnalysisService:
 
     async def start(
         self, db: AsyncSession, profile_id: int, account_id: int, expected_made_at: datetime | None, key: SecretStr,
+        *, auto: bool = False,
     ) -> dict | None:
         await self._check_complete(db, profile_id)
         now = self.clock()
@@ -91,6 +92,15 @@ class ProfileAnalysisService:
         made_at = await db.scalar(select(ProfileAnalysis.made_at).where(ProfileAnalysis.profile_id == profile_id))
         if expected_made_at != made_at:
             await refuse('analysis_changed')
+        if auto:
+            failed = select(runs.id).where(
+                runs.profile_id == profile_id, runs.finished_at.is_not(None),
+                runs.outcome.in_((Outcome.failed, Outcome.unavailable)),
+            )
+            if made_at is not None:
+                failed = failed.where(runs.finished_at > made_at)
+            if await db.scalar(select(exists(failed))):
+                await refuse('analysis_changed')
         remaining, resets_at = await repository.allowance(db, profile_id, now)
         if remaining == 0:
             await refuse('analysis_limit', resets_at=resets_at)
@@ -109,7 +119,7 @@ class ProfileAnalysisService:
             db.add(runs(id=job.id, profile_id=profile_id, started_at=started, deadline_at=job.deadline_at))
             await db.commit()
             try:
-                return await repository.read_state(profile_id, account_id=account_id, available=True, now=self.clock())
+                return await repository.read_state(profile_id, account_id=account_id, available=True, clock=self.clock)
             finally:
                 worker = self._run(job, key)
                 try:
@@ -139,11 +149,14 @@ class ProfileAnalysisService:
         inputs = None
         result = client.AnalysisResult(Outcome.failed)
         try:
-            inputs = await self._claim(job)
-            if inputs is None:
+            claim = await self._claim(job, key)
+            if claim is None:
                 return
-            result = await client.analyze(inputs.payload, key, job.deadline_at, now=self.clock,
-                                          run_id=job.id, transport=self.transport)
+            inputs, request = claim
+            result = await client.analyze(
+                request, job.deadline_at, fields=inputs.payload['fields'], skills=inputs.raw_skills,
+                now=self.clock, run_id=job.id, transport=self.transport,
+            )
         except Exception as exc:
             _LOG.warning('Profile analysis %s failed: %s', job.id, type(exc).__name__)
         try:
@@ -151,7 +164,7 @@ class ProfileAnalysisService:
         except Exception as exc:
             _LOG.warning('Profile analysis %s could not finish: %s', job.id, type(exc).__name__)
 
-    async def _claim(self, job: Job) -> AnalysisInputs | None:
+    async def _claim(self, job: Job, key: SecretStr) -> tuple[AnalysisInputs, httpx.Request] | None:
         async with SessionMaker.begin() as db:
             if not await repository.lock_profile(db, job.profile_id):
                 return None
@@ -160,36 +173,42 @@ class ProfileAnalysisService:
                 return None
             now = self.clock()
             outcome = None
-            inputs = None
+            inputs = request = None
             if job.deadline_at - now < _CLAIM_MARGIN:
                 outcome = Outcome.failed
             elif await repository.skills_count(db, job.profile_id) < repository.MIN_SKILLS:
                 outcome = Outcome.incomplete
             else:
                 inputs = await read_inputs(db, job.profile_id, now)
-                remaining, _ = await repository.allowance(db, job.profile_id, self.clock())
+                if inputs is not None:
+                    try:
+                        request = client.prepare_request(inputs.payload, key)
+                    except (ValueError, TypeError) as exc:
+                        _LOG.warning('Profile analysis %s request rejected: %s', job.id, type(exc).__name__)
                 # Allowance excludes this unclaimed run. Its dispatch would consume one slot.
+                remaining, _ = await repository.allowance(db, job.profile_id, self.clock())
                 now = self.clock()
-                if inputs is None or remaining == 0 or job.deadline_at - now < _CLAIM_MARGIN:
+                if request is None or remaining == 0 or job.deadline_at - now < _CLAIM_MARGIN:
                     outcome = Outcome.failed
             statement = update(ProfileAnalysisRun).where(*unclaimed)
             if outcome is not None:
                 await db.execute(statement.values(finished_at=min(now, job.deadline_at), outcome=outcome))
                 return None
+            assert inputs is not None and request is not None
             await db.execute(statement.values(sent_at=now))
-            return inputs
+            return inputs, request
 
     async def _finish(self, job: Job, result: client.AnalysisResult, inputs: AnalysisInputs | None) -> None:
         async with SessionMaker.begin() as db:
             if not await repository.lock_profile(db, job.profile_id):
                 return
             now = self.clock()
-            values = dict(finished_at=now, outcome=result.outcome)
-            if result.connect_error:
-                values['sent_at'] = None
+            if result.confirmed_unsent:
+                # Refund only our own claim, even when another POST has already retired it.
+                await db.execute(update(ProfileAnalysisRun).where(ProfileAnalysisRun.id == job.id).values(sent_at=None))
             finished = await db.scalar(update(ProfileAnalysisRun).where(
                 *_unfinished(job), ProfileAnalysisRun.deadline_at > now,
-            ).values(**values).returning(ProfileAnalysisRun.id))
+            ).values(finished_at=now, outcome=result.outcome).returning(ProfileAnalysisRun.id))
             if finished is not None and result.outcome == Outcome.done:
                 assert inputs is not None and result.answer is not None
                 saved = dict(made_at=now, fingerprint=inputs.fingerprint, notes=result.answer.notes,

@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from src.profile_analysis import answer as module
 from src.profile_analysis.answer import InvalidAnswer, parse_answer
 
 STRENGTH = {'title': 'You built a bot', 'reason': 'Your project used Python.'}
@@ -89,3 +90,22 @@ def test_notes_matched_in_profile_order_with_first_winning():
         {'field': 'frontend', 'shown': None, 'missing': 'Add project details.'},
     ]
     assert answer.improvements[0]['section'] == 'looking_for'
+
+
+def test_overlong_raw_values_are_dropped_before_normalization(monkeypatch):
+    normalize = module.normalize
+    oversized = 'a' + '\u0301\u0316' * 1_000
+
+    def bounded(value):
+        assert len(value) <= 4 * 160
+        return normalize(value)
+
+    monkeypatch.setattr(module, 'normalize', bounded)
+    padded = 'A' + ' ' * (4 * 80 - 1)
+    result = parse(
+        notes=[{'field': 'Backend', 'shown': oversized, 'missing': padded}], fields=['Backend'],
+        strengths=[STRENGTH | {'title': oversized}, STRENGTH | {'reason': oversized}, STRENGTH],
+        improvements=[skill(oversized, 'Try another skill'), STEP],
+    )
+    assert result.notes == [{'field': 'backend', 'shown': None, 'missing': 'A'}]
+    assert result.dropped == (0, 2, 1)

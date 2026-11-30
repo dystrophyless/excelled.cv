@@ -8,7 +8,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from src.profile_analysis.client import analyze
+from src.profile_analysis.client import analyze, prepare_request
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from tests.profile_analysis.test_inputs import NOW, PRIVATE, read_inputs, seeded_profile  # noqa: F401
 
@@ -32,9 +32,9 @@ def envelope(arguments):
     return json.dumps({'choices': [{'message': {'tool_calls': [{'function': {'arguments': arguments}}]}}]}).encode()
 
 
-async def call(payload, handler, *, key=KEY, seconds=60):
-    return await analyze(payload, key, NOW + timedelta(seconds=seconds), now=lambda: NOW,
-                         transport=httpx.MockTransport(handler))
+async def call(payload, handler, *, seconds=60):
+    return await analyze(prepare_request(payload, KEY), NOW + timedelta(seconds=seconds), now=lambda: NOW,
+                         fields=payload['fields'], skills=payload['skills'], transport=httpx.MockTransport(handler))
 
 
 @pytest.fixture
@@ -74,7 +74,7 @@ async def test_request_and_filter(payload):
         return httpx.Response(200, stream=Stream(envelope(json.dumps(ARGUMENTS))))
 
     result = await call(payload, handler)
-    assert request_count == 1 and result.outcome == Outcome.done and not result.connect_error
+    assert request_count == 1 and result.outcome == Outcome.done and not result.confirmed_unsent
     assert result.answer.notes == [{'field': 'backend', 'shown': 'You list SQL.', 'missing': None},
                                    {'field': 'design', 'shown': None, 'missing': None}]
     assert result.answer.improvements[0]['id'] == 's1'
@@ -86,7 +86,7 @@ async def test_request_and_filter(payload):
 ])
 async def test_status_only(payload, status, expected):
     result = await call(payload, lambda _: httpx.Response(status, content=b'not JSON'))
-    assert (result.outcome, result.answer, result.connect_error) == (expected, None, False)
+    assert (result.outcome, result.answer, result.confirmed_unsent) == (expected, None, False)
 
 
 @pytest.mark.parametrize(('error', 'sent', 'confirmed'), [
@@ -101,7 +101,7 @@ async def test_failure_logged_by_type_only(payload, caplog, error, sent, confirm
 
     with caplog.at_level(logging.WARNING):
         result = await call(payload, handler)
-    assert (result.outcome, result.answer, result.connect_error) == (Outcome.failed, None, confirmed)
+    assert (result.outcome, result.answer, result.confirmed_unsent) == (Outcome.failed, None, confirmed)
     assert error.__name__ in caplog.text and 'confidential' not in caplog.text and KEY.get_secret_value() not in caplog.text
     assert all(value not in caplog.text for value in PRIVATE)
 
@@ -110,7 +110,7 @@ async def test_failure_logged_by_type_only(payload, caplog, error, sent, confirm
                                   envelope(json.dumps(ARGUMENTS | {'improvements': []}))])
 async def test_malformed_or_unusable_answer(payload, body):
     result = await call(payload, lambda _: httpx.Response(200, stream=Stream(body)))
-    assert (result.outcome, result.answer, result.connect_error) == (Outcome.failed, None, False)
+    assert (result.outcome, result.answer, result.confirmed_unsent) == (Outcome.failed, None, False)
 
 
 @pytest.mark.parametrize('encoding', ['identity', 'gzip', 'br'])
@@ -118,7 +118,7 @@ async def test_bounded_reader(payload, encoding):
     body = b'z' * 1_000_001
     raw = gzip.compress(body) if encoding == 'gzip' else body
     result = await call(payload, lambda _: httpx.Response(200, headers={'content-encoding': encoding}, stream=Stream(raw)))
-    assert result.outcome == Outcome.failed and not result.connect_error
+    assert result.outcome == Outcome.failed and not result.confirmed_unsent
 
 
 @pytest.mark.parametrize('phase', ['connect', 'read'])
@@ -135,13 +135,12 @@ async def test_whole_call_timeout(payload, phase):
 
     async with asyncio.timeout(2):
         result = await call(payload, handler, seconds=3.03)
-    assert result.outcome == Outcome.failed and not result.connect_error
+    assert result.outcome == Outcome.failed and not result.confirmed_unsent
 
 
-async def test_never_dispatches_without_key_or_budget(payload):
+async def test_never_dispatches_without_budget(payload):
     def unexpected(_):
         pytest.fail('must not dispatch')
 
-    assert (await call(payload, unexpected, key=None)).outcome == Outcome.unavailable
-    assert (await call(payload, unexpected, seconds=3)).outcome == Outcome.failed
-    assert (await call(payload | {'about': 'é' * 33_000}, unexpected)).outcome == Outcome.failed
+    result = await call(payload, unexpected, seconds=3)
+    assert result.outcome == Outcome.failed and result.confirmed_unsent

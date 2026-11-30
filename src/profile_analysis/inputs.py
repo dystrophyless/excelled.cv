@@ -24,8 +24,12 @@ from src.vacancies.models import SkillKind, Vacancy, VacancySkill
 
 _EMAIL = r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+"
 _URL_CHARS = r"[^\s<>\"'\[\]]"
-_URL = rf"(?<![\w@])(?:(?:[a-z][\w+.-]*://|mailto:|tel:|www\.){_URL_CHARS}+|(?:[\w-]+\.)+[a-z]{{2,}}/{_URL_CHARS}*)"
-_PHONE_SEPARATORS = r"[ ()\[\]-]"
+_BRACKETED_HOST = rf"(?:{_URL_CHARS}*@)?\[[^\s<>\"'\[\]/]+\]"
+_URL = (
+    rf"(?<![\w@])(?:[a-z][\w+.-]*://(?:{_BRACKETED_HOST}{_URL_CHARS}*|{_URL_CHARS}+)"
+    rf"|(?:mailto:|tel:|www\.){_URL_CHARS}+|(?:[\w-]+\.)+[a-z]{{2,}}/{_URL_CHARS}*)"
+)
+_PHONE_SEPARATORS = r"[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000()\[\]-]"
 _PHONE = rf"(?<![\w.+-])\+?[\[(]?(?=(?:\d{_PHONE_SEPARATORS}*){{6}}\d)\d(?:\d|{_PHONE_SEPARATORS})*\d[\])]?(?![\w+-]|\.\d)"
 _HANDLE = r"(?<![\w@])@\w+(?:[.-]\w+)*"
 _CONTACT_PATTERNS = (('link', _URL), ('email', _EMAIL), ('phone', _PHONE), ('handle', _HANDLE))
@@ -60,6 +64,7 @@ class AnalysisPayload(ProfileData):
 class AnalysisInputs:
     payload: AnalysisPayload
     fingerprint: str
+    raw_skills: tuple[str, ...]
 
 
 def compact_json(value: object, *, sort_keys: bool = False) -> str:
@@ -117,6 +122,10 @@ def build_inputs(
     pattern = _mask_pattern(private) if private else _CONTACTS
     payload: AnalysisPayload = {
         **data,
+        'university': _mask(university, pattern),
+        'major': _mask(major, pattern),
+        'skills': [_mask(skill, pattern) for skill in skills],
+        'languages': [f'{_mask(name, pattern)} {LABELS[level]}' for name, level in languages],
         'about': _mask(about, pattern) if about is not None else None,
         'projects': [
             {'title': _mask(project['title'], pattern),
@@ -125,7 +134,7 @@ def build_inputs(
         ],
         'demand': {LABELS[field]: demand.get(field, []) for field in ordered_fields},
     }
-    return AnalysisInputs(payload, fingerprint)
+    return AnalysisInputs(payload, fingerprint, tuple(skills))
 
 
 async def read_inputs(db: AsyncSession, profile_id: int, now: datetime, *, include_demand: bool = True) -> AnalysisInputs | None:

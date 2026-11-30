@@ -1,5 +1,5 @@
+import json
 from datetime import datetime, timedelta
-
 from types import SimpleNamespace
 
 import httpx
@@ -7,8 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
-
-from tests.profile_analysis.conftest import BASE, error, reply, run_once, run_row
+from tests.profile_analysis.conftest import BASE, error, reply, run_once, run_row, save_profile, settle
 
 
 async def test_first_run_persists_a_result_and_counts_one_dispatch(analyst, runner):
@@ -94,6 +93,9 @@ async def test_limit_and_delayed_dispatch_across_pruning_cutoff(analyst, runner,
     '{"account_id":"1","expected_made_at":null}', '{"account_id":1}',
     '{"account_id":1,"expected_made_at":123}', '{"account_id":1,"expected_made_at":"1234567890"}',
     '{"account_id":1,"expected_made_at":"2026-11-30T12:00:00"}',
+    '{"account_id":1,"expected_made_at":null,"auto":"true"}',
+    '{"account_id":1,"expected_made_at":null,"auto":1}',
+    '{"account_id":1,"expected_made_at":null,"auto":null}',
     '{"account_id":1,"expected_made_at":null,"extra":"discarded"}',
 ])
 async def test_post_malformed_is_sanitized(analyst, runner, body):
@@ -109,3 +111,56 @@ async def test_no_key_before_completeness(make_analyst, runner, db, monkeypatch)
     state = await analyst.get()
     assert not state['run']['available'] and not state['complete'] and state['run']['remaining'] == 5
     assert await db.scalar(select(ProfileAnalysisRun.id)) is None and not runner.calls
+
+
+
+@pytest.mark.parametrize(('status', 'outcome'), [(500, 'failed'), (403, 'unavailable')])
+@pytest.mark.parametrize('has_saved', [False, True])
+async def test_delayed_auto_request_cannot_retry_a_failure(analyst, runner, db, status, outcome, has_saved):
+    expected = None
+    if has_saved:
+        _, saved = await run_once(analyst, runner)
+        expected = saved['analysis']['made_at']
+        runner.clock.advance(seconds=1)
+    runner.handler = lambda _: httpx.Response(status)
+    assert (await analyst.start(expected, auto=True)).status_code == 202
+    await settle(runner)
+    current = await analyst.get()
+    assert current['run']['last']['outcome'] == outcome
+    detail = error(await analyst.start(expected, auto=True), 409, 'analysis_changed', state=True)
+    assert detail['state'] == current
+    count = len(runner.calls)
+    assert count == 1 + has_saved
+    assert await db.scalar(select(func.count()).select_from(ProfileAnalysisRun)) == count
+    await db.rollback()
+    runner.handler = lambda _: reply()
+    runner.clock.advance(seconds=1)
+    assert (await analyst.start(expected, auto=False)).status_code == 202
+    await settle(runner)
+    assert (await analyst.get())['run']['last']['outcome'] == 'done'
+    assert len(runner.calls) == count + 1
+
+
+async def test_transport_masks_every_student_typed_string_and_matches_raw_saved_skills(make_analyst, runner):
+    skill = 'Mail skill@example.test'
+    analyst = await make_analyst(names=[skill, 'Python 3.13', 'C#', 'Node.js', 'SQL'])
+    await save_profile(
+        analyst, university='College @college', major='Course +1\u00a0(202)\u202f555\u20090123',
+        projects=[{'title': 'See https://[2001:db8::1]:8443/demo', 'description': 'See www.example.test/path'}],
+        languages=[{'language': 'English @tutor', 'level': 'fluent'}],
+        about='Since 2025, GPA 3.67. See sample.test/path or mail about@example.test.',
+    )
+    step = {'kind': 'skill', 'title': 'Try Docker', 'reason': 'Not listed.', 'skill': 'Docker'}
+    runner.handler = lambda _: reply({
+        'notes': [], 'strengths': [{'title': 'Lists SQL', 'reason': 'SQL is listed.'}],
+        'improvements': [step | {'title': 'Try saved skill', 'skill': skill}, step],
+    })
+    _, state = await run_once(analyst, runner)
+    payload = json.loads(json.loads(runner.calls[0].content)['messages'][1]['content'])
+    assert payload['university'] == 'College [link]'
+    assert payload['major'] == 'Course [phone]'
+    assert payload['skills'] == ['Mail [email]', 'Python 3.13', 'C#', 'Node.js', 'SQL']
+    assert payload['projects'] == [{'title': 'See [link]', 'description': 'See [link]'}]
+    assert payload['languages'] == ['English [link] Fluent']
+    assert payload['about'] == 'Since 2025, GPA 3.67. See [link] or mail [email].'
+    assert [item['skill'] for item in state['analysis']['improvements']] == ['Docker']

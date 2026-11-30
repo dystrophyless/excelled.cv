@@ -1,5 +1,6 @@
 """Profile lock, rolling dispatch limit, and consistent API snapshots (R7–R9)."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, text
@@ -35,10 +36,12 @@ async def allowance(db: AsyncSession, profile_id: int, now: datetime) -> tuple[i
     return max(0, DAILY_ANALYSES - count), (oldest + ANALYSIS_WINDOW).astimezone(UTC) if oldest else None
 
 
-async def read_state(profile_id: int, *, account_id: int, available: bool, now: datetime) -> dict | None:
+async def read_state(profile_id: int, *, account_id: int, available: bool, clock: Callable[[], datetime]) -> dict | None:
     async with SessionMaker.begin() as db:
         await db.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
-        now = now.astimezone(UTC)
+        # SET TRANSACTION configures isolation but does not acquire the MVCC snapshot.
+        await db.execute(text('SELECT pg_current_snapshot()'))
+        now = clock().astimezone(UTC)
         inputs = await read_inputs(db, profile_id, now, include_demand=False)
         if inputs is None:
             return None

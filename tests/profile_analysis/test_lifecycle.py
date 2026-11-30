@@ -1,12 +1,16 @@
 import asyncio
-from datetime import timedelta
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 from types import SimpleNamespace
+from uuid import UUID
 
 import httpx
 import pytest
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.main import app, lifespan
+from src.profile_analysis import client, service
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
 from src.profile_analysis.service import ProfileAnalysisService
 from src.profiles.models import StudentProfile
@@ -19,9 +23,9 @@ def gate_claim(runner, monkeypatch):
     open_gate = asyncio.Event()
     claim = runner.service._claim
 
-    async def wait(job):
+    async def wait(*args):
         await open_gate.wait()
-        return await claim(job)
+        return await claim(*args)
 
     monkeypatch.setattr(runner.service, '_claim', wait)
     return open_gate.set
@@ -205,3 +209,107 @@ async def test_scheduler_failure_finishes_unsent_and_releases_slot(analyst, runn
     assert row.outcome == 'failed' and row.finished_at is not None and row.sent_at is None
     assert not runner.calls and not runner.service.tasks and not runner.service._reserved
     await run_once(analyst, runner)
+
+
+
+async def test_snapshot_clock_after_transaction_setup_and_wire_precision(analyst, runner, gate_claim, monkeypatch):
+    execute = AsyncSession.execute
+
+    async def delayed(db, statement, *args, **kwargs):
+        result = await execute(db, statement, *args, **kwargs)
+        if str(statement) == 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY':
+            runner.clock.advance(seconds=1)
+        return result
+
+    monkeypatch.setattr(AsyncSession, 'execute', delayed)
+    now = runner.clock()
+    stamp = (await analyst.get())['now']
+    assert datetime.fromisoformat(stamp) == now + timedelta(seconds=1)
+    assert stamp.endswith('.000000Z')
+    started = await analyst.start()
+    assert started.status_code == 202 and started.json()['now'].endswith('.000000Z')
+    detail = error(await analyst.start(), 409, 'analysis_running', state=True)
+    assert detail['state']['now'].endswith('.000000Z')
+    gate_claim()
+    await settle(runner)
+
+
+@pytest.mark.parametrize('delay', [58, 61])
+async def test_claim_commit_delay_aborts_without_counting(analyst, runner, db, monkeypatch, delay):
+    begin = service.SessionMaker.begin
+    first = True
+
+    @asynccontextmanager
+    async def delayed_begin():
+        nonlocal first
+        async with begin() as session:
+            yield session
+            if first:
+                first = False
+                runner.clock.advance(seconds=delay)
+
+    monkeypatch.setattr(service, 'SessionMaker', SimpleNamespace(begin=delayed_begin))
+    started, state = await run_once(analyst, runner)
+    assert not runner.calls and state['run']['remaining'] == 5
+    assert state['run']['last']['outcome'] == 'failed'
+    row = (await db.scalars(select(ProfileAnalysisRun))).one()
+    assert str(row.id) == started['run']['running']['id'] and row.sent_at is None
+
+
+async def test_expired_claim_cleanup_leaves_retired_status_and_newer_analysis(analyst, runner, db, monkeypatch):
+    claim = runner.service._claim
+    committed = asyncio.Event()
+    release = asyncio.Event()
+
+    async def wait_after_commit(*args):
+        result = await claim(*args)
+        if not committed.is_set():
+            committed.set()
+            await release.wait()
+        return result
+
+    monkeypatch.setattr(runner.service, '_claim', wait_after_commit)
+    started = await analyst.start()
+    assert started.status_code == 202
+    first = started.json()['run']['running']['id']
+    await asyncio.wait_for(committed.wait(), timeout=5)
+    older_worker, = runner.service.tasks
+    try:
+        runner.clock.advance(seconds=61)
+        started = await analyst.start()
+        assert started.status_code == 202
+        second = started.json()['run']['running']['id']
+        newer_worker, = runner.service.tasks - {older_worker}
+        await asyncio.wait_for(newer_worker, timeout=5)
+        saved = (await analyst.get())['analysis']
+        assert saved is not None
+    finally:
+        release.set()
+    await settle(runner)
+    state = await analyst.get()
+    assert state['analysis'] == saved and state['run']['last']['id'] == second
+    assert state['run']['remaining'] == 4 and len(runner.calls) == 1
+    older = await db.get(ProfileAnalysisRun, UUID(first))
+    assert older.sent_at is None and older.outcome.value == 'failed' and older.finished_at == older.deadline_at
+
+
+async def test_oversized_request_is_rejected_before_claim(analyst, runner, monkeypatch, db):
+    from sqlalchemy import event
+
+    # Force the byte-cap check without building an invalid or oversized profile.
+    monkeypatch.setattr(client, '_REQUEST_LIMIT', 1)
+    claim_updates = []
+
+    def record_claim(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith('UPDATE profile_analysis_runs SET sent_at'):
+            claim_updates.append(statement)
+
+    engine = service.SessionMaker.kw['bind'].sync_engine
+    event.listen(engine, 'before_cursor_execute', record_claim)
+    try:
+        _, state = await run_once(analyst, runner)
+    finally:
+        event.remove(engine, 'before_cursor_execute', record_claim)
+    assert not claim_updates and not runner.calls
+    assert state['run']['last']['outcome'] == 'failed' and state['run']['remaining'] == 5
+    assert (await db.scalars(select(ProfileAnalysisRun))).one().sent_at is None

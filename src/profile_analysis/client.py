@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import monotonic
@@ -79,16 +79,29 @@ _TOOL = {'type': 'function', 'function': {
 class AnalysisResult:
     outcome: Outcome
     answer: AnalysisAnswer | None = None
-    connect_error: bool = False  # Only this confirmed no-send permits clearing sent_at (R7).
+    confirmed_unsent: bool = False  # Only confirmed no-send permits clearing sent_at (R7).
+
+
+def prepare_request(payload: AnalysisPayload, key: SecretStr) -> httpx.Request:
+    body = compact_json({
+        'model': 'toolcall',
+        'messages': [{'role': 'system', 'content': SYSTEM_MESSAGE}, {'role': 'user', 'content': compact_json(payload)}],
+        'tools': [_TOOL], 'tool_choice': {'type': 'function', 'function': {'name': _TOOL_NAME}},
+    }).encode('utf-8')
+    if len(body) > _REQUEST_LIMIT:
+        raise ValueError('request too large')
+    return httpx.Request(
+        'POST', ENDPOINT, content=body,
+        headers={'x-api-key': key.get_secret_value(), 'content-type': 'application/json',
+                 'accept-encoding': 'gzip, deflate'},
+    )
 
 
 async def analyze(
-    payload: AnalysisPayload, key: SecretStr | None, deadline_at: datetime, *,
+    request: httpx.Request, deadline_at: datetime, *, fields: Sequence[str], skills: Sequence[str],
     now: Callable[[], datetime] = lambda: datetime.now(UTC), run_id: UUID | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> AnalysisResult:
-    if key is None or not key.get_secret_value():
-        return AnalysisResult(Outcome.unavailable)
     started = monotonic()
     status = None
     sending = False
@@ -99,37 +112,32 @@ async def analyze(
         if event.endswith('.send_request_headers.started'):
             sending = True
 
+    budget = (deadline_at - now()).total_seconds() - 3
+    if budget <= 0:
+        _LOG.warning('ScaleDown failure: no time left before dispatch')
+        return AnalysisResult(Outcome.failed, confirmed_unsent=True)
+
+    request.extensions['trace'] = trace
     try:
-        body = compact_json({
-            'model': 'toolcall',
-            'messages': [{'role': 'system', 'content': SYSTEM_MESSAGE}, {'role': 'user', 'content': compact_json(payload)}],
-            'tools': [_TOOL], 'tool_choice': {'type': 'function', 'function': {'name': _TOOL_NAME}},
-        }).encode('utf-8')
-        if len(body) > _REQUEST_LIMIT:
-            raise ValueError('request too large')
-        budget = (deadline_at - now()).total_seconds() - 3
-        if budget <= 0:
-            raise TimeoutError
         async with asyncio.timeout(budget):
             async with http_client(timeout=budget, transport=transport) as client:
-                async with client.stream(
-                    'POST', ENDPOINT, content=body, extensions={'trace': trace},
-                    headers={'x-api-key': key.get_secret_value(), 'content-type': 'application/json',
-                             'accept-encoding': 'gzip, deflate'},
-                ) as response:
+                response = await client.send(request, stream=True)
+                try:
                     sending = True
                     status = response.status_code
                     if status in (401, 402, 403, 404):
                         result = AnalysisResult(Outcome.unavailable)
                     elif status == 200:
                         raw = await read(response)
+                finally:
+                    await response.aclose()
         if status == 200:
             arguments = json.loads(raw)['choices'][0]['message']['tool_calls'][0]['function']['arguments']
-            answer = parse_answer(arguments, fields=payload['fields'], skills=payload['skills'])
+            answer = parse_answer(arguments, fields=fields, skills=skills)
             result = AnalysisResult(Outcome.done, answer)
     except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
         _LOG.warning('ScaleDown failure: %s', type(exc).__name__)
-        result = AnalysisResult(Outcome.failed, connect_error=not sending)
+        result = AnalysisResult(Outcome.failed, confirmed_unsent=not sending)
     except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, IndexError, RecursionError, zlib.error) as exc:
         _LOG.warning('ScaleDown failure: %s', type(exc).__name__)
         result = AnalysisResult(Outcome.failed)

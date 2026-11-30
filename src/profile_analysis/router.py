@@ -41,7 +41,7 @@ def _service(request: Request) -> ProfileAnalysisService:
 async def _state(request: Request, profile_id: int, account_id: int) -> StateOut:
     key = settings.scaledown_api_key
     snapshot = await repository.read_state(profile_id, account_id=account_id,
-                                           available=bool(key and key.get_secret_value()), now=_service(request).clock())
+                                           available=bool(key and key.get_secret_value()), clock=_service(request).clock)
     if snapshot is None:
         raise profile_required(PROFILE_MESSAGE)
     return StateOut.model_validate(snapshot)
@@ -94,7 +94,9 @@ async def start_analysis(request: Request, account: Student, profile_id: Profile
         key = settings.scaledown_api_key
         if not key or not key.get_secret_value():
             raise Refused('analysis_unavailable')
-        snapshot = await _service(request).start(db, profile_id, account_id, body.expected_made_at, key)
+        snapshot = await _service(request).start(
+            db, profile_id, account_id, body.expected_made_at, key, auto=body.auto,
+        )
         if snapshot is None:
             raise Refused('student_profile_required')
         return snapshot
