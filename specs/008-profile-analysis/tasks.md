@@ -123,7 +123,7 @@ reload shows the same; a step leads to Edit profile or Skills and back; hide a s
   behave exactly as 0.8.0 (all existing save tests unchanged); `true` with an overlapping suggestion deletes only that one
   and bumps the version, without overlap keeps all and does not bump; new suggestions arriving while editing are kept;
   `"true"` string → 422; `skills_changed` and the 30-skill limit unchanged
-- [ ] T011 [US1] (ui-builder) `frontend/src/features/profile-analysis/{api,hooks}.ts` and `ProfileAnalysisPage.tsx`, route
+- [X] T011 [US1] (ui-builder) `frontend/src/features/profile-analysis/{api,hooks}.ts` and `ProfileAnalysisPage.tsx`, route
   `/app/profile/analysis` under the student layout and profile guard in `frontend/src/app/router.tsx`: wire ui-spec S2 (load,
   load error, session ended, running with both loader phases and the 15 s line, also when a run is already active at mount;
   polling every 1.5 s while running also in a background tab; refetch on focus and once at `resets_at`; result, failed,
@@ -133,12 +133,12 @@ reload shows the same; a step leads to Edit profile or Skills and back; hide a s
   **and** router state `fromEntry`, consumed synchronously with a ref guard, `expected_made_at` on every POST); Hide / Undo /
   Show again per R11 (serialized full-set PUTs, optimistic overlay until settled, rollback to server `state`, Undo bound to
   `made_at` + id); notes always from the stored analysis; focus and live region per ui-spec; snake_case mapped to `model.ts`
-- [ ] T012 [US1] (ui-builder) S1 in `frontend/src/features/profiles/StudentProfilePage.tsx`: pass `analysis` to
+- [X] T012 [US1] (ui-builder) S1 in `frontend/src/features/profiles/StudentProfilePage.tsx`: pass `analysis` to
   `StudentProfileView` (button beside Edit profile; navigates with `?start=1` and router state `{fromEntry: true}` only when
   `entryStarts`; an analysis load error leaves the rest of My profile usable); default analysis mocks in
   `frontend/e2e/support/profiles-api.ts` so `profiles.spec.ts`, `cv.spec.ts`, `skills.spec.ts` and `opportunities.spec.ts`
   keep working
-- [ ] T013 [US1] (ui-builder) Round trip per research R12: the analysis page builds `/app/profile/analysis?step=&made=` with
+- [X] T013 [US1] (ui-builder) Round trip per research R12: the analysis page builds `/app/profile/analysis?step=&made=` with
   URL APIs; `StudentProfileEditPage.tsx` accepts `back` (exact-path validation), back label "Profile analysis", scrolls to
   `#section`, successful Save → return path + `edited=<section>`, Back/Cancel → return path only; `SkillsPage.tsx` /
   `useSkillsPage.ts` accept `?add=&back=` (seed the skill once after the signed-in account's state loaded; already saved →
@@ -147,11 +147,11 @@ reload shows the same; a step leads to Edit profile or Skills and back; hide a s
   analysis page derives "added" from the skills query and "edited" from sessionStorage keyed by account + `made_at`, focuses
   `li#step-{id}` only when `made` matches, else the tray heading; one toast "Saved"; Choose fields and Add skills carry
   `back` without `step`
-- [ ] T014 [US1] (ui-builder) The approved 007 Skills aside density in the real page (no CV file line, compact waiting, one
+- [X] T014 [US1] (ui-builder) The approved 007 Skills aside density in the real page (no CV file line, compact waiting, one
   action row with the count, Search again in the footer) and the 7 broken assertions in `frontend/e2e/skills.spec.ts` (lines
   93, 94, 110, 111, 239, 298, 1154: `skills-file`, "Found in your CV", "Not saved") rewritten to the approved design, not
   deleted
-- [ ] T015 [US1] (ui-builder) `frontend/e2e/profile-analysis.spec.ts` + `frontend/e2e/support/profile-analysis-api.ts`: entry →
+- [X] T015 [US1] (ui-builder) `frontend/e2e/profile-analysis.spec.ts` + `frontend/e2e/support/profile-analysis-api.ts`: entry →
   auto-start → running (both phases; reload continues, no second POST; StrictMode posts once) → result; copied `?start=1`
   without router state does not send; run already active at mount; done, failed, busy, unavailable (key and provider),
   limit, limit after a failed fifth run (reset time shown); lost POST response → GET, no retry; step → Skills (skill

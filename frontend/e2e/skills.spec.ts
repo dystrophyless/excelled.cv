@@ -4,6 +4,7 @@ import { account, mockSignOut, signedInAs as signedIn } from "./support/auth-api
 import { mockProfileCatalog, mockStudentProfile, studentProfileFixture } from "./support/profiles-api";
 import { cvFixture, cvServer } from "./support/cv-api";
 import { mockOpportunities } from "./support/opportunities-api";
+import { stateFixture as analysisState } from "./support/profile-analysis-api";
 import { skillsServer, skillsCvFixture, stateFixture, T0, type ApiOutcome, type ApiSkillsState } from "./support/skills-api";
 
 /*
@@ -87,11 +88,13 @@ test.describe("states of the page", () => {
     await expect(page).toHaveURL(/\/app\/profile$/);
   });
 
-  test("a CV and no suggestions: the file, the notice beside Find skills, saved skills as chips", async ({ page }) => {
+  test("a CV and no suggestions: no CV file line, the notice beside Find skills, saved skills as chips", async ({ page }) => {
     const errors = trackConsoleErrors(page);
     await open(page, { skills: ["Python", "SQL"] });
-    await expect(page.getByTestId("skills-file")).toContainText("Maya_Akhmetova_CV.pdf");
-    await expect(page.getByTestId("skills-file")).toContainText("PDF · 482 KB · Uploaded 25 Nov 2026");
+    // aside density (2026-11-30): the panel names no file, size or date; the CV lives on My profile
+    await expect(page.getByTestId("skills-find")).not.toContainText("Maya_Akhmetova_CV.pdf");
+    await expect(page.getByTestId("skills-find")).not.toContainText("482 KB");
+    await expect(page.getByTestId("skills-file")).toHaveCount(0);
     await expect(page.getByTestId("skills-how")).toContainText("Choose which skills to keep. Nothing is added to your profile until you save.");
     await expect(page.getByTestId("skills-notice")).toHaveText(
       "Your CV will be sent to an external AI service to find your skills. By selecting Find skills, you agree.",
@@ -105,10 +108,14 @@ test.describe("states of the page", () => {
     expect(errors).toEqual([]);
   });
 
-  test("suggestions waiting: Found in your CV with Not saved chips; Search again is folded; saved skills stay saved", async ({ page }) => {
+  test("suggestions waiting: one head row with the count and both actions; Search again is folded; saved skills stay saved", async ({ page }) => {
     await open(page, { skills: ["Python"], suggestions: SUGGESTED });
-    await expect(page.getByRole("heading", { name: "Found in your CV" })).toBeVisible();
-    await expect(page.getByTestId("skills-suggestions")).toContainText("Not saved");
+    // aside density: no "Found in your CV" heading, no "Not saved" tag, no hint; the panel is titled "From your CV"
+    await expect(page.getByRole("heading", { name: "From your CV" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Found in your CV" })).toHaveCount(0);
+    await expect(page.getByTestId("skills-suggestions")).not.toContainText("Not saved");
+    await expect(page.getByTestId("skills-suggestions").getByRole("button", { name: "Select all" })).toBeVisible();
+    await expect(page.getByTestId("skills-suggestions").getByRole("button", { name: "Dismiss all" })).toBeVisible();
     for (const name of SUGGESTED) await expect(page.getByRole("button", { name: `Add ${name}`, exact: true })).toBeVisible();
     await expect(page.getByTestId("skills-picked-count")).toHaveText("0 of 5 in your list");
     await expect(page.getByTestId("skills-list").getByRole("listitem")).toHaveCount(1); // nothing preselected
@@ -236,7 +243,7 @@ test.describe("find skills", () => {
     server.elsewhere({ cv: skillsCvFixture({ id: "cv-2", file_name: "Maya_Akhmetova_CV_2026.pdf" }) });
     server.failStart("cv-changed");
     await find(page).click();
-    await expect(page.getByTestId("skills-file")).toContainText("Maya_Akhmetova_CV_2026.pdf");
+    await expect(page.getByTestId("skills-file")).toHaveCount(0); // the panel names no file
     await expect(page.getByTestId("skills-waiting")).toHaveCount(0);
     await expect(find(page)).toBeEnabled();
   });
@@ -295,7 +302,7 @@ test.describe("outcomes", () => {
       const alert = page.getByTestId("skills-outcome");
       await expect(alert).toHaveAttribute("data-outcome", c.outcome);
       await expect(alert).toContainText(c.title);
-      await expect(page.getByTestId("skills-file")).toContainText("Maya_Akhmetova_CV.pdf");
+      await expect(page.getByTestId("skills-file")).toHaveCount(0); // the outcome says "Your CV", no file name
       await expect(page.getByTestId("skills-list")).toContainText("Python");
       await expect(page.getByTestId("skills-how")).toHaveCount(0); // the document is not shown with an outcome
       if (c.foot === "replace") {
@@ -1151,7 +1158,8 @@ test.describe("session and account", () => {
 
     await page.goto("/app/profile/skills");
     await expect(page.getByTestId("skills-list")).toContainText("Python-A-Only");
-    await expect(page.getByTestId("skills-file")).toContainText("A_private_CV.pdf");
+    await expect(page.getByTestId("skills-find")).not.toContainText("A_private_CV.pdf"); // no file name in the panel
+    await expect(page.getByTestId("skills-card")).toBeVisible();
 
     await page.getByTestId("account-menu").click();
     await page.getByRole("menuitem", { name: /log out|sign out/i }).click();
@@ -1369,6 +1377,9 @@ test.describe("the account changes on the same tab", () => {
       if (expired) return r.fulfill(json({ detail: { code: "not_signed_in", message: "x" } }, 401));
       return r.fulfill(json(stateFixture({ skills: ["Python-A-Only"], cv: skillsCvFixture({ file_name: "A_private_CV.pdf" }) })));
     });
+    // 008: My profile also reads the profile analysis of whoever is signed in (the entry's target)
+    await page.route(/\/api\/student\/profile-analysis(\?.*)?$/, (r) =>
+      r.fulfill(json(analysisState({ account_id: current?.id ?? 0, complete: false, skills_count: 0, fields: [] }))));
 
     await page.goto("/app/profile");
     await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");

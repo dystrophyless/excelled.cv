@@ -1,0 +1,685 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expectNoA11yViolations, trackConsoleErrors } from "./support/a11y";
+import { signedInAs } from "./support/auth-api";
+import {
+  ACCOUNT_ID, MADE_AT, RESETS_AT, analysisFixture, analysisServer, type ApiAnalysisState,
+} from "./support/profile-analysis-api";
+import { mockProfileCatalog, studentProfileFixture, studentServer } from "./support/profiles-api";
+import { skillsServer, type ApiSkillsState } from "./support/skills-api";
+
+/*
+ * Feature 008-profile-analysis, US1 (get feedback on the profile): S1 the entry on My profile, S2 the analysis page
+ * /app/profile/analysis, and the round trip through Edit profile and Skills (ui-spec § 2; research R10–R14).
+ * The API is mocked with page.route (support/profile-analysis-api.ts); contract: specs/008-profile-analysis/contracts/.
+ * Runs on desktop and mobile. The real AI service is never called.
+ */
+
+const EMAIL = "maya@sdu.edu.kz";
+const ANALYSIS = "/app/profile/analysis";
+const MADE_MS = Date.parse(MADE_AT);
+
+const toast = (page: Page) => page.getByTestId("toast");
+const overview = (page: Page) => page.getByTestId("analysis-overview");
+const send = (page: Page) => page.getByTestId("analysis-send").getByRole("button");
+const tray = (page: Page) => page.getByRole("heading", { level: 2, name: "AI feedback on your profile" });
+const step = (page: Page, id: string) => page.locator(`#step-${id}`);
+const entry = (page: Page) => page.getByTestId("analysis-entry").locator("button, a").first();
+
+const FIVE_SKILLS = ["Python", "SQL", "Git", "FastAPI", "PostgreSQL"];
+
+type Options = { skills?: Partial<ApiSkillsState>; path?: string | null };
+
+/** A signed-in student with a profile, the analysis server in the given state, and (optionally) the skills server. */
+async function open(page: Page, initial: Partial<ApiAnalysisState> = {}, { skills, path = ANALYSIS }: Options = {}) {
+  await signedInAs(page, "student", EMAIL);
+  const profile = await studentServer(page, studentProfileFixture());
+  await mockProfileCatalog.ok(page);
+  const server = await analysisServer(page, initial);
+  const skillsApi = skills ? await skillsServer(page, skills) : undefined;
+  if (path !== null) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: "Profile analysis" })).toBeVisible();
+    await expect(overview(page).or(page.getByTestId("analysis-load-error")).or(page.getByTestId("analysis-session-ended"))).toBeVisible();
+  }
+  return { server, profile, skills: skillsApi };
+}
+
+/** Two animation frames: the state read has been rendered. */
+const rendered = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+/** My profile with the analysis state read (the entry decides its target from it). */
+async function openProfile(page: Page) {
+  const read = page.waitForResponse((r) => r.url().includes("/api/student/profile-analysis") && r.request().method() === "GET");
+  await page.goto("/app/profile");
+  await read;
+  await expect(entry(page)).toBeVisible();
+  await rendered(page);
+}
+
+async function tabTo(page: Page, target: Locator, max = 80) {
+  for (let i = 0; i < max; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error("not reachable with the keyboard");
+}
+
+async function expectNoHorizontalScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+const running = (over: Partial<NonNullable<ApiAnalysisState["run"]["running"]>> = {}) => ({ id: "run-1", started_at: "2026-12-02T09:19:55Z", sent_at: null, ...over });
+const run = (over: Partial<ApiAnalysisState["run"]> = {}): ApiAnalysisState["run"] => ({ available: true, running: null, last: null, remaining: 5, resets_at: null, ...over });
+const withAnalysis = (over: Partial<ApiAnalysisState> = {}): Partial<ApiAnalysisState> => ({ analysis: analysisFixture(), has_saved: true, ...over });
+
+/* ── S1 → S2: the first analysis starts by itself ─────────────────────────────────────────────────────── */
+
+test.describe("the first analysis from My profile", () => {
+  test("entry → auto-start → running (both phases) → result; the URL loses start; one POST", async ({ page }) => {
+    const errors = trackConsoleErrors(page);
+    const { server } = await open(page, {}, { path: null });
+    await openProfile(page);
+    await expect(page.getByTestId("analysis-entry")).not.toHaveAttribute("data-changed", /.*/);
+    await entry(page).click();
+
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(page.getByTestId("analysis-running")).toHaveAttribute("data-phase", "preparing");
+    await expect(page.getByTestId("analysis-said")).toHaveText("Analyzing your profile.");
+    await expect(overview(page)).toHaveAttribute("aria-busy", "true");
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null }]);
+
+    server.markSent();
+    await expect(page.getByTestId("analysis-running")).toHaveAttribute("data-phase", "writing", { timeout: 6000 });
+    await expectNoA11yViolations(page);
+
+    server.finish("done");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible({ timeout: 6000 });
+    await expect(overview(page)).toHaveAttribute("data-mode", "current");
+    await expect(page.getByTestId("analysis-said")).toHaveText("Analysis ready.");
+    await expect(tray(page)).toBeFocused();
+    await expect(send(page)).toHaveCount(0);
+    await expect(page.getByTestId("analysis-start")).toContainText("Add a result to your air quality dashboard");
+    await expect(page.getByTestId("analysis-strengths")).toBeVisible();
+    await expectNoA11yViolations(page);
+    await expectNoHorizontalScroll(page);
+    expect(server.posts).toHaveLength(1);
+    expect(errors).toEqual([]);
+  });
+
+  test("a reload while it runs continues the run; no second POST", async ({ page }) => {
+    const { server } = await open(page, {}, { path: null });
+    await openProfile(page);
+    await entry(page).click();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    server.finish("done");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible({ timeout: 6000 });
+    expect(server.posts).toHaveLength(1);
+  });
+
+  test("a copied ?start=1 without the entry's router state does not send", async ({ page }) => {
+    const { server } = await open(page, {}, { path: `${ANALYSIS}?start=1` });
+    await expect(overview(page)).toHaveAttribute("data-mode", "intro");
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(page.getByTestId("analysis-intro")).toHaveText("Get feedback for Backend and Data Engineering");
+    await expect(send(page)).toHaveText("Analyze profile");
+    await page.waitForTimeout(400);
+    expect(server.posts).toHaveLength(0);
+  });
+
+  test("without ?start=1 the ready state waits for Analyze profile; a click sends once with expected_made_at null", async ({ page }) => {
+    const { server } = await open(page);
+    await expect(send(page)).toHaveText("Analyze profile");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null }]);
+  });
+
+  test("the entry with a stored analysis goes to the page without ?start=1, and nothing is sent", async ({ page }) => {
+    const { server } = await open(page, withAnalysis(), { path: null });
+    await openProfile(page);
+    await entry(page).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    expect(server.posts).toHaveLength(0);
+  });
+
+  test("no start when the first run cannot start (limit, no key, incomplete): the page explains", async ({ page }) => {
+    const { server } = await open(page, { run: run({ remaining: 0, resets_at: RESETS_AT }) }, { path: null });
+    await openProfile(page);
+    await entry(page).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(page.getByTestId("analysis-limit")).toContainText("You can analyze again 3 Dec at 09:40.");
+    expect(server.posts).toHaveLength(0);
+  });
+
+  test("an analysis load error leaves My profile usable", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await studentServer(page, studentProfileFixture());
+    await mockProfileCatalog.ok(page);
+    await page.route(/\/api\/student\/profile-analysis(\?.*)?$/, (r) => r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: { code: "server_error", message: "x" } }) }));
+    await page.goto("/app/profile");
+    await expect(page.getByTestId("profile-identity")).toBeVisible();
+    await expect(entry(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit profile" }).or(page.getByRole("link", { name: "Edit profile" }))).toBeVisible();
+  });
+});
+
+/* ── S2: running, and what the tray says ────────────────────────────────────────────────────────────── */
+
+test.describe("a run that is already active", () => {
+  test("mounting during the preparing phase, then writing, then the 15 s line", async ({ page }) => {
+    const { server } = await open(page, { run: run({ running: running() }) });
+    await expect(page.getByTestId("analysis-running")).toHaveAttribute("data-phase", "preparing");
+    await expect(page.getByTestId("analysis-running")).not.toContainText("Taking longer than usual");
+    server.markSent();
+    await expect(page.getByTestId("analysis-running")).toHaveAttribute("data-phase", "writing", { timeout: 6000 });
+    await expectNoA11yViolations(page);
+  });
+
+  test("after 15 s the page says it takes longer and that the student may leave", async ({ page }) => {
+    await open(page, { run: run({ running: running({ started_at: "2026-12-02T09:19:30Z", sent_at: "2026-12-02T09:19:32Z" }) }) });
+    await expect(page.getByTestId("analysis-running")).toContainText("Taking longer than usual. You can leave this page.");
+  });
+
+  test("polling continues while the page is open and the result replaces the loader", async ({ page }) => {
+    const { server } = await open(page, { run: run({ running: running() }) });
+    const reads = server.gets.length;
+    server.finish("done");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible({ timeout: 6000 });
+    expect(server.gets.length).toBeGreaterThan(reads);
+    await expect(page.getByTestId("analysis-said")).toHaveText("Analysis ready.");
+  });
+
+  test("a run over an out-of-date result: Update analysis sends expected_made_at; the old result stays under 'Updating'", async ({ page }) => {
+    const { server } = await open(page, { analysis: analysisFixture({ out_of_date: true }), has_saved: true });
+    await expect(page.getByTestId("analysis-out-of-date")).toHaveText("Out of date");
+    await expect(send(page)).toHaveText("Update analysis");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-said")).toHaveText("Updating your analysis.");
+    await expect(overview(page)).toHaveAttribute("data-mode", "running");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: MADE_AT }]);
+    server.finish("done");
+    await expect(page.getByTestId("analysis-said")).toHaveText("Analysis updated.", { timeout: 6000 });
+    await expect(overview(page)).toHaveAttribute("data-mode", "current");
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0);
+  });
+});
+
+test.describe("what the tray says (research R14)", () => {
+  test("done: no message and no button", async ({ page }) => {
+    await open(page, withAnalysis());
+    await expect(overview(page)).toHaveAttribute("data-mode", "current");
+    await expect(page.getByTestId("analysis-failed")).toHaveCount(0);
+    await expect(send(page)).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("failed first run: the error and Try again; it never retries by itself", async ({ page }) => {
+    const { server } = await open(page, { run: run({ last: { id: "r1", outcome: "failed", finished_at: "2026-12-02T09:10:00Z" } }) });
+    await expect(page.getByTestId("analysis-failed")).toContainText("Analysis failed.");
+    await expect(send(page)).toHaveText("Try again");
+    await page.waitForTimeout(400);
+    expect(server.posts).toHaveLength(0);
+    await expectNoA11yViolations(page);
+    await send(page).click();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null }]);
+  });
+
+  test("a failed update keeps the old result and offers Try again", async ({ page }) => {
+    await open(page, {
+      analysis: analysisFixture({ out_of_date: true }), has_saved: true,
+      run: run({ last: { id: "r2", outcome: "failed", finished_at: "2026-12-02T09:15:00Z" } }),
+    });
+    await expect(page.getByTestId("analysis-failed")).toContainText("Update failed.");
+    await expect(send(page)).toHaveText("Try again");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+  });
+
+  test("busy: a neutral line and Try again", async ({ page }) => {
+    const { server } = await open(page);
+    server.failStart("busy");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-busy")).toContainText("Too many analyses are running. Try again in a minute.");
+    await expect(send(page)).toHaveText("Try again");
+    await expectNoA11yViolations(page);
+    await send(page).click();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    await expect(page.getByTestId("analysis-busy")).toHaveCount(0);
+  });
+
+  test("unavailable without a key: the message and no action", async ({ page }) => {
+    const { server } = await open(page, { run: run({ available: false }) });
+    await expect(page.getByTestId("analysis-unavailable")).toContainText("Analysis isn't available right now.");
+    await expect(send(page)).toHaveCount(0);
+    expect(server.posts).toHaveLength(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("a 503 analysis_unavailable on the click shows the same message", async ({ page }) => {
+    const { server } = await open(page);
+    server.failStart("unavailable");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-unavailable")).toBeVisible();
+    await expect(send(page)).toHaveCount(0);
+  });
+
+  test("unavailable after a provider refusal: the message and Try again; a recovered provider works", async ({ page }) => {
+    const { server } = await open(page, { run: run({ last: { id: "r3", outcome: "unavailable", finished_at: "2026-12-02T09:10:00Z" } }) });
+    await expect(page.getByTestId("analysis-unavailable")).toContainText("Analysis isn't available right now.");
+    await expect(send(page)).toHaveText("Try again");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    expect(server.posts).toHaveLength(1);
+  });
+
+  test("limit: the reset time and no button", async ({ page }) => {
+    await open(page, { run: run({ remaining: 0, resets_at: RESETS_AT }) });
+    await expect(page.getByTestId("analysis-limit")).toHaveText("You can analyze again 3 Dec at 09:40.");
+    await expect(send(page)).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("limit after a failed fifth run: the reset time wins over the failure", async ({ page }) => {
+    await open(page, { run: run({ remaining: 0, resets_at: RESETS_AT, last: { id: "r5", outcome: "failed", finished_at: "2026-12-02T09:10:00Z" } }) });
+    await expect(page.getByTestId("analysis-limit")).toContainText("3 Dec at 09:40");
+    await expect(page.getByTestId("analysis-failed")).toHaveCount(0);
+    await expect(send(page)).toHaveCount(0);
+  });
+
+  test("429 on the click adopts the state and shows the reset time", async ({ page }) => {
+    const { server } = await open(page);
+    server.failStart("limit");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-limit")).toContainText("You can analyze again 3 Dec at 09:40.");
+    await expect(send(page)).toHaveCount(0);
+  });
+
+  test("409 analysis_running: the page adopts the run and polls", async ({ page }) => {
+    const { server } = await open(page);
+    server.failStart("running");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    server.finish("done");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible({ timeout: 6000 });
+  });
+
+  test("a lost POST response is reconciled by GET and never retried", async ({ page }) => {
+    const { server } = await open(page);
+    server.failStart("lose-answer");
+    await send(page).click();
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    await page.waitForTimeout(1800);
+    expect(server.posts).toHaveLength(1);
+  });
+
+  test("a stale tab: 409 analysis_changed adopts the new analysis and does not run", async ({ page }) => {
+    const { server } = await open(page);
+    server.elsewhere({ ...withAnalysis() });
+    await send(page).click();
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    await expect(send(page)).toHaveCount(0);
+    expect(server.posts).toHaveLength(1);
+    expect(server.state.run.running).toBeNull();
+  });
+});
+
+/* ── load, session and account ──────────────────────────────────────────────────────────────────────── */
+
+test.describe("loading, errors and the account", () => {
+  test("loading shows the skeleton, never a spinner page", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await studentServer(page, studentProfileFixture());
+    await mockProfileCatalog.ok(page);
+    await analysisServer(page);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.route(/\/api\/student\/profile-analysis(\?.*)?$/, async (route) => {
+      if (route.request().method() === "GET") await gate;
+      return route.fallback();
+    });
+    await page.goto(ANALYSIS);
+    await expect(page.getByTestId("analysis-loading")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Profile analysis" })).toBeVisible();
+    release();
+    await expect(overview(page)).toBeVisible();
+    await expect(page.getByTestId("analysis-loading")).toHaveCount(0);
+  });
+
+  test("load error: Try again reads the state again", async ({ page }) => {
+    const { server } = await open(page, {}, { path: null });
+    server.failGet("server", "server"); // the query retries once
+    await page.goto(ANALYSIS);
+    await expect(page.getByTestId("analysis-load-error")).toContainText("Couldn't load your profile analysis");
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(overview(page)).toBeVisible();
+  });
+
+  test("session ended: the page says so and offers Sign in", async ({ page }) => {
+    const { server } = await open(page, {}, { path: null });
+    server.failGet("unauthorized");
+    await page.goto(ANALYSIS);
+    await expect(page.getByTestId("analysis-session-ended")).toContainText("Your session ended");
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(overview(page)).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("the session ends during a run: content is hidden and polling stops", async ({ page }) => {
+    const { server } = await open(page, { run: run({ running: running() }) });
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    server.failGet("unauthorized");
+    await expect(page.getByTestId("analysis-session-ended")).toBeVisible({ timeout: 6000 });
+    await expect(page.getByTestId("analysis-running")).toHaveCount(0);
+    const reads = server.gets.length;
+    await page.waitForTimeout(3300);
+    expect(server.gets.length).toBe(reads);
+  });
+
+  test("a State of another account is dropped: nothing of it is shown", async ({ page }) => {
+    await open(page, { account_id: 99, ...withAnalysis() });
+    await expect(page.getByTestId("analysis-load-error")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("A Telegram bot with about 900 users");
+    await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
+  });
+});
+
+/* ── hide, undo, show again ─────────────────────────────────────────────────────────────────────────── */
+
+test.describe("hiding steps", () => {
+  const FIRST = "Add a result to your air quality dashboard";
+
+  test("Hide: toast with Undo, '1 hidden', the next step takes its place; Undo restores it", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    await expect(page.getByTestId("analysis-step")).toHaveCount(4);
+    await page.getByRole("button", { name: `Hide suggestion: ${FIRST}` }).click();
+    await expect(toast(page)).toContainText("Suggestion hidden");
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    await expect(page.getByTestId("analysis-step")).toHaveCount(3);
+    await expect(page.getByTestId("analysis-start")).not.toContainText(FIRST);
+    await expect.poll(() => server.puts.length).toBe(1);
+    expect(server.puts[0]).toEqual({ account_id: ACCOUNT_ID, made_at: MADE_AT, ids: ["s1"] });
+    await expectNoA11yViolations(page);
+
+    await toast(page).getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0);
+    await expect(page.getByTestId("analysis-step")).toHaveCount(4);
+    await expect.poll(() => server.puts.length).toBe(2);
+    expect(server.puts[1].ids).toEqual([]);
+  });
+
+  test("hiding survives a reload; Show again brings every step back", async ({ page }) => {
+    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ hidden: ["s2", "s4"] }) }));
+    await expect(page.getByTestId("analysis-hidden")).toContainText("2 hidden");
+    await page.reload();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("2 hidden");
+    await page.getByRole("button", { name: "Show again" }).click();
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0);
+    await expect(page.getByTestId("analysis-step")).toHaveCount(4);
+    await expect.poll(() => server.puts.length).toBe(1);
+    expect(server.puts[0].ids).toEqual([]);
+    await page.reload();
+    await expect(page.getByTestId("analysis-step")).toHaveCount(4);
+  });
+
+  test("rapid hide, hide, undo: writes are serialized and the last local set wins", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    const release = server.hold();
+    await page.getByRole("button", { name: `Hide suggestion: ${FIRST}` }).click();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    await page.getByRole("button", { name: "Hide suggestion: Say in About what you build with" }).click();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("2 hidden");
+    await toast(page).first().getByRole("button", { name: "Undo" }).click(); // the newest toast: undo the second hide
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    release();
+    await expect.poll(() => server.state.analysis?.hidden).toEqual(["s1"]);
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    expect(server.puts.at(-1)?.ids).toEqual(["s1"]);
+    // no PUT ran at the same time as another: each carried the full set
+    for (const put of server.puts) expect(put.made_at).toBe(MADE_AT);
+  });
+
+  test("a polled snapshot during a pending hide does not undo it", async ({ page }) => {
+    const { server } = await open(page, withAnalysis({ run: run({ running: running() }) }));
+    const release = server.hold();
+    await page.getByRole("button", { name: `Hide suggestion: ${FIRST}` }).click();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    await page.waitForTimeout(3300); // two polls answer with hidden = []
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    release();
+    await expect.poll(() => server.state.analysis?.hidden).toEqual(["s1"]);
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+  });
+
+  test("a failed write rolls back to the server's state with a toast", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    server.failHidden("server");
+    await page.getByRole("button", { name: `Hide suggestion: ${FIRST}` }).click();
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0, { timeout: 6000 });
+    await expect(page.getByTestId("analysis-step")).toHaveCount(4);
+    await expect(toast(page).filter({ hasText: "Couldn't save that change" })).toBeVisible();
+  });
+
+  test("409 analysis_changed adopts the other analysis (nothing hidden there)", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    server.failHidden("changed");
+    await page.getByRole("button", { name: `Hide suggestion: ${FIRST}` }).click();
+    await expect(page.getByTestId("analysis-step")).toHaveCount(4, { timeout: 6000 });
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0);
+  });
+
+  test("Undo belongs to its analysis: after a new analysis it does nothing", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    await page.getByRole("button", { name: `Hide suggestion: ${FIRST}` }).click();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    await expect.poll(() => server.puts.length).toBe(1);
+    // another tab ran a new analysis
+    server.elsewhere({ run: run({ running: running() }) });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus"))); // back on the tab: the state is read again, the poll starts
+    await expect(page.getByTestId("analysis-running")).toHaveCount(0); // the old result stays beneath the loader
+    await expect(overview(page)).toHaveAttribute("data-mode", "running");
+    server.finish("done");
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0, { timeout: 6000 });
+    await expect(toast(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
+    expect(server.puts).toHaveLength(1);
+  });
+});
+
+/* ── steps lead to their target and back (research R12) ─────────────────────────────────────────────── */
+
+test.describe("the round trip", () => {
+  test("Review Docker in Skills → Save → back at the step with 'added'; suggestions kept", async ({ page }) => {
+    const { server, skills } = await open(page, withAnalysis(), { skills: { skills: FIVE_SKILLS, suggestions: ["Redis", "Pandas"] } });
+    await page.getByRole("button", { name: "Review Docker in Skills" }).click();
+
+    await expect(page).toHaveURL(/\/app\/profile\/skills\?add=Docker&back=/);
+    const back = new URL(page.url()).searchParams.get("back")!;
+    expect(back).toBe(`${ANALYSIS}?step=s3&made=${MADE_MS}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Skills" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
+    await expect(page.getByTestId("skills-list")).toContainText("Docker");
+    await expect(page.getByTestId("skills-bar")).toBeVisible(); // not saved yet
+    await expect(page.getByRole("button", { name: "Add Redis", exact: true })).toBeVisible(); // suggestions kept
+    await expectNoA11yViolations(page);
+
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(toast(page).filter({ hasText: /^Saved$/ })).toHaveCount(1);
+    await expect(step(page, "s3")).toHaveAttribute("data-state", "added");
+    await expect(step(page, "s3")).toBeFocused();
+    await expect(step(page, "s3")).toContainText("Docker added to Skills");
+    expect(skills!.puts).toHaveLength(1);
+    expect(skills!.puts[0]).toMatchObject({ skills: [...FIVE_SKILLS, "Docker"], keep_suggestions: true });
+    expect(skills!.state.suggestions).toEqual(["Redis", "Pandas"]);
+    expect(server.posts).toHaveLength(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("a skill that is already saved is not added again", async ({ page }) => {
+    const { skills } = await open(page, withAnalysis(), { skills: { skills: FIVE_SKILLS } });
+    skills!.elsewhere({ skills: [...FIVE_SKILLS, "Docker"], skills_version: 2 });
+    await page.getByRole("button", { name: "Review Docker in Skills" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Skills" })).toBeVisible();
+    await expect(page.getByTestId("skills-list")).toContainText("Docker");
+    await expect(page.getByTestId("skills-list").getByRole("listitem")).toHaveCount(6);
+    await expect(page.getByTestId("skills-bar")).toHaveCount(0);
+  });
+
+  test("a full list shows the normal Skills message and adds nothing", async ({ page }) => {
+    const thirty = Array.from({ length: 30 }, (_, i) => `Skill ${i + 1}`);
+    await open(page, withAnalysis(), { skills: { skills: thirty } });
+    await page.getByRole("button", { name: "Review Docker in Skills" }).click();
+    await expect(page.getByText("A profile holds up to 30 skills. Remove one to add another.")).toBeVisible();
+    await expect(page.getByTestId("skills-bar")).toHaveCount(0);
+  });
+
+  test("Back from Skills without saving returns to the step; nothing is saved and no marker is set", async ({ page }) => {
+    const { skills } = await open(page, withAnalysis(), { skills: { skills: FIVE_SKILLS } });
+    await page.getByRole("button", { name: "Review Docker in Skills" }).click();
+    await expect(page.getByTestId("skills-bar")).toBeVisible();
+    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await page.getByRole("button", { name: "Leave page" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(step(page, "s3")).toHaveAttribute("data-state", "open");
+    await expect(step(page, "s3")).toBeFocused();
+    expect(skills!.puts).toHaveLength(0);
+  });
+
+  test("Edit projects → Edit profile #projects → Save → back at the step with 'edited'", async ({ page }) => {
+    const { profile } = await open(page, withAnalysis());
+    await page.getByRole("button", { name: "Edit projects" }).click();
+
+    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#projects$/);
+    expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?step=s1&made=${MADE_MS}`);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
+    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
+    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(toast(page).filter({ hasText: /^Saved$/ })).toHaveCount(1);
+    await expect(step(page, "s1")).toHaveAttribute("data-state", "edited");
+    await expect(step(page, "s1")).toContainText("Projects edited");
+    await expect(step(page, "s1")).toBeFocused();
+    expect(profile.puts).toHaveLength(1);
+    // the marker lasts for this analysis in this session: it is still there after a reload
+    await page.reload();
+    await expect(step(page, "s1")).toHaveAttribute("data-state", "edited");
+  });
+
+  test("Back from Edit profile without saving: no marker", async ({ page }) => {
+    await open(page, withAnalysis());
+    await page.getByRole("button", { name: "Edit About" }).click();
+    await expect(page).toHaveURL(/#about$/);
+    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(step(page, "s2")).toHaveAttribute("data-state", "open");
+    await expect(step(page, "s2")).toBeFocused();
+  });
+
+  test("a stale `made` sets no marker and moves focus to the tray heading", async ({ page }) => {
+    await open(page, withAnalysis(), { path: `${ANALYSIS}?step=s1&made=${MADE_MS - 60_000}&edited=projects` });
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(step(page, "s1")).toHaveAttribute("data-state", "open");
+    await expect(tray(page)).toBeFocused();
+  });
+
+  test("an invalid step changes no focus", async ({ page }) => {
+    await open(page, withAnalysis(), { path: `${ANALYSIS}?step=%3Cb%3E&made=${MADE_MS}` });
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(tray(page)).not.toBeFocused();
+  });
+
+  test("a foreign `back` is ignored on Edit profile and on Skills", async ({ page }) => {
+    await open(page, withAnalysis(), { skills: { skills: FIVE_SKILLS }, path: null });
+    for (const bad of ["https://evil.example/app/profile/analysis", "//evil.example/app/profile/analysis", "/app/profile", "/app/profile/analysis/x", "javascript:alert(1)"]) {
+      await page.goto(`/app/profile/edit?back=${encodeURIComponent(bad)}#projects`);
+      await expect(page.getByTestId("student-profile-form")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Profile analysis" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Profile", exact: true })).toHaveAttribute("href", "/app/profile");
+      await page.goto(`/app/profile/skills?add=Docker&back=${encodeURIComponent(bad)}`);
+      await expect(page.getByRole("heading", { level: 1, name: "Skills" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Profile analysis" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/app/profile");
+    }
+  });
+
+  test("Choose fields and Add skills carry `back` without a step", async ({ page }) => {
+    await open(page, { fields: [], analysis: analysisFixture({ notes: [] }), has_saved: true });
+    await expect(page.getByTestId("analysis-no-fields")).toContainText("No fields chosen.");
+    await page.getByRole("button", { name: "Choose fields" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=%2Fapp%2Fprofile%2Fanalysis#looking-for$/);
+    await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
+  });
+
+  test("Add skills (incomplete) opens Skills with `back`", async ({ page }) => {
+    await open(page, { complete: false, skills_count: 2, analysis: null }, { skills: { skills: ["Python", "SQL"] } });
+    await expect(page.getByTestId("analysis-incomplete")).toContainText("2 of 5 saved skills. Add 3 you can demonstrate.");
+    await page.getByRole("button", { name: "Add skills" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/skills\?back=%2Fapp%2Fprofile%2Fanalysis$/);
+    await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
+  });
+});
+
+/* ── long texts, keyboard, layout ───────────────────────────────────────────────────────────────────── */
+
+test.describe("texts at their limits, keyboard, layout", () => {
+  test("every text at its limit wraps without overflow", async ({ page }) => {
+    const long80 = "Telegram bot with about nine hundred users built with Python FastAPI and Postgres ok";
+    const reason160 = "Your About says you build APIs but not with what. One line naming Python, FastAPI and PostgreSQL tells a reader what you build with, and what you would work with.";
+    const title60 = "Say in About what you build with and how you ship it to users";
+    await open(page, {
+      fields: ["backend", "data_engineering", "devops"],
+      analysis: analysisFixture({
+        notes: ["backend", "data_engineering", "devops"].map((field) => ({ field, shown: long80.slice(0, 80), missing: long80.slice(0, 80) })),
+        improvements: [
+          { id: "s1", kind: "profile", section: "about", skill: null, title: title60.slice(0, 60), reason: reason160.slice(0, 160) },
+          { id: "s2", kind: "skill", section: null, skill: "Kubernetes-Operators-And-Controllers-Tools".slice(0, 40), title: title60.slice(0, 60), reason: reason160.slice(0, 160) },
+        ],
+        strengths: [{ title: title60.slice(0, 60), reason: reason160.slice(0, 160) }],
+      }),
+      has_saved: true,
+    });
+    await expect(page.getByTestId("analysis-readout").getByRole("listitem")).toHaveCount(3);
+    await expectNoHorizontalScroll(page);
+    await expectNoA11yViolations(page);
+  });
+
+  test("keyboard only: Analyze profile, then Hide, then Undo", async ({ page }) => {
+    const { server } = await open(page);
+    await tabTo(page, send(page));
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("analysis-running")).toBeVisible();
+    server.finish("done");
+    await expect(page.getByTestId("analysis-readout")).toBeVisible({ timeout: 6000 });
+    await expect(tray(page)).toBeFocused();
+
+    const hide = page.getByRole("button", { name: "Hide suggestion: Add a result to your air quality dashboard" });
+    await tabTo(page, hide);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    // focus went to the row that took the hidden step's place
+    await expect(page.getByTestId("analysis-step").first()).toBeFocused();
+    const undo = toast(page).getByRole("button", { name: "Undo" });
+    await tabTo(page, undo);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0);
+  });
+
+  test("a result page is a single column of the right shape", async ({ page }) => {
+    await open(page, withAnalysis());
+    await expect(page.getByRole("heading", { level: 2, name: "Start here" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "More to improve" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "What already works" })).toBeVisible();
+    await expect(page.getByTestId("analysis-step").first().getByRole("heading", { level: 3 })).toBeVisible();
+    await expect(page.getByTestId("analysis-readout")).toContainText("A Telegram bot with about 900 users");
+    await expect(page.getByTestId("analysis-readout")).toContainText("Backend");
+    await expectNoHorizontalScroll(page);
+    await expectNoA11yViolations(page);
+  });
+});

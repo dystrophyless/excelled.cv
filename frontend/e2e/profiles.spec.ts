@@ -8,6 +8,7 @@ import {
   studentProfileFixture, studentServer, type Sink,
 } from "./support/profiles-api";
 import { mockOpportunities } from "./support/opportunities-api";
+import { mockAnalysis } from "./support/profile-analysis-api";
 import { mockCatalog, mockCompanyProfile, mockSkills } from "./support/vacancies-api";
 
 /*
@@ -425,6 +426,7 @@ test.describe("S2 My profile", () => {
     let release!: () => void;
     const held = new Promise<void>((r) => { release = r; });
     await mockStudentSkills.none(page); // 007: My profile also asks for the skills
+    await mockAnalysis.none(page); // 008: and for the profile analysis (the entry's target)
     await page.route("**/api/student/profile", async (r) => {
       await held;
       await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(studentProfileFixture()) });

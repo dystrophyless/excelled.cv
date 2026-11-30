@@ -84,7 +84,7 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
     nextRun: 1,
     rejections: [] as { reason: string; name?: string }[],
   };
-  const puts: { account_id: number; skills_version: number; suggestions_version: number; skills: string[] }[] = [];
+  const puts: { account_id: number; skills_version: number; suggestions_version: number; skills: string[]; keep_suggestions?: boolean }[] = [];
   const deletes: number[] = [];
   const posts: { account_id: number; cv_id: string }[] = [];
   const gets: number[] = [];
@@ -133,7 +133,7 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
     if (control.gate) await control.gate;
 
     if (method === "PUT" && path === "") {
-      const body = request.postDataJSON() as { account_id: number; skills_version: number; suggestions_version: number; skills: string[] };
+      const body = request.postDataJSON() as { account_id: number; skills_version: number; suggestions_version: number; skills: string[]; keep_suggestions?: boolean };
       puts.push(body);
       if (body.account_id !== undefined && body.account_id !== state.account_id) return err(route, 409, "account_changed");
       if (await refuse(route, control.writeFailures.shift())) return;
@@ -150,11 +150,14 @@ export async function skillsServer(page: Page, initial: Partial<ApiSkillsState> 
       }
       state.skills = body.skills.map((s) => s.trim().replace(/\s+/g, " "));
       state.skills_version += 1;
-      if (body.suggestions_version === state.suggestions_version) {
+      if (body.keep_suggestions !== true && body.suggestions_version === state.suggestions_version) {
         if (state.suggestions.length > 0) state.suggestions_version += 1;
         state.suggestions = [];
       } else {
-        state.suggestions = state.suggestions.filter((s) => !seen.has(s.toLowerCase()));
+        // a stale version, or `keep_suggestions` (008): only the suggestions now saved are deleted; the version bumps only if some were
+        const kept = state.suggestions.filter((s) => !seen.has(s.toLowerCase()));
+        if (kept.length !== state.suggestions.length) state.suggestions_version += 1;
+        state.suggestions = kept;
       }
       tick();
       return json(route, 200, snapshot());
