@@ -220,7 +220,7 @@ without fields see "No fields chosen."
   shortened; prompt asks for at least one line per field (`src/profile_analysis/{answer,client,schemas,router}.py`); tests
   in `tests/profile_analysis/` for each (no project → 409 and `complete: false`; removing the last project hides the stored
   analysis; lower-case and key-named notes kept; 81–320 shortened, 321 dropped, skill 41 dropped)
-- [ ] T029 (ui-builder) Client for T027/T028: `projects_count`, the incomplete panel for each missing part, the empty field
+- [X] T029 (ui-builder) Client for T027/T028: `projects_count`, the incomplete panel for each missing part, the empty field
   hint with Edit projects and return to the analysis; e2e in `frontend/e2e/profile-analysis.spec.ts` and the mocks
 - [ ] T030 Full check run (pytest, build, lints, the e2e suites one at a time), code review of the change, docs sync
 
