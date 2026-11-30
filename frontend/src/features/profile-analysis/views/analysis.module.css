@@ -289,7 +289,7 @@
 .reqLabel {
   font-size: var(--text-title);
   line-height: var(--leading-title);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   color: var(--color-ink);
 }
 
