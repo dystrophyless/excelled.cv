@@ -58,7 +58,8 @@ async def test_request_and_filter(payload):
         system, user = body['messages']
         assert (system['role'], user['role']) == ('system', 'user')
         for text in ('Deployment tooling, such as Docker', 'None of your projects says how it runs on a server',
-                     'Your About says you build APIs but not with what', '[email]', '[phone]', '[link]'):
+                     'Your About says you build APIs but not with what', '[email]', '[phone]', '[link]',
+                     'exact field label from the input', 'at least one of shown or missing'):
             assert text in system['content']
         assert json.loads(user['content']) == payload
         assert all(value.casefold() not in user['content'].casefold() for value in PRIVATE)

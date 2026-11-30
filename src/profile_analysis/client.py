@@ -46,8 +46,8 @@ no projects, vague descriptions without results or numbers, empty About, or few 
 skill as missing, but a listed skill without a project that uses it can be a profile gap. Only suggest choosing fields
 when fields is not empty. For a skill step set section to null; for a profile step set skill to null.
 
-Submit one note per field with the exact field label from the input. Each shown or missing line is at most 80 characters,
-or null when there is nothing concrete to say. Ask for no other data. Submit 3–5 strengths and 3–5 steps, without inventing evidence."""
+Submit one note per field with the exact field label from the input. Provide at least one of shown or missing for every
+field. Each line is at most 80 characters, or null when there is nothing concrete to say for that line. Ask for no other data. Submit 3–5 strengths and 3–5 steps, without inventing evidence."""
 
 
 def _string(limit: int, *, nullable: bool = False) -> dict:

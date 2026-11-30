@@ -38,12 +38,12 @@ def test_limits_and_types():
     step = skill('c' * 40, 'd' * 60) | {'reason': 'e' * 160, 'section': None}
     answer = parse(
         fields=['Backend', 'Frontend', 'Mobile'],
-        notes=[{'field': 'Backend', 'shown': 'f' * 80, 'missing': 'g' * 81},
+        notes=[{'field': 'Backend', 'shown': 'f' * 80, 'missing': 'g' * 321},
                {'field': 'Frontend', 'shown': 2, 'missing': ' \t​'}],
-        strengths=[0, strength | {'title': 1}, strength | {'title': ' '}, strength | {'title': 'x' * 61},
-                   strength | {'reason': 'x' * 161}, strength],
+        strengths=[0, strength | {'title': 1}, strength | {'title': ' '}, strength | {'title': 'x' * 241},
+                   strength | {'reason': 'x' * 641}, strength],
         improvements=[False, step | {'kind': 1}, step | {'section': []}, step | {'skill': 'c' * 41},
-                      step | {'reason': 'x' * 161}, step | {'title': 'x' * 61}, step | {'reason': ' '}, step],
+                      step | {'reason': 'x' * 641}, step | {'title': 'x' * 241}, step | {'reason': ' '}, step],
     )
     assert answer.notes == [
         {'field': 'backend', 'shown': 'f' * 80, 'missing': None},
@@ -77,11 +77,12 @@ def test_filter_normalize_dedupe_and_cap():
     ]
 
 
-def test_notes_matched_in_profile_order_with_first_winning():
+@pytest.mark.parametrize('field', ['Backend', 'backend', 'BACKEND', ' Backend ', 'Ba​ckend'])
+def test_notes_matched_in_profile_order_with_first_winning(field):
     answer = parse(fields=['Backend', 'Mobile', 'Frontend'], notes=[
         {'field': 'UI/UX Design', 'shown': 'not chosen'},
         {'field': 'Frontend', 'missing': ' Add   project details. '},
-        {'field': 'Backend', 'shown': 'Your project uses SQL.'},
+        {'field': field, 'shown': 'Your project uses SQL.'},
         {'field': 'Backend', 'shown': 'Duplicate'},
     ], improvements=[STEP | {'section': 'looking_for'}])
     assert answer.notes == [
@@ -109,3 +110,45 @@ def test_overlong_raw_values_are_dropped_before_normalization(monkeypatch):
     )
     assert result.notes == [{'field': 'backend', 'shown': None, 'missing': 'A'}]
     assert result.dropped == (0, 2, 1)
+
+
+def test_note_matches_distinct_catalog_key():
+    result = parse(fields=['UI/UX Design'], notes=[{'field': ' DESIGN ', 'missing': 'Describe your prototype.'}])
+    assert result.notes == [{'field': 'design', 'shown': None, 'missing': 'Describe your prototype.'}]
+
+
+@pytest.mark.parametrize('multiple', [1, 4])
+def test_over_limit_text_is_shortened_at_word_boundaries(multiple):
+    def lines(limit):
+        raw_length = limit + 1 if multiple == 1 else limit * multiple
+        head = 'Word ' * (limit // 5 - 1) + 'next'
+        return head + ' ' + 'x' * (raw_length - len(head) - 1), head + '…'
+
+    title, short_title = lines(60)
+    reason, short_reason = lines(160)
+    line, short_line = lines(80)
+    result = parse(fields=['Backend'], notes=[{'field': 'Backend', 'shown': line}],
+                   strengths=[{'title': title, 'reason': reason}],
+                   improvements=[STEP | {'title': title, 'reason': reason}])
+    assert result.notes == [{'field': 'backend', 'shown': short_line, 'missing': None}]
+    assert result.strengths == [{'title': short_title, 'reason': short_reason}]
+    assert result.improvements[0]['title'] == short_title and result.improvements[0]['reason'] == short_reason
+    assert (len(short_title), len(short_reason), len(short_line)) == (60, 160, 80)
+
+
+def test_overlong_first_word_is_cut_to_make_room_for_ellipsis():
+    result = parse(fields=['Backend'], notes=[{'field': 'Backend', 'missing': 'c' * 81}],
+                   strengths=[{'title': 'a' * 61 + ' next', 'reason': 'b' * 161}])
+    assert result.notes[0]['missing'] == 'c' * 79 + '…'
+    assert result.strengths == [{'title': 'a' * 59 + '…', 'reason': 'b' * 159 + '…'}]
+
+
+def test_titles_are_deduplicated_after_shortening_in_both_lists():
+    prefix = 'Invented ' * 6
+    first = prefix + 'different ending'
+    second = prefix.upper() + 'second ending'
+    result = parse(strengths=[STRENGTH | {'title': first}, STRENGTH | {'title': second}],
+                   improvements=[STEP | {'title': first}, STEP | {'title': second, 'section': 'about'}])
+    assert [item['title'] for item in result.strengths] == [prefix.rstrip() + '…']
+    assert [item['title'] for item in result.improvements] == [prefix.rstrip() + '…']
+    assert result.dropped == (0, 1, 1)

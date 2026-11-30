@@ -24,12 +24,20 @@ class AnalysisAnswer:
     dropped: tuple[int, int, int]
 
 
-def _text(value: object, limit: int) -> str | None:
+def _text(value: object, limit: int, *, shorten: bool = True) -> str | None:
     # NFC can take superlinear time on long runs of combining marks.
     if not isinstance(value, str) or len(value) > 4 * limit:
         return None
     cleaned = normalize(value)
-    return cleaned if 1 <= len(cleaned) <= limit else None
+    if not cleaned:
+        return None
+    if len(cleaned) <= limit:
+        return cleaned
+    if not shorten:
+        return None
+    # Normalization collapses whitespace to spaces. A space at limit - 1 is also a valid boundary.
+    boundary = cleaned.rfind(' ', 0, limit)
+    return cleaned[:boundary if boundary != -1 else limit - 1] + '…'
 
 
 def _title_reason(item: object) -> dict[str, str] | None:
@@ -41,16 +49,21 @@ def _title_reason(item: object) -> dict[str, str] | None:
 
 
 def _notes(items: list, fields: Sequence[str]) -> tuple[list[dict[str, str | None]], int]:
+    field_by_name = {
+        normalize(name).casefold(): _FIELD_KEYS[label]
+        for label in fields
+        for name in (label, _FIELD_KEYS[label])
+    }
     matched = {}
     for item in items:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or not isinstance(name := item.get('field'), str):
             continue
-        label = item.get('field')
-        if isinstance(label, str) and label in fields and label not in matched:
-            matched[label] = {'shown': _text(item.get('shown'), 80), 'missing': _text(item.get('missing'), 80)}
+        key = field_by_name.get(normalize(name).casefold())
+        if key is not None and key not in matched:
+            matched[key] = {'shown': _text(item.get('shown'), 80), 'missing': _text(item.get('missing'), 80)}
     return [
-        {'field': _FIELD_KEYS[label], **matched.get(label, {'shown': None, 'missing': None})}
-        for label in fields
+        {'field': key, **matched.get(key, {'shown': None, 'missing': None})}
+        for key in map(_FIELD_KEYS.__getitem__, fields)
     ], len(items) - len(matched)
 
 
@@ -80,7 +93,7 @@ def _improvements(items: list, fields: Sequence[str], skills: Sequence[str]) -> 
         kind, raw_section, raw_skill = item.get('kind'), item.get('section'), item.get('skill')
         if raw_section is not None and not isinstance(raw_section, str):
             continue
-        skill = _text(raw_skill, 40)
+        skill = _text(raw_skill, 40, shorten=False)
         if raw_skill is not None and skill is None:
             continue
         if kind == 'skill' and skill is not None:
