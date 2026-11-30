@@ -8,7 +8,7 @@ import {
   studentProfileFixture, studentServer, type Sink,
 } from "./support/profiles-api";
 import { mockOpportunities } from "./support/opportunities-api";
-import { mockAnalysis } from "./support/profile-analysis-api";
+import { MADE_AT, analysisFixture, analysisServer, mockAnalysis } from "./support/profile-analysis-api";
 import { mockCatalog, mockCompanyProfile, mockSkills } from "./support/vacancies-api";
 
 /*
@@ -1029,5 +1029,91 @@ test.describe("account menu", () => {
     await page.goto("/app/opportunities");
     await page.getByTestId("account-menu").click();
     await expect(page.locator(".ui-pm__name")).toHaveText(EMAIL);
+  });
+});
+
+/* ── Implicit submit and sticky chrome on the edit forms ─────────────────────────────────────────────── */
+
+test.describe("edit forms: Enter and sticky chrome", () => {
+  test("student: Enter on a clean form does nothing; with changes it saves", async ({ page }) => {
+    const server = await startEdit(page);
+    const name = page.getByLabel("Full name");
+    await name.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    expect(server.puts).toHaveLength(0);
+    await expect(page).toHaveURL(/\/app\/profile\/edit$/);
+
+    await name.fill("Maya A. Akhmetova");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(server.puts).toHaveLength(1);
+  });
+
+  test("student from Profile analysis: Enter on a clean form neither returns nor marks the step edited", async ({ page }) => {
+    const madeMs = Date.parse(MADE_AT);
+    await signedInAs(page, "student", EMAIL);
+    const server = await studentServer(page, FULL);
+    await mockProfileCatalog.ok(page);
+    await analysisServer(page, { analysis: analysisFixture(), has_saved: true });
+    await page.goto(`${EDIT}?back=${encodeURIComponent(`/app/profile/analysis?step=s1&made=${madeMs}`)}#projects`);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await page.getByLabel("Full name").focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    expect(server.puts).toHaveLength(0);
+    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=/);
+
+    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(page.locator("#step-s1")).toHaveAttribute("data-state", "open");
+  });
+
+  test("student at 390 width: tabbing through Studies keeps focus clear of the header and the unsaved bar", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await startEdit(page);
+    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
+    await expect(bar(page)).toBeVisible();
+    // the next control sits just below the bar: the browser scrolls it into view by the least distance
+    await select(page, "Degree").focus();
+    await page.evaluate(() => {
+      const r = document.activeElement!.getBoundingClientRect();
+      const barTop = document.querySelector('[data-testid="unsaved-bar"]')!.getBoundingClientRect().top;
+      window.scrollBy(0, r.bottom - barTop + 1);
+    });
+    let checked = 0;
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(150);
+      const geo = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement;
+        const r = el.getBoundingClientRect();
+        const header = document.querySelector("header")!.getBoundingClientRect();
+        const barEl = document.querySelector('[data-testid="unsaved-bar"]')!;
+        return {
+          top: r.top, bottom: r.bottom, headerBottom: header.bottom, barTop: barEl.getBoundingClientRect().top,
+          inBar: barEl.contains(el), inStudies: Boolean(el.closest("#studies")),
+        };
+      });
+      if (geo.inBar || !geo.inStudies) break;
+      expect(geo.top, `control ${i} below the header`).toBeGreaterThanOrEqual(geo.headerBottom);
+      expect(geo.bottom, `control ${i} above the bar`).toBeLessThanOrEqual(geo.barTop);
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(2);
+  });
+
+  test("company: Enter on a clean form does nothing; with changes it saves", async ({ page }) => {
+    const server = await startCompanyEdit(page);
+    const name = page.getByLabel("Company name");
+    await name.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    expect(server.puts).toHaveLength(0);
+
+    await name.fill("Kaspi Bank");
+    await page.keyboard.press("Enter");
+    await expect(bar(page)).toHaveCount(0);
+    expect(server.puts).toHaveLength(1);
   });
 });
