@@ -40,6 +40,8 @@ export type CvBlockProps = {
   onRetryLoad?: () => void;
   /** "Try again" after a load error is running (the control stays mounted, loading) */
   retrying?: boolean;
+  /** The read waits for the network (offline): the error state stays with "Try again" enabled, and recovery focus is still owed */
+  paused?: boolean;
   onDismissError?: () => void;
   onDismissNotice?: () => void;
 };
@@ -137,14 +139,14 @@ export function CvBlock(p: CvBlockProps) {
   // Recovery after "Try again": on success focus moves to the stored CV (or the file input); on failure it stays on the button.
   // Never on the initial load, and not when focus has already moved elsewhere on the page.
   useEffect(() => {
-    if (!retried.current || p.state === "loading" || p.retrying) return;
+    if (!retried.current || p.state === "loading" || p.retrying || p.paused) return;
     retried.current = false;
     if (p.state !== "ready") return;
     const active = document.activeElement;
     if (active && active !== document.body && !blockRef.current?.contains(active)) return;
     if (cv) storedRef.current?.focus();
     else zoneRef.current?.querySelector<HTMLElement>("input[type=file]")?.focus();
-  }, [p.state, p.retrying, cv]);
+  }, [p.state, p.retrying, p.paused, cv]);
 
   // A file dropped beside the zone must not make the browser open it and leave the page; the zone's own drop still works
   const dropZoneShown = ready && phase === "none";

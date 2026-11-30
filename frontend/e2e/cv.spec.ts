@@ -347,6 +347,32 @@ test.describe("US1 load", () => {
     await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
   });
 
+  test("offline: Try again is not stuck loading, focus stays, and the CV loads when the network is back", async ({ page, context }) => {
+    await signedInAs(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+    await mockStudentProfile.ok(page);
+    const server = await cvServer(page, cvFixture());
+    server.failGetUntilRecovered("server");
+    await page.goto("/app/profile");
+    const failed = page.getByTestId("cv-load-error");
+    await expect(failed).toBeVisible();
+    const again = failed.getByRole("button", { name: "Try again" });
+    server.recover();
+    await context.setOffline(true);
+    await again.focus();
+    await again.click(); // the read waits for the network (paused)
+    await expect(failed).toBeVisible();
+    await expect(again).toBeEnabled();
+    await expect(again).not.toHaveAttribute("aria-busy", "true");
+    await expect(again).toBeFocused();
+    await expect(page.getByTestId("cv-none")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+    await context.setOffline(false);
+    await expect(page.getByTestId("cv-stored")).toContainText("Maya_Akhmetova_CV.pdf");
+    await expect(page.getByTestId("cv-stored")).toBeFocused();
+    await expect(failed).toHaveCount(0);
+  });
+
   test("a profile that fails to load leaves the CV block working", async ({ page }) => {
     await signedInAs(page, "student", EMAIL);
     await mockProfileCatalog.ok(page);

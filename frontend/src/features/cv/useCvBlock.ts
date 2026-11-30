@@ -292,8 +292,11 @@ export function useCvBlock(): CvBlockProps {
     });
   };
 
+  const paused = query.fetchStatus === "paused";
+
   return {
-    state: query.data ? "ready" : query.isError || retrying ? "error" : "loading",
+    // paused = offline: the read waits for the network, so the error state with an enabled "Try again" stands in for the skeleton
+    state: query.data ? "ready" : query.isError || retrying || paused ? "error" : "loading",
     cv,
     limits,
     pending,
@@ -327,7 +330,8 @@ export function useCvBlock(): CvBlockProps {
       setRetrying(true);
       void query.refetch().finally(() => setRetrying(false));
     },
-    retrying: retrying && !query.data,
+    retrying: retrying && !query.data && !paused,
+    paused: paused && !query.data,
     onDismissError: () => setError(undefined),
     onDismissNotice: () => setNotice(undefined),
   };
