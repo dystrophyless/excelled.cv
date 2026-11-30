@@ -9,14 +9,16 @@ State = {
   "account_id": int,
   "complete": bool,                    # at least `limits.min_skills` saved skills
   "skills_count": int,
+  "has_saved": bool,                   # an analysis is stored (it is withheld while `complete` is false)
   "fields": [VacancyField],            # the fields the student looks for now
   "analysis": {
-    "made_at": datetime,
+    "made_at": datetime,               # identifies the analysis; not displayed
     "out_of_date": bool,
-    "summary": str,
+    "notes": [{"field": VacancyField, "shown": str | null, "missing": str | null}],
     "strengths": [{"title": str, "reason": str}],
-    "improvements": [{"kind": "skill" | "profile", "title": str, "reason": str}],
-    "scores": [{"field": VacancyField, "score": int}]
+    "improvements": [{"id": str, "kind": "skill" | "profile", "title": str, "reason": str,
+                      "section": Section | null, "skill": str | null}],
+    "hidden": [str]                    # ids from `improvements`
   } | null,                            # always null when `complete` is false
   "run": {
     "available": bool,                 # the service key is configured
@@ -29,6 +31,7 @@ State = {
   "now": datetime
 }
 Outcome = "done" | "incomplete" | "unavailable" | "failed"
+Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 ```
 
 - One snapshot in one `REPEATABLE READ, READ ONLY` transaction; `out_of_date` compares the stored fingerprint with the current
@@ -36,13 +39,14 @@ Outcome = "done" | "incomplete" | "unavailable" | "failed"
 - `running` is null once `deadline_at` has passed; such a run is reported in `last` as `failed`.
 - `last` is the latest finished run; the page shows its outcome only when it finished after `analysis.made_at` (or there is no
   analysis).
-- `scores` may name a field the student no longer looks for; the page shows them as they were (the analysis is then out of
-  date anyway).
+- `notes` may name a field the student no longer looks for; the page shows them as they were (the analysis is then out of
+  date anyway). Limits and filtering of every list: research R6.
 
 | Method | Path | Body | Success |
 |---|---|---|---|
 | GET | `/` (no trailing slash) | — | 200 `State` |
 | POST | `/runs` | `{"account_id": int}` | 202 `State` with `running` set |
+| PUT | `/hidden` | `{"account_id": int, "made_at": datetime, "ids": [str]}` (at most 5) | 200 `State`; replaces the hidden set |
 
 | Status | Code | When |
 |---|---|---|
@@ -50,13 +54,31 @@ Outcome = "done" | "incomplete" | "unavailable" | "failed"
 | 409 | `account_changed` | `account_id` is not the signed-in account; nothing changed |
 | 409 | `profile_incomplete` | fewer than 5 saved skills; `state` |
 | 409 | `analysis_running` | one runs; `state` (the page adopts it and polls) |
-| 422 | `malformed` | body not as above |
+| 409 | `analysis_changed` | PUT: no analysis, or `made_at` is not the stored one; `state` |
+| 422 | `malformed` | body not as above, or PUT names an id that is not a step of the analysis |
 | 429 | `analysis_limit` | 5 counted analyses in 24 hours; `resets_at`; `state` |
 | 503 | `analysis_unavailable` | no key configured |
 | 503 | `analysis_busy` | too many analyses running on the server; not counted |
 
 POST checks in this order: access, account, key, completeness, running (after retiring an expired one), limit, admission.
-Every 409 (except `account_changed`) and 429 body carries the current `state`.
+PUT checks: access, account, completeness (409 `profile_incomplete`), analysis, ids. It never calls the AI service and is
+not counted. Every 409 (except `account_changed`) and 429 body carries the current `state`.
 
 Polling: every 1.5 s while `running` is set, also in a background tab; refetch on focus and visibility; refetch once at
 `resets_at` (as in 007).
+
+## Change to the skills API (007)
+
+`PUT /api/student/skills` gains an optional body field `"keep_suggestions": bool` (default `false`). With `true` the waiting
+CV suggestions and `suggestions_version` are left unchanged on save (research R12); with `false` or absent the behaviour of
+0.8.0 is unchanged. The Skills page sends `true` only when it was opened from an analysis step (`?add=`).
+
+## Client routes
+
+| Route | Meaning |
+|---|---|
+| `/app/profile/analysis?start=1` | from the My profile entry; starts the first analysis on load (research R13) |
+| `/app/profile/edit?back=<path>#<section>` | from a profile step; Save returns to `<path>?edited=<section>` |
+| `/app/profile/skills?add=<skill>&back=<path>` | from a skill step; the skill is in the draft, unsaved; Save returns to `<path>` |
+
+`back` is used only when it is a path starting with `/app/`; otherwise it is ignored.

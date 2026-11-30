@@ -11,13 +11,15 @@ The latest successful analysis; at most one per profile (FR-012).
 | `profile_id` | integer | PK |
 | `made_at` | timestamptz | not null; when the run finished |
 | `fingerprint` | char(64) | not null; SHA-256 hex of the analysed student data (research R3) |
-| `summary` | varchar(600) | not null, 1..600 after cleaning |
-| `strengths` | jsonb | not null; 3..5 of `{"title", "reason"}` |
-| `improvements` | jsonb | not null; 3..5 of `{"kind": "skill" \| "profile", "title", "reason"}` |
-| `scores` | jsonb | not null; 0..3 of `{"field": VacancyField, "score": 0..100}`, in the order of the fields looked for at the time |
+| `notes` | jsonb | not null; 0..3 of `{"field": VacancyField, "shown": str \| null, "missing": str \| null}` (each ≤ 80), in the order of the fields looked for at the time |
+| `strengths` | jsonb | not null; 1..5 of `{"title" ≤ 60, "reason" ≤ 160}` |
+| `improvements` | jsonb | not null; 1..5 of `{"id", "kind": "skill" \| "profile", "title" ≤ 60, "reason" ≤ 160, "section": AnalysisSection \| null, "skill": str ≤ 40 \| null}` |
+| `hidden` | jsonb | not null, default `[]`; ids from `improvements` the student hid (research R11) |
 
-Checks: `jsonb_array_length(strengths) BETWEEN 3 AND 5`, same for `improvements`, `jsonb_array_length(scores) <= 3`. Element
-rules are enforced by the application (research R6). No input data and no raw answer are stored.
+`AnalysisSection` = `about | projects | languages | studies | looking_for`. `id` is `s1`…`s5` (research R6).
+Checks: `jsonb_array_length(strengths) BETWEEN 1 AND 5`, same for `improvements`, `jsonb_array_length(notes) <= 3`,
+`jsonb_array_length(hidden) <= 5`. Element rules are enforced by the application (research R6). No input data, no summary and
+no raw answer are stored.
 
 ## `profile_analysis_runs`
 | Column | Type | Rules |
@@ -42,3 +44,4 @@ deadline_at passed while unfinished -> failed (counted only if sent_at is set)
 ## Derived on read (not stored)
 - `out_of_date` = the fingerprint of the current data ≠ `profile_analyses.fingerprint`.
 - `complete` = at least 5 rows in `student_skills` for the profile.
+- `has_saved` = a `profile_analyses` row exists (reported when `complete` is false and the analysis is withheld).

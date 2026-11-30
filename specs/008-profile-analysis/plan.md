@@ -6,12 +6,14 @@
 
 ## Summary
 
-A student with at least 5 saved skills starts an analysis of their profile. The server builds a compact input (studies,
-fields, skills, projects, languages, About, and skill demand of visible vacancies), sends it to ScaleDown `toolcall` for the
-text and to ScaleDown Decisions for one readiness score per field, validates the answer and keeps the latest result with a
-fingerprint of the data it came from. The analysis is shown on My profile and on `/app/profile/analysis`, marked out of date
-when the analysed data changes. A new `src/profile_analysis/` module follows the run lifecycle of 007. Decisions:
-[research.md](./research.md).
+A student with at least 5 saved skills gets AI feedback on their profile. The server builds a compact input (studies,
+fields, skills, projects, languages, About, and skill demand of visible vacancies), sends it to ScaleDown `toolcall`,
+validates and filters the answer and keeps the latest result with a fingerprint of the data it came from. The result has,
+per field looked for, what the profile shows and what it is missing; 1–5 steps, each leading to an Edit profile section or
+one skill in Skills and back; and 1–5 strengths. Steps can be hidden. The first analysis starts when the student opens it
+from My profile; updates are manual, and the analysis is marked out of date when the analysed data changes. A new
+`src/profile_analysis/` module follows the run lifecycle of 007. Decisions: [research.md](./research.md); approved design:
+[ui-spec.md](./ui-spec.md).
 
 ## Technical Context
 
@@ -21,7 +23,7 @@ when the analysed data changes. A new `src/profile_analysis/` module follows the
 
 **Storage**: PostgreSQL, 2 new tables ([data-model.md](./data-model.md)), through `create_tables`
 
-**Testing**: pytest on `novio_test` (`tests/profile_analysis/`) with `httpx.MockTransport` for both services; Playwright + axe
+**Testing**: pytest on `novio_test` (`tests/profile_analysis/`) with `httpx.MockTransport` for the AI service; Playwright + axe
 `frontend/e2e/profile-analysis.spec.ts` (mocked API), one suite at a time in the foreground
 
 **Target Platform**: Linux server, Windows for development; current browsers, 1440 and 390
@@ -33,15 +35,15 @@ when the analysed data changes. A new `src/profile_analysis/` module follows the
 **Constraints**: owner-only; only FR-005 data leaves the server; the raw answer is never stored or logged; no database
 connection held during a call; the key stays on the server; English UI; output shown as plain text
 
-**Scale/Scope**: 1 new screen, 1 changed area, 2 endpoints, 2 tables
+**Scale/Scope**: 1 new screen, 3 changed screens (My profile, Edit profile, Skills), 3 endpoints, 1 changed endpoint, 2 tables
 
 ## Constitution Check
 
 | Principle | Status |
 |---|---|
 | I. Spec-driven delivery | Pass: the spec's decisions are the owner's (Clarifications, 2026-11-29) |
-| II. One design system | Pass: Detail (own profile) structure, kit components only; scores as kit progress/meter if one exists, otherwise a new pattern goes to design-architect |
-| III. Owner approves design | Pass: `/speckit-design` follows this plan |
+| II. One design system | Pass: Detail (own profile) structure, kit components only; the result layout is `design-system/patterns.md` § 17, added by design-architect |
+| III. Owner approves design | Pass: ui-spec Approved 2026-11-30 |
 | IV. Every state designed | Pass: states listed below |
 | V. Verify, then claim | Pass: [quickstart.md](./quickstart.md), SC-002 measured with the real service |
 
@@ -49,24 +51,20 @@ Re-checked after Phase 1: no violations.
 
 ## UI Surface
 
-| Screen | Route | Role | Archetype (proposed) | API it needs |
-|--------|-------|------|----------------------|--------------|
-| S1 Profile analysis section on My profile (new section) | `/app/profile` | Student | Detail (own profile) | `GET /student/profile-analysis` |
-| S2 Profile analysis | `/app/profile/analysis` | Student | Detail (own profile) structure, like `/app/profile/skills` | [profile-analysis-api.md](./contracts/profile-analysis-api.md) |
+| Screen | Route | Role | Archetype | API it needs |
+|--------|-------|------|-----------|--------------|
+| S1 Profile analysis entry on My profile (button beside Edit profile, "Profile changed" tag) | `/app/profile` | Student | Detail (own profile) | `GET /student/profile-analysis` |
+| S2 Profile analysis | `/app/profile/analysis` | Student | Detail (own profile), patterns § 17 | [profile-analysis-api.md](./contracts/profile-analysis-api.md) |
+| Edit profile from a step (003, changed) | `/app/profile/edit?back=…#section` | Student | Form | existing profile API |
+| Skills from a step (007, changed) | `/app/profile/skills?add=…&back=…` | Student | Detail (own profile) | skills API + `keep_suggestions` |
 
-S1 states: loading; load error with retry; incomplete (fewer than 5 skills, with the count and a link to Skills); ready, no
-analysis yet; running; analysis (summary and scores, link to the full page); out of date; unavailable with and without an
-analysis.
+States, copy, focus and test hooks: [ui-spec.md](./ui-spec.md) (27 states of S2, S1 variants). The 007 Skills aside density
+change approved with this design (no CV file line, compact waiting, one action row, more room for suggestions) is part of
+this feature; it breaks 7 assertions in `frontend/e2e/skills.spec.ts` that must be updated.
 
-S2 states: loading; load error; incomplete; ready with the notice beside the button; running (also after a reload); analysis
-(summary, 3–5 strengths, 3–5 areas with skill/profile kind, scores per field, date, AI note); analysis without scores (no
-fields, with the hint to choose fields); out of date with Update; running an update over an old analysis; failed (with and
-without an earlier analysis); daily limit (with and without an analysis); unavailable (no key); busy; session ended; long
-texts at their limits.
-
-Design constraints: the approved two-column profile stays; the notice is always visible beside the start and update actions;
-the result says it was written by AI and may be inaccurate; nothing promises matching, recommendations or employer access;
-scores are labelled as readiness for a field, never as a grade of the student; plain text only; invented data only.
+Design constraints: the approved two-column profile stays; no consent notice; the tray label "AI feedback on your profile"
+is the only AI marker; every line must change what the student does; nothing promises matching, recommendations or employer
+access; no scores or grades; plain text only; invented data only.
 
 ## Project Structure
 
@@ -86,13 +84,14 @@ specs/008-profile-analysis/
 src/profile_analysis/{__init__,models,schemas,repository,router,service,inputs,client,answer}.py
 src/scaledown_http.py                      # bounded reader moved from src/student_skills/scaledown.py (research R1)
 src/student_skills/scaledown.py            # imports the shared reader; behaviour unchanged
+src/student_skills/{schemas,router,service}.py   # PUT keep_suggestions (research R12)
 src/main.py, src/models.py, src/scripts/create_tables.py
 tests/profile_analysis/, tests/conftest.py
 frontend/src/features/profile-analysis/{api,hooks,model,mocks}.ts
 frontend/src/features/profile-analysis/ProfileAnalysisPage.tsx
 frontend/src/features/profile-analysis/views/     # approved views
-frontend/src/features/profiles/            # S1 section; profile save invalidates the analysis query
-frontend/src/features/skills/              # skills save invalidates the analysis query
+frontend/src/features/profiles/            # S1 entry; Edit profile ?back= / ?edited=; profile save invalidates the analysis query
+frontend/src/features/skills/              # ?add= / ?back=, keep_suggestions, aside density; save invalidates the analysis query
 frontend/src/app/router.tsx
 frontend/src/prototypes/008-profile-analysis.tsx
 frontend/e2e/profile-analysis.spec.ts, frontend/e2e/support/profile-analysis-api.ts, frontend/e2e/{profiles,skills}.spec.ts
@@ -101,4 +100,5 @@ pyproject.toml, uv.lock, frontend/package.json, frontend/package-lock.json   # 0
 ```
 
 **Structure Decision**: a separate `profile_analysis` module with its own service on `app.state`; it reads profiles, skills
-and vacancies through their tables and changes none of them.
+and vacancies through their tables and changes none of them; the only change outside it is the opt-in
+`keep_suggestions` of the skills PUT.
