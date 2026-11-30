@@ -199,6 +199,14 @@ without fields see "No fields chosen."
 - [ ] T022 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every
   e2e file
 - [ ] T023 `code-reviewer` on the branch diff; fix findings as a class
+- [ ] T023a (sol) Review fixes, server (code review 2026-11-30, items 1, 4, 5, 6, 7): masking of every student-typed string
+  sent, with Unicode spaces and bracketed hosts (R3); `auto` on POST and its precondition (R13); request preflight before the
+  claim and clearing the run's own `sent_at` on a local pre-dispatch abort (R7); raw strings over 4× limit dropped before
+  normalization (R7); `now` taken inside the snapshot transaction with microseconds (R10); tests for each
+- [ ] T023b (ui-builder) Review fixes, client (items 2, 3, 7, 8, 9, 10): hide private content on account mismatch until `/me`
+  confirms, live-account check at every final cache write; `expected_made_at` from the rendered snapshot and `auto`; exact
+  `now` comparison; hidden queue scoped to `(account_id, made_at)`; stored notes shown even after all fields are removed
+  (R5); Skills step seed merged into the live draft, never replacing student edits; e2e for each
 - [ ] T024 Design QA (`/speckit-design-qa`) and its fixes
 - [ ] T025 The owner follows the quickstart upgrade order, checks manual rows 1–24 with invented profiles and records SC-002
   with `src/scripts/profile_analysis_check.py`

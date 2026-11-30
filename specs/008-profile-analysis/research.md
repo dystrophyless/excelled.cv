@@ -41,7 +41,8 @@ answer.
 - **Serialization**: labels are the English display labels of the catalog; `gpa` is a string with two decimals ("3.67");
   `fields` and `position_types` in catalog order; `skills` in the student's saved order (`position`); `projects` and
   `languages` in their stored order.
-- **Masking (FR-006)**: before sending, in every free text (`about`, project `title` and `description`) these are replaced:
+- **Masking (FR-006)**: before sending, in every string the student typed (`about`, project `title` and `description`,
+  `university`, `major`, skill names, language names) these are replaced, Unicode spaces included:
   email addresses → `[email]`; URLs with a scheme, `www.` addresses and `domain.tld/path` → `[link]`; phone numbers (7+
   digits with optional `+`, spaces, dashes, brackets) → `[phone]`; `@handle` → `[link]`. Regexes are constants in
   `inputs.py`, unit-tested with positive and negative examples (versions like "Python 3.13", years, GPA, "C#", "Node.js" are
@@ -121,7 +122,10 @@ Same lifecycle as 007 (`src/student_skills/analysis.py` lines 90–135 and 155�
   least 10 s left before `deadline_at`; the profile must still have ≥ 5 skills; build input and fingerprint from this read;
   check the rolling limit again counting this run; set `sent_at = now`; commit. Any check failing → finish `incomplete`
   (skills) or `failed` (time, limit) unsent and not counted.
-- **Call**: R1, inside `asyncio.timeout`.
+- **Call**: R1, inside `asyncio.timeout`. The request is built and checked before the claim; if the call is abandoned
+  locally before any byte is sent (no time left after the claim commit), the run clears its own `sent_at` under the profile
+  lock, also when it is already expired. Raw answer strings longer than 4× their limit are dropped before normalization, so
+  processing stays bounded.
 - **Finish**: one transaction: lock the profile row — if the profile is gone, discard (no resurrection); `UPDATE
   profile_analysis_runs SET finished_at, outcome WHERE id AND finished_at IS NULL AND deadline_at > now`; zero rows →
   discard. On `done`, upsert `profile_analyses` with the result, the claim's fingerprint, `made_at = now`, `hidden = []`.
@@ -152,7 +156,11 @@ Same lifecycle as 007 (`src/student_skills/analysis.py` lines 90–135 and 155�
 - Query key `["me", userId, "profile-analysis"]`, cleared with the other private queries on account change.
 - Every `State` — GET, mutation success, and the `state` inside 409/429 bodies — is checked: `account_id` must equal the
   signed-in account, else it is dropped, the account is read again, and nothing is written to the cache (as
-  `frontend/src/features/skills/hooks.ts` lines 21–32). A snapshot older (`now`) than the cached one is ignored.
+  `frontend/src/features/skills/hooks.ts` lines 21–32). A snapshot older than the cached one is ignored: `now` is taken inside the snapshot transaction, sent with microseconds,
+  and compared exactly (not via `Date.parse`) at the final cache write of GETs, mutations and adopted error states.
+- On an account mismatch the page hides all private content at once until `/me` confirms the account; mutations check the
+  live account again at their final cache write. The hidden-step queue and rollback are scoped to `(account_id, made_at)`:
+  a 409 for an old analysis does not drop pending work on the new one.
 - Saving the profile (003) or the skills (007) invalidates this query, so "out of date" shows without a reload.
 - Client-only state — edited markers, the pending Undo, optimistic hidden ids — is keyed by account id and `made_at` and is
   discarded when either changes.
@@ -174,8 +182,8 @@ Same lifecycle as 007 (`src/student_skills/analysis.py` lines 90–135 and 155�
   against the app origin, it is same-origin with the exact path `/app/profile/analysis`; anything else is ignored (their
   normal back link is used).
 - **Profile step** → `/app/profile/edit?back=<return path>#<section anchor>`; back link label "Profile analysis". A successful
-  Save returns to the return path plus `edited=<section>` and one toast "Saved"; Back/Cancel returns without `edited`. A Save
-  with no changes still counts as edited (the student confirmed the section).
+  Save returns to the return path plus `edited=<section>` and one toast "Saved"; Back/Cancel returns without `edited`. Save
+  appears only after a change (003 behaviour); a section that is already right is left with Back, and the step can be hidden.
 - **Skill step** → `/app/profile/skills?add=<skill>&back=<return path>`; the skill is seeded into the draft once, after the
   signed-in account's skills state loaded; if already saved, nothing is added; if the list is full (30), the normal 007 limit
   message shows. A successful Save uses 007's leave-blocker bypass and returns to the return path with one toast "Saved";
@@ -203,6 +211,11 @@ Same lifecycle as 007 (`src/student_skills/analysis.py` lines 90–135 and 155�
 - `POST /runs` carries `expected_made_at`: `null` for a first run, the shown analysis's `made_at` for Update/Try again over a
   result. The server compares it with the stored analysis under the profile lock; a mismatch → 409 `analysis_changed` with
   `state`, nothing inserted or counted. So a stale first-run tab cannot start an update after another tab finished.
+- The automatic start sends `auto: true`; the server then also refuses (409 `analysis_changed`, not counted) when a run
+  finished `failed` or `unavailable` after the stored analysis (or at all, when none is stored), so a second entry tab cannot
+  turn a failed first run into a retry. Try again sends `auto: false`.
+- `expected_made_at` is the `made_at` of the snapshot the student saw when acting (the rendered one), never a newer cached
+  one; if the cache already holds a different analysis, the page shows it instead of posting.
 - A lost POST response (network error) is reconciled by refetching GET; it is never retried automatically. A failure waits
   for Try again. Updates are manual (Update analysis). No consent notice (FR-002).
 

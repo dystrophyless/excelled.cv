@@ -45,7 +45,7 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 | Method | Path | Body | Success |
 |---|---|---|---|
 | GET | `/` (no trailing slash) | — | 200 `State` |
-| POST | `/runs` | `{"account_id": int, "expected_made_at": datetime \| null}` | 202 `State` with `running` set |
+| POST | `/runs` | `{"account_id": int, "expected_made_at": datetime \| null, "auto": bool}` | 202 `State` with `running` set |
 | PUT | `/hidden` | `{"account_id": int, "made_at": datetime, "ids": [str]}` (at most 5 ids, body ≤ 4 KB) | 200 `State`; replaces the hidden set (last write wins, research R11) |
 
 | Status | Code | When |
@@ -54,7 +54,7 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 | 409 | `account_changed` | `account_id` is not the signed-in account; nothing changed |
 | 409 | `profile_incomplete` | fewer than 5 saved skills; `state` |
 | 409 | `analysis_running` | one runs; `state` (the page adopts it and polls) |
-| 409 | `analysis_changed` | POST: `expected_made_at` is not the stored analysis's `made_at` (null = none stored); PUT: no analysis, or `made_at` is not the stored one; `state`; nothing changed or counted |
+| 409 | `analysis_changed` | POST: `expected_made_at` is not the stored analysis's `made_at` (null = none stored), or `auto` is true and a run failed or was unavailable after it (research R13); PUT: no analysis, or `made_at` is not the stored one; `state`; nothing changed or counted |
 | 422 | `malformed` | body not as above (wrong types, extra size, non-strict booleans), or PUT names an id that is not a step of the analysis; the body is `{"detail": {"code": "malformed", "message"}}` only, never FastAPI's default echo of the input |
 | 429 | `analysis_limit` | 5 counted analyses in 24 hours; `resets_at`; `state` |
 | 503 | `analysis_unavailable` | no key configured |
