@@ -1,0 +1,173 @@
+# UI spec: Profile analysis
+
+**Feature**: `008-profile-analysis` · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **UX**: [ux-rationale.md](./ux-rationale.md) (§ 11–12 round 4, § 13 round 5)
+**Status**: Approved (2026-11-30)
+**Prototype**: `/prototypes/008-profile-analysis/analysis` · `/prototypes/008-profile-analysis/profile`
+
+## 1. Screens
+
+| # | Screen | Route | Role / layout | Archetype | Reference | User stories |
+|---|---|---|---|---|---|---|
+| S1 | The way to the analysis on My profile (adds to 003 S2) | `/app/profile` | Student / StudentLayout | Detail (own profile) | `/styleguide/templates/profile` | US1, US2 |
+| S2 | Profile analysis | `/app/profile/analysis` | Student / StudentLayout | Detail (own profile), one column at content width | templates.md note, patterns.md § 17 | US1, US2, US3 |
+| — | Edit profile opened from a step (003) | `/app/profile/edit?back=…#section` | | Form | | US2 |
+| — | Skills opened from a step (007) | `/app/profile/skills?add=Docker&back=…` | | Detail (own profile) | | US2 |
+
+## 2. Screen details
+
+### S1 — My profile
+
+Desktop (≥ 1024): a secondary sm button "Profile analysis" (icon `analysis`) left of "Edit profile" in the page header.
+Below 1024: a text link "Profile analysis" under the title (`PageHeader description`).
+
+| Case | Entry | Leads to |
+|---|---|---|
+| No analysis yet, and one can start now (complete, available, under the limit, nothing running) | plain button / link | `/app/profile/analysis?start=1` — the first analysis starts at once |
+| An analysis exists (current) | plain button / link | `/app/profile/analysis` |
+| An analysis exists, out of date | plain button / link + warning Tag "Profile changed" | `/app/profile/analysis` (Update analysis there) |
+| Incomplete, limit, unavailable, busy | plain button / link | `/app/profile/analysis` (the page explains) |
+
+States (`/prototypes/008-profile-analysis/profile?state=`): `current`, `first` (auto-start → result), `first-fails`
+(auto-start → failed + Try again), `changed`, `incomplete`, `limit`, `minimal-profile`.
+Test hooks: `analysis-entry` (`data-changed`).
+
+### S2 — Profile analysis
+
+```
+PageHeader: BackLink "My profile" · h1 "Profile analysis"
+PageBody
+  sr-only role=status line (progress and completion, outside aria-busy)
+  Tray "analysis-overview"  header: [analysis icon] h2 "AI feedback on your profile" (the only AI marker; focus target) … [Tag Out of date | loader Updating]
+    card: [one recovery Alert] · one line per field | "No fields chosen." [Choose fields] | intro title | running | incomplete
+    footer (only when something can be sent): Analyze profile / Update analysis / Try again
+  Section h2 "Start here" [ghost "Go to update", phones only, when an update is offered]   Card: one step (h3) + its button + Hide
+  Section h2 "More to improve" (or "Your steps" when no step is open)   Card: rows (h3), profile fixes then skills · "n hidden" [Show again]
+  Section h2 "What already works"   Card: check · title · reason
+```
+Phone: same order; field lines read "**Backend:** …"; step rows lose their icon tiles; the send button is md, full width.
+
+**Readout (evidence, owner's choice; plus and minus apart, round 6)**: per field, the name, then up to two short lines:
+- success check (`success` icon, `--color-success`) + what the profile already shows (≤ 80): "A Telegram bot with about 900 users, built with Python, FastAPI and PostgreSQL"
+- neutral minus (`gap` icon = CircleMinus, `--color-muted-strong`) + what is missing (≤ 80): "None of your projects says how it runs on a server (for example with Docker)"
+
+Either line may be absent; both absent: "Not enough information." No "Strengths:" / "Missing:" labels on screen; screen readers
+hear "Shown:" / "Missing:" (sr-only). Desktop: name column 168 | lines; phone: the name above its lines.
+Spacing: 2 px between a field's own lines; between fields `--space-20` on desktop, `--space-16` on phones (round 10; was 10 / 8).
+
+**Copy rule for AI lines (round 7)** — field notes, step titles and reasons, strengths. The prompt enforces it; the mocks follow it.
+- Each line is a plain, concrete statement about *this* profile, in words a 2nd-year student understands.
+- No bare category nouns ("tooling", "stack", "pipeline", "deployment", "shipped", "containers"). Name the thing, or say what
+  it does in everyday words ("how it runs on a server", "collects data and moves it on a schedule").
+- A plus names the evidence: what, how big, with what. A minus says what the profile does not show yet, concretely enough that
+  the student knows what to add, as a sentence with a subject or a "No …" clause.
+- Each note line ≤ 80 characters (kept: every clear line fitted).
+
+| Bad | Good |
+|---|---|
+| ⊖ Deployment tooling, such as Docker | ⊖ None of your projects says how it runs on a server (for example with Docker) |
+| ⊖ A project that moves or schedules data | ⊖ No project that collects data and moves it somewhere on a schedule |
+| ✓ A project with real users; Python, FastAPI, PostgreSQL | ✓ A Telegram bot with about 900 users, built with Python, FastAPI and PostgreSQL |
+| ✓ SQL, PostgreSQL | ✓ You list SQL and PostgreSQL, and your bot keeps its data in PostgreSQL |
+| Step: "Name your tools in About" · "…mentions APIs but not the stack" | "Say in About what you build with" · "Your About says you build APIs but not with what…" |
+| Strength reason: "…shows something shipped and in use" | "…shows something people actually use" |
+
+
+**Steps** (only with a target; duplicates dropped; hidden left out; 1–5, never padded):
+| Kind / state | Title | Body | Actions |
+|---|---|---|---|
+| profile, open | AI title | AI reason | Edit About · Edit projects · Edit languages · Edit studies · Choose fields → Edit profile `?back=…#section` · ghost Hide |
+| skill, open | "Docker isn't listed in your skills" | AI reason | "Review Docker in Skills" → Skills `?add=Docker&back=…` · ghost Hide |
+| skill now in Skills | "Docker added to Skills" | — | — |
+| section saved from a step | "Projects edited" / "About edited" … | — | — |
+
+Hide: toast "Suggestion hidden" [Undo]; line "1 hidden" [Show again]; focus → the row that took its place. Name: "Hide suggestion: {title}".
+
+**Tray by state** (one message at the top of the card; the old result stays beneath):
+| Situation | Alert | Footer |
+|---|---|---|
+| current | — | none |
+| out of date | — (Tag "Out of date") | **Update analysis** |
+| no analysis | — | **Analyze profile** |
+| failed | error "Update failed." / "Analysis failed." | **Try again** |
+| busy | neutral "Too many analyses are running. Try again in a minute." | **Try again** |
+| limit | neutral "You can update again 3 Dec at 09:40." / "You can analyze again …" | none |
+| unavailable | neutral "Analysis isn't available right now." | none |
+| running / updating | — (header loader "Updating" over an old result) | none |
+
+**Copy** (exact):
+| Element | Text |
+|---|---|
+| Intro | Get feedback for Backend and Data Engineering (no fields: Get feedback on your profile) |
+| Running | loader "Preparing your profile" → "AI is writing your feedback"; after 15 s "Taking longer than usual. You can leave this page." |
+| Incomplete | "2 of 5 saved skills. Add 3 you can demonstrate." (+ "Your earlier analysis comes back then." when one is stored) · footer **Add skills** |
+| No fields | "No fields chosen." [Choose fields] |
+| Return toast | Saved |
+| Live region | Analyzing your profile. · Updating your analysis. · Analysis ready. · Analysis updated. · Update failed. |
+| Load error / session ended | "Couldn't load your profile analysis" [Try again] / "Your session ended" [Sign in] |
+
+**States** (`/prototypes/008-profile-analysis/analysis?state=`, each at 1440 and 390 in `design/screens/`):
+result (default) · loading · load-error · session-ended · incomplete · incomplete-saved · ready · ready-no-fields · two-left ·
+running · running-slow · running-reload · out-of-date · edited · updating · hidden · few · no-fields · three-fields ·
+long-texts · failed · failed-with-analysis · busy · limit · limit-with-analysis · unavailable · unavailable-with-analysis.
+
+**First analysis starts by itself (round 8)**: the page starts a run on load only when all hold — opened with `?start=1`, the
+profile is complete, no analysis is stored, nothing runs, the limit is not reached, the service is available (and no busy
+refusal is shown). It goes straight to the running state, and `start` is removed from the URL with `replace` so a reload
+cannot start a second run. A failed first run shows "Analysis failed." with Try again; it never retries by
+itself. Without `?start=1` (a direct link or bookmark) the page shows the ready state with Analyze profile. An
+out-of-date analysis never updates by itself: Update analysis stays, so a series of edits costs one run.
+Helper: `canAutoStart(data, busy)` / `entryStarts(data)` in `model.ts`.
+
+**The loop in the prototype** (sessionStorage-backed): Review Docker in Skills → Skills with Docker unsaved and CV suggestions
+kept, back link "Profile analysis" → Save → back at the Docker step, focused, toast "Saved", out of date. Edit projects → Edit
+profile `#projects` → Save → back at the projects step. Update analysis → a new analysis built only from those changes.
+
+**Focus and announcements**: return → the step (`li#step-{id}`); after a run → the tray heading; after Hide → the next row or
+"Show again"; the live line sits outside `aria-busy`.
+
+**Measured** (headless Chrome, round 5): the loop above passes at 390×844 with the keyboard; axe with contrast ON finds no
+issue in the feature's own markup (remaining: kit Avatar, BackLink, warning Tag). Default result page: 233 words (round 4: 271).
+Round 6 at 390×844: default — Start here button bottom 626; three fields — 674; three fields at maximum length (2 × 80 per
+field) — 836. Word count of the default page 233 → 232. Round 7 (plain wording): default 686, three fields 734, maximum
+length 836.
+
+**Test hooks**: `analysis-overview` (`data-mode`), `analysis-said`, `analysis-readout`, `analysis-no-fields`, `analysis-intro`,
+`analysis-incomplete`, `analysis-running` (`data-phase`), `analysis-send`, `analysis-out-of-date`,
+`analysis-failed`, `analysis-busy`, `analysis-limit`, `analysis-unavailable`, `analysis-start`, `analysis-steps`,
+`analysis-step` (`data-kind`, `data-state`), `analysis-hidden`, `analysis-strengths`, `analysis-strength`, `analysis-entry`.
+
+## 3. Components
+
+No new kit component. Feature: `features/profile-analysis/{model,mocks}.ts`, `views/{ProfileAnalysisView,AnalysisLink,parts}.tsx`,
+`analysis.module.css`. Shared changes: `StudentProfileView` optional `analysis` (button / link), `StudentProfileEditView`
+optional `backLabel`, `SkillsViewProps.backLabel`; the 003 and 007 prototypes accept `?back=` (and `?add=` in Skills).
+Icon name `analysis`. Pattern: `design-system/patterns.md` § 17 (revised).
+
+## 4. Data and contract changes
+
+See [ux-rationale.md § 12–13](./ux-rationale.md): item ids; `section` / `skill` targets; server filtering with 1–5 items; limits
+title 60, reason 160; `notes: [{field, shown: str | null, missing: str | null}]` (each ≤ 80, replaces `text`) as the only readout; prompt rules:
+the round 7 copy rule above (plain concrete sentences about the profile, no bare category nouns, a minus says what to add); `summary`, `scores`, `coverage` and
+`strengths[].source` dropped (and the Decisions call); `made_at` kept in the API, not displayed; stored `hidden` ids;
+`has_saved`; Skills `keep_suggestions` + `?add=&back=`; Edit profile `?back=` returning `?edited=`.
+
+## 5. Revision log
+
+| Round | Date | By | Change |
+|---|---|---|---|
+| 1–2 | 2026-11-29 | ui-designer | rejected; deleted on the owner's order |
+| 3 | 2026-11-30 | design-architect | clean slate: ux-rationale first; one-column plan page; S1 as a row above the profile card |
+| 4 | 2026-11-30 | design-architect | after Sol's critique: compact status tray + "Start here"; three readout variants; grounded, hideable findings; round-trip deep links; recovery and focus; honest disclosure; S1 = header button / text link |
+| 5 | 2026-11-30 | design-architect | owner: evidence readout only; every line that does not change what the student does removed; shortest consent; footer only when something can be sent |
+| 6 | 2026-11-30 | design-architect | owner: per-field note split into a plus line (success check) and a minus line (neutral minus); `notes` = `{field, shown, missing}` |
+| 7 | 2026-11-30 | design-architect | owner: plain wording; copy rule with good and bad examples for every AI line; all mock notes, step and strength texts rewritten; limit stays 80 |
+| 8 | 2026-11-30 | design-architect | owner: the first analysis starts by itself from the entry on My profile (`?start=1`); updates stay manual |
+| 9 | 2026-11-30 | Sonnet (polish) | Polish: spacing and alignment: straight row dividers, centred done rows, icons on the text line, 40 px buttons and 44 px links below 1024, no overflow from long skill names, no one-word last lines |
+| 10 | 2026-11-30 | design-architect | owner: no consent notice; more space between field blocks in the readout |
+| 11 | 2026-11-30 | design-architect | owner: more air in divided lists — row padding 14 → 24 (steps), 10 → 20 (strengths), title–reason 2 → 4, reason–buttons 8 → 12, hidden line 12 → 24 |
+
+## 6. Approval
+
+- Approved by the product owner on: 2026-11-30, together with the 007 Skills aside density change (see the 007 ui-spec revision log)
+- Approved screenshots: `design/screens/` (68 files: 56 for the analysis page, 12 for My profile = 34 states × 1440 / 390) and
+  `design/screens/viewport/` (21 captures at 1440x900, 1280x720 and 390x844)
