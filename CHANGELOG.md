@@ -17,11 +17,15 @@ Feature `008-profile-analysis`.
 ### Added
 - Profile analysis page at `/app/profile/analysis` and a Profile analysis entry on My profile. It provides per-field feedback, strengths and steps that lead to Edit profile or Skills and back; students can hide a step.
 - Analysis input includes studies, fields, position types, skills, projects, languages and About. Contacts and links in typed text are masked; name, contacts, links, city and CV are never sent.
-- Analyses are marked out of date after profile or skill edits and can be updated manually. Limit: 5 per rolling 24 hours, counted separately from CV skills; at least 5 saved skills are required.
+- Analyses are marked out of date after profile or skill edits and can be updated manually. Limit: 5 per rolling 24 hours, counted separately from CV skills; at least 5 saved skills and 1 project are required. The page shows a checklist of missing requirements, and removing the last project hides a stored analysis until a project is added.
+- Empty field notes give a prompt to describe a relevant project, with a shared Edit projects action when multiple fields need feedback. AI lines slightly over their limit are shortened at a word boundary with an ellipsis; field notes match labels and keys without regard to case.
 
 ### Changed
 - Skills save accepts optional `keep_suggestions`.
 - Skills aside is denser: no CV file line, compact waiting state, one action row and more room for suggestions.
+- The stored CV panel omits format and size; CV dialogs omit the date, and the selected file is shown by name only. On phones, CV buttons are 40 px and the shortcut reads Manage CV or Add CV. Try again restores focus and remains available offline.
+- Profile edit forms do not save on Enter when unchanged; focused fields stay clear of the sticky header and action bar.
+- AI response strings are length-bounded before normalization.
 
 ## [0.8.0] - 2026-11-29
 

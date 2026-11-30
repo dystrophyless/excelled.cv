@@ -65,7 +65,8 @@ matching. See [CHANGELOG.md](CHANGELOG.md).
 - Replacing or removing the CV clears its suggestions; saved skills stay.
 
 **Profile analysis** (`specs/008-profile-analysis`)
-- AI feedback per profile field, guided steps to edit a profile section or add a skill, and strengths. Typed contacts and links are masked; names, contacts, links, city and CV are never sent.
+- AI feedback per profile field, guided steps to edit a profile section or add a skill, and strengths. At least 5 saved skills and 1 project are required; the page lists missing requirements, and an analysis is hidden while either requirement is unmet.
+- Fields without feedback prompt the student to describe a relevant project. Typed contacts and links are masked; names, contacts, links, city and CV are never sent.
 - Uses the existing `SCALEDOWN_API_KEY`; limited to 5 analyses per rolling 24 hours.
 
 **Student opportunities** (`specs/004-student-opportunities`)

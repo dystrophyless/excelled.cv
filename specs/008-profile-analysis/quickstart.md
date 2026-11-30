@@ -24,19 +24,20 @@ cd frontend; npx playwright test e2e/profile-analysis.spec.ts --workers=2; cd ..
 
 | # | Steps | Expected |
 |---|---|---|
-| 1 | Student with 4 saved skills opens My profile and the analysis page | "4 of 5 saved skills. Add 1 you can demonstrate." with Add skills; no start action; no error |
-| 2 | Add a 5th skill, return to My profile | "Profile analysis" button beside Edit profile; nothing sent yet |
-| 3 | Select "Profile analysis" | The page opens and runs at once; `start` is gone from the URL; reload mid-run → progress continues, no second run |
-| 4 | Wait for the result | Per field a "shows" line, a "missing" line, either or both ("Not enough information." when neither); 1–5 steps each with an action; 1–5 strengths; no date, summary or score |
-| 5 | Open `/app/profile/analysis?start=1` again, then reload, sign out and in | The same analysis, no new run (remaining count unchanged) |
-| 6 | On a skill step, select "Review Docker in Skills" | Skills with Docker in the list, unsaved, CV suggestions still there, back link "Profile analysis" |
-| 7 | Save there | Back at the step, focused, toast "Saved", row "Docker added to Skills", analysis "Out of date"; CV suggestions still waiting |
-| 8 | On a profile step, select "Edit projects", change a project, Save | Back at the step with "Projects edited"; out of date |
-| 9 | Change only the phone number | The analysis stays current |
-| 10 | Add a vacancy as HR in the student's field | The student's analysis stays current |
-| 11 | Hide a step, reload | Toast "Suggestion hidden" with Undo; "1 hidden" with Show again; still hidden after the reload; remaining count unchanged |
+| 1 | Student with 4 saved skills and at least 1 project opens My profile and the analysis page | A checklist headed "To get feedback, your profile needs:" with "At least 5 saved skills" and statuses; Add skills; no start action; no error |
+| 2 | Student with 5 saved skills and no projects opens the analysis page | The same checklist shows "At least 1 project" as unmet, with Add a project; no start action; no error |
+| 3 | Add a 5th skill and a project, return to My profile | "Profile analysis" button beside Edit profile; nothing sent yet |
+| 4 | Select "Profile analysis" | The page opens and runs at once; `start` is gone from the URL; reload mid-run → progress continues, no second run |
+| 5 | Wait for the result | Per field a "shows" line, a "missing" line, either or both; an empty note says "No feedback for this field yet. If you've done a project in this area, describe what you built." and offers Edit projects (one shared action for 2+ blank fields); 1–5 steps each with an action; 1–5 strengths; no date, summary or score |
+| 6 | Open `/app/profile/analysis?start=1` again, then reload, sign out and in | The same analysis, no new run (remaining count unchanged) |
+| 7 | On a skill step, select "Review Docker in Skills" | Skills with Docker in the list, unsaved, CV suggestions still there, back link "Profile analysis" |
+| 8 | Save there | Back at the step, focused, toast "Saved", row "Docker added to Skills", analysis "Out of date"; CV suggestions still waiting |
+| 9 | On a profile step, select "Edit projects", change a project, Save | Back at the step with "Projects edited"; out of date |
+| 10 | Change only the phone number | The analysis stays current |
+| 11 | Add a vacancy as HR in the student's field | The student's analysis stays current |
+| 12 | Hide a step, reload | Toast "Suggestion hidden" with Undo; "1 hidden" with Show again; still hidden after the reload; remaining count unchanged |
 | 12 | Update analysis | A new analysis replaces the old one; nothing hidden; My profile tag "Profile changed" is gone |
-| 13 | Remove skills down to 4 | The message instead of the analysis, plus "Your earlier analysis comes back then."; add one back → it returns, out of date |
+| 13 | Remove skills down to 4, then restore 5 and remove the last project | The incomplete checklist replaces the analysis; the earlier analysis remains hidden until both requirements are met again |
 | 14 | Student without fields looked for | "No fields chosen." with Choose fields; steps and strengths still shown |
 | 15 | Update in two tabs at once | One runs; the other adopts it; it counts once |
 | 16 | Use up the limit | "You can update again …"; the current analysis stays readable |
