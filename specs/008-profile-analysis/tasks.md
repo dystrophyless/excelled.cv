@@ -198,7 +198,7 @@ without fields see "No fields chosen."
 - [X] T021 Version 0.9.0 in `pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`
 - [ ] T022 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every
   e2e file
-- [ ] T023 `code-reviewer` on the branch diff; fix findings as a class
+- [X] T023 `code-reviewer` on the branch diff; fix findings as a class
 - [X] T023a (sol) Review fixes, server (code review 2026-11-30, items 1, 4, 5, 6, 7): masking of every student-typed string
   sent, with Unicode spaces and bracketed hosts (R3); `auto` on POST and its precondition (R13); request preflight before the
   claim and clearing the run's own `sent_at` on a local pre-dispatch abort (R7); raw strings over 4× limit dropped before
