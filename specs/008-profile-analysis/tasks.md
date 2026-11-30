@@ -56,7 +56,7 @@ a time in the foreground.
   `create_all`: build a populated 0.8.0 schema (profile, skills, suggestions, a CV row, a `cv_analyses` row), run the
   `create_tables` upgrade twice; existing rows byte-identical, the enum, both tables, checks and the partial index exist,
   deleting the profile cascades to both new tables
-- [ ] T003 [P] `src/profile_analysis/inputs.py` with tests `tests/profile_analysis/test_inputs.py` (DB-backed on `novio_test`)
+- [X] T003 [P] `src/profile_analysis/inputs.py` with tests `tests/profile_analysis/test_inputs.py` (DB-backed on `novio_test`)
   per research R3: the input object from one read (serialization rules of R3: labels, `gpa` "3.67", list orders); masking
   of `[email]`, `[phone]`, `[link]` in About and project title/description with regex constants and positive/negative cases
   ("Python 3.13", "2025", "3.67", "C#", "Node.js", "ASP.NET" untouched; `a.b@x.kz`, `+7 (701) 123-45-67`, `https://…`,
@@ -67,20 +67,20 @@ a time in the foreground.
   CV, and the same private values written inside About and a project, produces an object with none of them (SC-003);
   changing phone or city keeps the fingerprint; changing major, a field, a skill, a project, a language, About, or a
   contact inside About changes it; reordering skills alone does not; a new vacancy changes demand only
-- [ ] T004 [P] `src/profile_analysis/answer.py` with unit tests `tests/profile_analysis/test_answer.py` per research R5, R6:
+- [X] T004 [P] `src/profile_analysis/answer.py` with unit tests `tests/profile_analysis/test_answer.py` per research R5, R6:
   malformed envelope → failed (not JSON, not an object, a list missing or not an array); item rules (wrong-typed member,
   empty, over limit dropped; exactly 60 / 160 / 40 / 80 kept, 61 / 161 / 41 / 81 dropped or null); step filtering (no
   target, listed skill by `skill_key`, `looking_for` with no fields, duplicates by section / skill key / title
   case-insensitive with the first winning, past 5); strengths dedupe; notes matching (unknown field dropped, repeated field
   first wins, missing field `{null, null}`); ids `s1`…; usable only with ≥ 1 strength **and** ≥ 1 step — strengths-only and
   steps-only answers fail
-- [ ] T005 [P] `src/profile_analysis/client.py` with unit tests `tests/profile_analysis/test_client.py` (research R1, R2, R4):
+- [X] T005 [P] `src/profile_analysis/client.py` with unit tests `tests/profile_analysis/test_client.py` (research R1, R2, R4):
   the request exactly as R1 (constant URL, `x-api-key`, model `toolcall`, the system message with the copy rule, its good/bad
   examples and the masked-placeholder rule, tool `submit_analysis` with the R4 schema, forced `tool_choice`, no
   `response_format`, no `stream`); whole call inside `asyncio.timeout`; outcome mapping exactly as the R2 table, distinguishing
   a confirmed no-send (`ConnectError` / `ConnectTimeout`) from unknown delivery (R7); a transport-level test decodes the sent
   body and checks it equals the T003 object and contains none of the seeded private values; failures logged by type only
-- [ ] T006 [P] SC-002 tooling: `tests/profile_analysis/fixtures/sc002_profiles.json` with 6 invented profiles (reuse the
+- [X] T006 [P] SC-002 tooling: `tests/profile_analysis/fixtures/sc002_profiles.json` with 6 invented profiles (reuse the
   2026-11-29 invented profiles if available, otherwise invent: backend-no-docker, data-analyst, designer-no-projects,
   mobile-junior, graduate-with-gpa, no-fields) and `src/scripts/profile_analysis_check.py` that runs them through
   `inputs` → `client` → `answer` with the real key from `.env` and prints every line per profile (never run by tests or
