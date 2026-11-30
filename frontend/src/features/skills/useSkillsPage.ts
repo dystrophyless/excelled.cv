@@ -93,12 +93,18 @@ export function useSkillsPage(): SkillsViewProps {
     seeded.current = true;
     const name = opened.add ? cleanSkill(opened.add) : "";
     if (!name || hasSkill(data.skills, name)) return;
-    const refusal = checkSkill(name, data.skills);
+    // merged into the draft as it is now: what the student already typed or picked while the fresh read was slow is never replaced
+    const live = active ?? null;
+    if (live && hasSkill([...live.draft, ...picks], name)) return;
+    const refusal = checkSkill(name, live ? [...live.draft, ...picks] : data.skills);
     if (refusal) {
       setAddError(refusal);
       return;
     }
-    setEdit({ base: { version: data.skillsVersion, suggestionsVersion: data.suggestionsVersion, skills: data.skills }, draft: [...data.skills, name], picked: [] });
+    setEdit((cur) => {
+      const base = cur ?? { base: { version: data.skillsVersion, suggestionsVersion: data.suggestionsVersion, skills: data.skills }, draft: data.skills, picked: [] };
+      return hasSkill(base.draft, name) ? base : { ...base, draft: [...base.draft, name] };
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, query.isFetchedAfterMount, accountId, opened.add]);
 

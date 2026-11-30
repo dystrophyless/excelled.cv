@@ -106,8 +106,10 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
     gate: null as Promise<void> | null,
     nextRun: 1,
     nextMade: 1,
+    /** The next 202 answers with the state of another account (a late answer of a previous session). */
+    foreignAnswer: null as number | null,
   };
-  const posts: { account_id: number; expected_made_at: string | null }[] = [];
+  const posts: { account_id: number; expected_made_at: string | null; auto: boolean }[] = [];
   const puts: { account_id: number; made_at: string; ids: string[] }[] = [];
   const gets: number[] = [];
 
@@ -139,7 +141,7 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
     if (control.gate) await control.gate;
 
     if (method === "POST" && path === "/runs") {
-      const body = request.postDataJSON() as { account_id: number; expected_made_at: string | null };
+      const body = request.postDataJSON() as { account_id: number; expected_made_at: string | null; auto: boolean };
       posts.push(body);
       if (body.account_id !== state.account_id) return err(route, 409, "account_changed");
       const failure = control.startFailures.shift();
@@ -174,7 +176,13 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
       if (state.run.remaining <= 0) return err(route, 429, "analysis_limit", { resets_at: state.run.resets_at, state: snapshot() });
       state.run.running = { id: `run-${control.nextRun++}`, started_at: state.now, sent_at: null };
       tick();
-      return json(route, 202, snapshot());
+      const answer = snapshot();
+      if (control.foreignAnswer !== null) {
+        answer.account_id = control.foreignAnswer;
+        answer.analysis = analysisFixture({ strengths: [{ title: "FOREIGN-ONLY strength", reason: "Belongs to another account." }] });
+        control.foreignAnswer = null;
+      }
+      return json(route, 202, answer);
     }
 
     if (method === "PUT" && path === "/hidden") {
@@ -200,6 +208,7 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
     posts,
     puts,
     gets,
+    answerAs: (accountId: number) => { control.foreignAnswer = accountId; },
     failGet: (...kinds: Failure[]) => { control.getFailures.push(...kinds); },
     failStart: (...kinds: StartFailure[]) => { control.startFailures.push(...kinds); },
     failHidden: (...kinds: ("server" | "network" | "changed")[]) => { control.hiddenFailures.push(...kinds); },

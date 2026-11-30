@@ -86,7 +86,7 @@ test.describe("the first analysis from My profile", () => {
     await expect(page.getByTestId("analysis-running")).toHaveAttribute("data-phase", "preparing");
     await expect(page.getByTestId("analysis-said")).toHaveText("Analyzing your profile.");
     await expect(overview(page)).toHaveAttribute("aria-busy", "true");
-    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null }]);
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null, auto: true }]);
 
     server.markSent();
     await expect(page.getByTestId("analysis-running")).toHaveAttribute("data-phase", "writing", { timeout: 6000 });
@@ -134,7 +134,7 @@ test.describe("the first analysis from My profile", () => {
     await expect(send(page)).toHaveText("Analyze profile");
     await send(page).click();
     await expect(page.getByTestId("analysis-running")).toBeVisible();
-    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null }]);
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null, auto: false }]);
   });
 
   test("the entry with a stored analysis goes to the page without ?start=1, and nothing is sent", async ({ page }) => {
@@ -201,7 +201,7 @@ test.describe("a run that is already active", () => {
     await expect(page.getByTestId("analysis-said")).toHaveText("Updating your analysis.");
     await expect(overview(page)).toHaveAttribute("data-mode", "running");
     await expect(page.getByTestId("analysis-readout")).toBeVisible();
-    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: MADE_AT }]);
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: MADE_AT, auto: false }]);
     server.finish("done");
     await expect(page.getByTestId("analysis-said")).toHaveText("Analysis updated.", { timeout: 6000 });
     await expect(overview(page)).toHaveAttribute("data-mode", "current");
@@ -227,7 +227,7 @@ test.describe("what the tray says (research R14)", () => {
     await expectNoA11yViolations(page);
     await send(page).click();
     await expect(page.getByTestId("analysis-running")).toBeVisible();
-    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null }]);
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: null, auto: false }]);
   });
 
   test("a failed update keeps the old result and offers Try again", async ({ page }) => {
@@ -742,7 +742,7 @@ test.describe("out of date (US2)", () => {
     await expectNoA11yViolations(page);
 
     await send(page).click();
-    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: MADE_AT }]);
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: MADE_AT, auto: false }]);
     await expect(overview(page)).toHaveAttribute("data-mode", "running");
     await expect(page.getByTestId("analysis-readout")).toBeVisible(); // the old result stays under "Updating"
     server.finish("done");
@@ -878,5 +878,105 @@ test.describe("incomplete data (US3)", () => {
     await analysisServer(page);
     await page.goto(ANALYSIS);
     await expect(page).toHaveURL(/\/onboarding(\?|$)/);
+  });
+});
+
+/* ── review fixes: accounts, snapshots, ordering, queue scope, stored notes ──────────────────────── */
+
+test.describe("review fixes (client)", () => {
+  test("a state of another account hides the cached content at once, until the page reads it again", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    server.elsewhere({ account_id: 99 });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByTestId("analysis-load-error")).toBeVisible();
+    await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
+    await expect(page.locator("body")).not.toContainText("A Telegram bot with about 900 users");
+    server.elsewhere({ account_id: ACCOUNT_ID });
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+  });
+
+  test("a late answer of another account is never written: its content is not shown", async ({ page }) => {
+    const { server } = await open(page);
+    const release = server.hold();
+    server.answerAs(99);
+    await send(page).click();
+    release();
+    // the page reads its own state again: a run of this account, nothing of the other account
+    await expect(page.getByTestId("analysis-running")).toBeVisible({ timeout: 6000 });
+    await expect(page.locator("body")).not.toContainText("FOREIGN-ONLY");
+  });
+
+  test("the click sends the made_at of the analysis on screen, with auto false", async ({ page }) => {
+    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ out_of_date: true }) }));
+    await send(page).click();
+    await expect(overview(page)).toHaveAttribute("data-mode", "running");
+    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: MADE_AT, auto: false }]);
+  });
+
+  test("an older snapshot of the same millisecond never replaces a newer one (microseconds)", async ({ page }) => {
+    const { server } = await open(page, withAnalysis({ now: "2026-12-02T09:20:00.000100Z" }));
+    const state = (hidden: string[], now: string) => ({ ...structuredClone(server.state), now, analysis: { ...structuredClone(server.state.analysis!), hidden } });
+    let lagging = false;
+    await page.route(/\/api\/student\/profile-analysis(\?.*)?$/, (route) => {
+      // a lagging read: it answers with the state from before the hide, stamped the same millisecond but earlier
+      if (route.request().method() === "GET" && lagging) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(state([], "2026-12-02T09:20:00.000200Z")) });
+      }
+      return route.fallback();
+    });
+    await page.route(/\/api\/student\/profile-analysis\/hidden$/, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(state(["s1"], "2026-12-02T09:20:00.000300Z")) }));
+    await page.getByRole("button", { name: "Hide suggestion: Add a result to your air quality dashboard" }).click();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    await page.waitForTimeout(300); // the write settled
+    lagging = true;
+    const read = page.waitForResponse((r) => r.url().includes("/api/student/profile-analysis") && r.request().method() === "GET");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await read;
+    await page.waitForTimeout(500);
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+  });
+
+  test("a refusal of an old analysis's hide does not clear a hide made on its replacement", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    const release = server.hold();
+    await page.getByRole("button", { name: "Hide suggestion: Add a result to your air quality dashboard" }).click();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    // another tab replaced the analysis; this tab reads it and hides a step on the replacement
+    server.elsewhere({ analysis: analysisFixture({ made_at: "2026-12-02T09:40:00Z" }) });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByTestId("analysis-hidden")).toHaveCount(0);
+    await page.getByRole("button", { name: "Hide suggestion: Add a result to your air quality dashboard" }).click();
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    release();
+    await expect.poll(() => server.state.analysis?.hidden).toEqual(["s1"]);
+    await expect(page.getByTestId("analysis-hidden")).toContainText("1 hidden");
+    expect(server.puts.at(-1)).toMatchObject({ made_at: "2026-12-02T09:40:00Z", ids: ["s1"] });
+  });
+
+  test("stored notes stay readable after every field is removed", async ({ page }) => {
+    await open(page, withAnalysis({ fields: [], analysis: analysisFixture({ out_of_date: true }) }));
+    await expect(page.getByTestId("analysis-readout")).toContainText("A Telegram bot with about 900 users");
+    await expect(page.getByTestId("analysis-no-fields")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("a step's skill is merged into the draft; edits made while the fresh read was slow are kept", async ({ page }) => {
+    const { skills } = await open(page, withAnalysis(), { skills: { skills: FIVE_SKILLS } });
+    const release = skills!.holdNextGet();
+    await page.getByRole("button", { name: "Review Docker in Skills" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Skills" })).toBeVisible();
+    // the cached list is editable at once; the student adds a skill before the fresh read arrives
+    await page.getByRole("combobox", { name: "Add a skill" }).fill("Rust");
+    await page.getByRole("combobox", { name: "Add a skill" }).press("Enter");
+    await expect(page.getByTestId("skills-list")).toContainText("Rust");
+    release();
+    await expect(page.getByTestId("skills-list")).toContainText("Docker");
+    await expect(page.getByTestId("skills-list")).toContainText("Rust");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    expect(skills!.puts[0].skills).toEqual(expect.arrayContaining(["Rust", "Docker"]));
   });
 });

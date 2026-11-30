@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui";
-import { meKey } from "@/features/auth/api";
+import { meKey, type Account } from "@/features/auth/api";
 import { useMe } from "@/features/auth/hooks";
 import { ApiError } from "@/lib/api";
-import { analysisKey, getAnalysis, putHidden, stateOf, type AnalysisSnapshot } from "./api";
+import { analysisKey, getAnalysis, isNewer, putHidden, stateOf, type AnalysisSnapshot } from "./api";
 
 /** The page polls the state every 1.5 s while an analysis runs (research R7). */
 export const POLL_MS = 1500;
 
+/** The signed-in account right now (not the one a callback captured earlier); undefined when nobody is signed in. */
+export const liveAccountId = (queryClient: QueryClient): number | undefined => queryClient.getQueryData<Account | null>(meKey)?.id;
+
+/** A snapshot marked as foreign: it stays in the cache only until the account is confirmed, and is never shown. */
+export const FOREIGN = -1;
+
 /**
  * The student's profile analysis, one snapshot. Scoped to the account, always fresh on mount, polled while a run is active
- * (also in a background tab). Every snapshot is checked by account (research R10): another account's is dropped and the
- * account is read again. A snapshot older than the cached one (by the server's clock) never replaces it.
+ * (also in a background tab). Every snapshot is checked against the LIVE account (research R10): another account's is
+ * dropped, the account is read again and the content is hidden until it is confirmed. A snapshot older than the cached one
+ * (exact comparison of the server's `now`, microseconds included) never replaces it.
  */
 export function useProfileAnalysis(enabled = true) {
   const queryClient = useQueryClient();
@@ -24,12 +31,13 @@ export function useProfileAnalysis(enabled = true) {
     enabled: enabled && accountId !== undefined,
     queryFn: async ({ signal }): Promise<AnalysisSnapshot> => {
       const next = await getAnalysis(signal);
-      if (next.accountId !== accountId) {
+      if (next.accountId !== accountId || liveAccountId(queryClient) !== accountId) {
+        // another account's state, or the account changed while this read was in flight: nothing is written under this key
         void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
         throw new ApiError({ status: 0, code: "account_mismatch", message: "The state belongs to another account." });
       }
       const cached = queryClient.getQueryData<AnalysisSnapshot>(key);
-      return cached && Date.parse(cached.now) > Date.parse(next.now) ? cached : next;
+      return cached && isNewer(cached, next) ? cached : next;
     },
     staleTime: 0,
     refetchIntervalInBackground: true,
@@ -38,7 +46,8 @@ export function useProfileAnalysis(enabled = true) {
       if (failed instanceof ApiError && failed.status === 401) return false;
       return q.state.data?.run.running ? POLL_MS : false;
     },
-    retry: (count, error) => !(error instanceof ApiError && error.status < 500 && error.status > 0) && count < 1,
+    retry: (count, error) =>
+      count < 1 && !(error instanceof ApiError && ((error.status < 500 && error.status > 0) || error.code === "account_mismatch")),
   });
 
   // Back on the tab (visible or focused): read the state now instead of waiting for a throttled timer
@@ -71,42 +80,50 @@ export function useProfileAnalysis(enabled = true) {
   return query;
 }
 
-/** Our own result goes into the cache after a check by account; a refetch that started earlier must not overwrite it. */
+/**
+ * Our own result goes into the cache. The checks run at the final write — after `cancelQueries` has awaited — against the live
+ * account and the cache as it is then: a delayed answer of another account is never written (the account is read again and the
+ * cached content is hidden), and an older snapshot never replaces a newer one.
+ */
 export function usePutAnalysis() {
   const queryClient = useQueryClient();
-  const accountId = useMe().data?.id;
-  const key = analysisKey(accountId);
   return useCallback(async (next: AnalysisSnapshot): Promise<boolean> => {
-    if (next.accountId !== accountId) {
+    const accountId = liveAccountId(queryClient);
+    const key = analysisKey(next.accountId);
+    await queryClient.cancelQueries({ queryKey: key });
+    if (accountId === undefined || next.accountId !== accountId || liveAccountId(queryClient) !== next.accountId) {
       void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
+      // hide what the live account's cache holds until /me confirms who is signed in
+      const liveKey = analysisKey(accountId);
+      queryClient.setQueryData<AnalysisSnapshot>(liveKey, (old) => (old ? { ...old, accountId: FOREIGN } : old));
+      void queryClient.invalidateQueries({ queryKey: liveKey, exact: true }); // read it again for whoever is signed in
       return false;
     }
-    const cached = queryClient.getQueryData<AnalysisSnapshot>(key);
-    if (cached && Date.parse(cached.now) > Date.parse(next.now)) return true; // older than what we hold: ignored
-    await queryClient.cancelQueries({ queryKey: key });
+    if (isNewer(queryClient.getQueryData<AnalysisSnapshot>(key), next)) return true; // older than what we hold: ignored
     queryClient.setQueryData<AnalysisSnapshot>(key, next);
     return true;
-  }, [queryClient, key, accountId]);
+  }, [queryClient]);
 }
 
 /* ── Hidden steps (research R11) ──────────────────────────────────────────── */
 
 export const HIDDEN_TOASTS = { hidden: "Suggestion hidden", failed: "Couldn't save that change. Try again." } as const;
 
-type Desired = { madeAt: string; ids: string[] };
+/** One write of the hidden set, bound to the account and the analysis it was made on. */
+type Desired = { accountId: number; madeAt: string; ids: string[] };
+const sameScope = (a: Desired, b: Desired) => a.accountId === b.accountId && a.madeAt === b.madeAt;
 
 /**
  * The hidden set of the shown analysis. A change is applied at once (optimistic overlay) and sent as the full set; writes are
  * serialized: the next PUT carries the latest local set after the previous one settled. While anything is pending the overlay
- * overrides polled snapshots; on an error the tab rolls back to the server's `state`. Client-only state is bound to the
- * analysis's `made_at` and dropped when it changes.
+ * overrides polled snapshots; on an error the tab rolls back to the server's `state`. Queue, overlay and rollback are scoped
+ * to (account_id, made_at): a refusal of an old analysis never clears a hide made on its replacement.
  */
 export function useHiddenSteps(
   data: AnalysisSnapshot | undefined,
   handled: (e: unknown) => boolean,
 ) {
   const queryClient = useQueryClient();
-  const accountId = useMe().data?.id;
   const put = usePutAnalysis();
   const [desired, setDesired] = useState<Desired | null>(null);
   const latest = useRef<Desired | null>(null);
@@ -118,48 +135,56 @@ export function useHiddenSteps(
   }, []);
 
   const madeAt = data?.analysis?.madeAt ?? null;
-  // an overlay of another analysis is not ours any more
-  const overlay = desired && madeAt && desired.madeAt === madeAt ? desired : null;
+  const accountId = data?.accountId;
+  // an overlay of another analysis or account is not ours any more
+  const overlay = desired && madeAt && desired.madeAt === madeAt && desired.accountId === accountId ? desired : null;
   const hidden = overlay ? overlay.ids : data?.analysis?.hidden ?? [];
 
   const drain = useCallback(async () => {
-    if (running.current || accountId === undefined) return;
+    if (running.current) return;
     running.current = true;
     try {
       while (latest.current) {
         const sent = latest.current;
-        try {
-          const next = await putHidden(accountId, sent.madeAt, sent.ids);
-          if (latest.current === sent) {
-            latest.current = null;
-            await put(next);
-            // a newer set may have arrived while the answer was stored: it stays and is sent next
-            if (mounted.current && latest.current === null) setDesired(null);
-          } else {
-            await put(next); // a newer set is waiting: it is sent next
-          }
-        } catch (e) {
+        if (liveAccountId(queryClient) !== sent.accountId) {
+          // the account changed under this write: it is dropped, nothing is sent for the wrong account
           latest.current = null;
           if (mounted.current) setDesired(null);
+          return;
+        }
+        const settle = () => {
+          // only the scope that failed or finished is cleared; a newer write for the replacement analysis stays queued
+          if (latest.current && sameScope(latest.current, sent)) {
+            latest.current = null;
+            if (mounted.current) setDesired(null);
+          }
+        };
+        try {
+          const next = await putHidden(sent.accountId, sent.madeAt, sent.ids);
+          if (latest.current === sent) latest.current = null; // nothing newer: this write is the last
+          await put(next);
+          // a newer set may have arrived while the answer was stored: it stays and is sent next
+          if (mounted.current && latest.current === null) setDesired(null);
+        } catch (e) {
+          settle();
           if (!mounted.current || handled(e)) return;
           const body = e instanceof ApiError ? stateOf(e.detail) : undefined;
-          if (body && await put(body)) return; // analysis_changed / profile_incomplete: the server's state is the truth
-          void queryClient.invalidateQueries({ queryKey: analysisKey(accountId), exact: true });
+          if (body && await put(body)) continue; // analysis_changed / profile_incomplete: the server's state is the truth
+          void queryClient.invalidateQueries({ queryKey: analysisKey(sent.accountId), exact: true });
           toast.error(HIDDEN_TOASTS.failed);
-          return;
         }
       }
     } finally {
       running.current = false;
     }
-  }, [accountId, put, handled, queryClient]);
+  }, [put, handled, queryClient]);
 
-  const setHidden = useCallback((forMadeAt: string, ids: string[]) => {
-    const next = { madeAt: forMadeAt, ids };
+  const setHidden = useCallback((forAccount: number, forMadeAt: string, ids: string[]) => {
+    const next = { accountId: forAccount, madeAt: forMadeAt, ids };
     latest.current = next;
     setDesired(next);
     void drain();
   }, [drain]);
 
-  return { hidden, pending: overlay !== null, setHidden, madeAt };
+  return { hidden, pending: overlay !== null, setHidden, madeAt, accountId };
 }

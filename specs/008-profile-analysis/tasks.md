@@ -203,7 +203,7 @@ without fields see "No fields chosen."
   sent, with Unicode spaces and bracketed hosts (R3); `auto` on POST and its precondition (R13); request preflight before the
   claim and clearing the run's own `sent_at` on a local pre-dispatch abort (R7); raw strings over 4× limit dropped before
   normalization (R7); `now` taken inside the snapshot transaction with microseconds (R10); tests for each
-- [ ] T023b (ui-builder) Review fixes, client (items 2, 3, 7, 8, 9, 10): hide private content on account mismatch until `/me`
+- [X] T023b (ui-builder) Review fixes, client (items 2, 3, 7, 8, 9, 10): hide private content on account mismatch until `/me`
   confirms, live-account check at every final cache write; `expected_made_at` from the rendered snapshot and `auto`; exact
   `now` comparison; hidden queue scoped to `(account_id, made_at)`; stored notes shown even after all fields are removed
   (R5); Skills step seed merged into the live draft, never replacing student edits; e2e for each

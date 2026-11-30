@@ -9,7 +9,7 @@ import { useProfileCatalog } from "@/features/profiles/hooks";
 import { useSkills } from "@/features/skills/hooks";
 import { ApiError } from "@/lib/api";
 import { analysisKey, startRun, stateOf, type AnalysisSnapshot } from "./api";
-import { HIDDEN_TOASTS, useHiddenSteps, usePutAnalysis, useProfileAnalysis } from "./hooks";
+import { HIDDEN_TOASTS, liveAccountId, useHiddenSteps, usePutAnalysis, useProfileAnalysis } from "./hooks";
 import { canAutoStart, type AnalysisData, type AnalysisLoadState, type AnalysisNotice, type ShownStep } from "./model";
 import {
   ANALYSIS_PATH, ANALYSIS_SIGN_IN, addEdited, editUrl, isSection, readEdited, skillsUrl, stepReturn,
@@ -78,13 +78,15 @@ export function ProfileAnalysisPage() {
 
   // ── hidden steps ─────────────────────────────────────────────────────────────────────────
   const { hidden, setHidden } = useHiddenSteps(data, handled);
+  // Private content is hidden at once when the state belongs to another account (or the account is not confirmed), until /me confirms
+  const foreign = Boolean(data && data.accountId !== accountId) || (query.error instanceof ApiError && query.error.code === "account_mismatch");
   const view: AnalysisData | undefined = useMemo(
-    () => (data ? { ...data, analysis: data.analysis ? { ...data.analysis, hidden } : null } : undefined),
-    [data, hidden],
+    () => (data && !foreign ? { ...data, analysis: data.analysis ? { ...data.analysis, hidden } : null } : undefined),
+    [data, hidden, foreign],
   );
-  const madeAt = data?.analysis?.madeAt ?? null;
-  const hiddenNow = useRef<{ madeAt: string | null; ids: string[] }>({ madeAt: null, ids: [] });
-  useEffect(() => { hiddenNow.current = { madeAt, ids: hidden }; }, [madeAt, hidden]);
+  const madeAt = view?.analysis?.madeAt ?? null;
+  const hiddenNow = useRef<{ accountId: number | undefined; madeAt: string | null; ids: string[] }>({ accountId: undefined, madeAt: null, ids: [] });
+  useEffect(() => { hiddenNow.current = { accountId: view ? data?.accountId : undefined, madeAt, ids: hidden }; }, [view, data?.accountId, madeAt, hidden]);
   const undoToast = useRef<{ id: number; madeAt: string } | null>(null);
   useEffect(() => {
     // Undo belongs to the analysis it was made on
@@ -95,9 +97,10 @@ export function ProfileAnalysisPage() {
   }, [madeAt]);
 
   const onHide = (step: ShownStep) => {
-    if (!madeAt) return;
+    const forAccount = hiddenNow.current.accountId;
+    if (!madeAt || forAccount === undefined || liveAccountId(queryClient) !== forAccount) return;
     const forMade = madeAt;
-    setHidden(forMade, [...hiddenNow.current.ids.filter((id) => id !== step.id), step.id]);
+    setHidden(forAccount, forMade, [...hiddenNow.current.ids.filter((id) => id !== step.id), step.id]);
     undoToast.current = {
       madeAt: forMade,
       id: toast(HIDDEN_TOASTS.hidden, {
@@ -105,31 +108,43 @@ export function ProfileAnalysisPage() {
           label: "Undo",
           onClick: () => {
             const now = hiddenNow.current;
-            if (now.madeAt !== forMade || !now.ids.includes(step.id)) return; // another analysis: nothing to undo
-            setHidden(forMade, now.ids.filter((id) => id !== step.id));
+            // another analysis or another account: nothing to undo
+            if (now.accountId !== forAccount || liveAccountId(queryClient) !== forAccount || now.madeAt !== forMade || !now.ids.includes(step.id)) return;
+            setHidden(forAccount, forMade, now.ids.filter((id) => id !== step.id));
           },
         },
       }),
     };
   };
-  const onShowHidden = () => { if (madeAt) setHidden(madeAt, []); };
+  const onShowHidden = () => {
+    const forAccount = hiddenNow.current.accountId;
+    if (madeAt && forAccount !== undefined && liveAccountId(queryClient) === forAccount) setHidden(forAccount, madeAt, []);
+  };
 
   // ── a run: Analyze profile, Update analysis, Try again ─────────────────────────────────────
   const [notice, setNotice] = useState<AnalysisNotice>(null);
   const [starting, setStarting] = useState(false);
   const posting = useRef(false);
-  const send = useCallback(async () => {
-    if (posting.current || accountId === undefined) return;
-    const current = queryClient.getQueryData<AnalysisSnapshot>(analysisKey(accountId));
-    if (!current || current.run.running) return;
+  /**
+   * `shown` is the snapshot the student acted on: `expected_made_at` is ITS analysis, never whatever the cache holds now. If the
+   * cache holds another analysis, nothing is sent (the page already shows that one). `auto` is true only for the automatic first
+   * run of research R13. Every step checks the live account.
+   */
+  const send = useCallback(async (shown: AnalysisSnapshot | undefined, auto: boolean) => {
+    if (posting.current || !shown) return;
+    const account = shown.accountId;
+    if (liveAccountId(queryClient) !== account) return;
+    const current = queryClient.getQueryData<AnalysisSnapshot>(analysisKey(account));
+    if (!current || current.accountId !== account || current.run.running) return;
+    const expected = shown.complete ? shown.analysis?.madeAt ?? null : null;
+    if ((current.complete ? current.analysis?.madeAt ?? null : null) !== expected) return; // another analysis is cached: show it, do not run over it
     posting.current = true;
     setStarting(true);
     setNotice(null);
     try {
-      // the analysis on screen, or null for a first run: the server refuses a run over an analysis we have not seen (R13)
-      await put(await startRun(accountId, current.complete ? current.analysis?.madeAt ?? null : null));
+      await put(await startRun(account, expected, auto));
     } catch (e) {
-      if (!mounted.current || handled(e)) return;
+      if (!mounted.current || liveAccountId(queryClient) !== account || handled(e)) return;
       const body = e instanceof ApiError ? stateOf(e.detail) : undefined;
       if (e instanceof ApiError && e.status === 409 && body) {
         await put(body); // analysis_running (adopted, the poll follows), analysis_changed, profile_incomplete: the current state
@@ -137,25 +152,26 @@ export function ProfileAnalysisPage() {
         const resets = typeof e.detail?.resets_at === "string" ? e.detail.resets_at : body.run.resetsAt;
         await put({ ...body, run: { ...body.run, remaining: 0, resetsAt: resets } });
       } else if (e instanceof ApiError && e.code === "analysis_unavailable") {
-        const now = queryClient.getQueryData<AnalysisSnapshot>(analysisKey(accountId));
-        if (now) queryClient.setQueryData<AnalysisSnapshot>(analysisKey(accountId), { ...now, run: { ...now.run, available: false } });
+        const now = queryClient.getQueryData<AnalysisSnapshot>(analysisKey(account));
+        if (now && liveAccountId(queryClient) === account) queryClient.setQueryData<AnalysisSnapshot>(analysisKey(account), { ...now, run: { ...now.run, available: false } });
       } else if (e instanceof ApiError && e.code === "analysis_busy") {
         setNotice("busy");
       } else {
         // no answer from the server (network, 5xx): the run may have started. Read the state; never send again by ourselves.
-        void queryClient.invalidateQueries({ queryKey: analysisKey(accountId), exact: true });
+        void queryClient.invalidateQueries({ queryKey: analysisKey(account), exact: true });
       }
     } finally {
       posting.current = false;
       if (mounted.current) setStarting(false);
     }
-  }, [accountId, queryClient, put, handled]);
+  }, [queryClient, put, handled]);
 
   // a run that is active, or an analysis that is new, replaces the refusal of this tab
   const running = Boolean(data?.run.running);
   useEffect(() => { if (running) setNotice(null); }, [running]);
 
   // ── the URL: first run from the entry (R13) and the way back from a step (R12) ─────────────
+  const [entryAccount] = useState(accountId);
   const [entry] = useState(() => {
     const r = readReturn(location.search);
     return { ...r, fromEntry: r.start && (location.state as { fromEntry?: boolean } | null)?.fromEntry === true };
@@ -182,8 +198,9 @@ export function ProfileAnalysisPage() {
     if (!entry.fromEntry || query.isError) { decided.current = true; return; }
     if (!query.isFetchedAfterMount || !data) return;
     decided.current = true;
-    if (canAutoStart(data, false)) void send();
-  }, [entry.fromEntry, query.isError, query.isFetchedAfterMount, data, send]);
+    // the intent belongs to the account that opened the page
+    if (data.accountId === entryAccount && !foreign && canAutoStart(data, false)) void send(data, true);
+  }, [entry.fromEntry, entryAccount, foreign, query.isError, query.isFetchedAfterMount, data, send]);
 
   // Back from a step: remember "edited", focus the step (or the heading when the analysis has changed), then drop the params
   const [focusStep, setFocusStep] = useState<string | null>(null);
@@ -193,9 +210,9 @@ export function ProfileAnalysisPage() {
   useEffect(() => {
     if (returned.current || !entry.present) return;
     if (query.isError) { returned.current = true; dropParams(["step", "made", "edited"]); return; }
-    if (!query.isFetchedAfterMount || !data || accountId === undefined) return;
+    if (!query.isFetchedAfterMount || !view || accountId === undefined) return;
     returned.current = true;
-    const a = data.complete ? data.analysis : null;
+    const a = view.complete ? view.analysis : null;
     if (a && entry.made !== null && entry.made === Date.parse(a.madeAt)) {
       if (entry.edited) {
         addEdited(accountId, a.madeAt, entry.edited);
@@ -207,7 +224,7 @@ export function ProfileAnalysisPage() {
       setFocusHeading(true);
     }
     dropParams(["step", "made", "edited"]);
-  }, [entry, query.isError, query.isFetchedAfterMount, data, accountId, dropParams]);
+  }, [entry, query.isError, query.isFetchedAfterMount, view, accountId, dropParams]);
   const edited = useMemo(
     () => readEdited(accountId, madeAt ?? undefined),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -230,7 +247,7 @@ export function ProfileAnalysisPage() {
 
   const loadState: AnalysisLoadState = sessionOver
     ? "session-ended"
-    : data ? (catalog.data ? "ready" : catalog.isError ? "error" : "loading") : query.isError ? "error" : "loading";
+    : view ? (catalog.data ? "ready" : catalog.isError ? "error" : "loading") : query.isError ? "error" : "loading";
 
   useEffect(() => {
     if (!focusHeading || loadState !== "ready") return;
@@ -249,7 +266,7 @@ export function ProfileAnalysisPage() {
       starting={starting}
       focusStep={focusStep}
       routes={routes}
-      onAnalyze={() => void send()}
+      onAnalyze={() => void send(data, false)}
       onEdit={(s) => { if (s.section && madeAt) onGoTo(editUrl(s.section, stepReturn(s.id, madeAt))); }}
       onReview={(s) => { if (s.skill && madeAt) onGoTo(skillsUrl(stepReturn(s.id, madeAt), s.skill)); }}
       onHide={onHide}

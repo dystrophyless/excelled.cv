@@ -90,7 +90,9 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   const limit = d.run.remaining <= 0;
   const busy = p.notice === "busy";
   const needsRun = !a || a.outOfDate;
+  // R5: notes already stored stay readable after every field is removed; "No fields chosen." is for an analysis that has none
   const noFields = d.fields.length === 0;
+  const noNotes = noFields && (d.analysis?.notes.length ?? 0) === 0;
   const fieldNames = d.fields.map((f) => labelOf(p.fields, f));
 
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -123,7 +125,7 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
 
   // A hidden step leaves: focus goes to the step that took its place, or to "Show again"
   const hiddenAt = useRef<number | null>(null);
-  const steps = a ? shownSteps(a, p.skills, p.edited, noFields) : [];
+  const steps = a ? shownSteps(a, p.skills, p.edited, noNotes) : [];
   useEffect(() => {
     const at = hiddenAt.current;
     if (at === null) return;
@@ -193,7 +195,7 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   else {
     body = (
       <>
-        {noFields ? <NoFields onChoose={() => p.onGoTo(p.routes.chooseFields)} /> : <ReadinessReadout analysis={a} fields={p.fields} />}
+        {noNotes ? <NoFields onChoose={() => p.onGoTo(p.routes.chooseFields)} /> : <ReadinessReadout analysis={a} fields={p.fields} />}
       </>
     );
   }

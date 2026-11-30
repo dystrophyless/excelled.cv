@@ -69,8 +69,28 @@ export const stateOf = (detail: Record<string, unknown> | undefined): AnalysisSn
 export const getAnalysis = async (signal?: AbortSignal): Promise<AnalysisSnapshot> => toSnapshot(await api<ApiAnalysisState>(BASE, { signal }));
 
 /** `expectedMadeAt`: null for a first run, the shown analysis's `made_at` for an update (research R13). */
-export const startRun = async (accountId: number, expectedMadeAt: string | null): Promise<AnalysisSnapshot> =>
-  toSnapshot(await api<ApiAnalysisState>(`${BASE}/runs`, { method: "POST", json: { account_id: accountId, expected_made_at: expectedMadeAt } }));
+export const startRun = async (accountId: number, expectedMadeAt: string | null, auto: boolean): Promise<AnalysisSnapshot> =>
+  toSnapshot(await api<ApiAnalysisState>(`${BASE}/runs`, { method: "POST", json: { account_id: accountId, expected_made_at: expectedMadeAt, auto } }));
 
 export const putHidden = async (accountId: number, madeAt: string, ids: string[]): Promise<AnalysisSnapshot> =>
   toSnapshot(await api<ApiAnalysisState>(`${BASE}/hidden`, { method: "PUT", json: { account_id: accountId, made_at: madeAt, ids } }));
+
+/**
+ * Exact order of two server timestamps (ISO, up to microseconds, any offset): `Date.parse` alone drops everything below a
+ * millisecond, so two snapshots of the same millisecond would tie. Negative: a is earlier.
+ */
+export function compareNow(a: string, b: string): number {
+  const split = (iso: string) => {
+    const m = /^(.*?)(?:\.(\d+))?(Z|[+-]\d\d:?\d\d)?$/.exec(iso);
+    const whole = Date.parse(`${m?.[1] ?? iso}${m?.[3] ?? "Z"}`);
+    return { whole, frac: (m?.[2] ?? "").padEnd(9, "0") };
+  };
+  const x = split(a);
+  const y = split(b);
+  if (x.whole !== y.whole) return x.whole < y.whole ? -1 : 1;
+  return x.frac === y.frac ? 0 : x.frac < y.frac ? -1 : 1;
+}
+
+/** True when `cached` is strictly newer than `next` (then `next` must not replace it). A snapshot of another account never counts. */
+export const isNewer = (cached: AnalysisSnapshot | undefined, next: AnalysisSnapshot): boolean =>
+  cached !== undefined && cached.accountId === next.accountId && compareNow(cached.now, next.now) > 0;
