@@ -195,7 +195,7 @@ without fields see "No fields chosen."
 - [ ] T020 [P] Documentation (`docs-sync`): `design-system/ia.md` (`/app/profile/analysis`, `?back=`, `?add=`, `?step=`),
   `README.md` (version table, badge, profile analysis), `CHANGELOG.md` 0.9.0 (new tables via `create_tables`, backup first;
   skills PUT `keep_suggestions`; Skills aside changes), `specs/backlog.md` (US-19), quickstart and tasks checkboxes
-- [ ] T021 Version 0.9.0 in `pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`
+- [X] T021 Version 0.9.0 in `pyproject.toml`, `uv.lock`, `frontend/package.json`, `frontend/package-lock.json`
 - [ ] T022 Run the quickstart automated checks one at a time (`verifier`): pytest on `novio_test`, build, lint, lint:css, every
   e2e file
 - [ ] T023 `code-reviewer` on the branch diff; fix findings as a class
