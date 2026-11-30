@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useBlocker, useNavigate } from "react-router";
+import { useBlocker, useLocation, useNavigate } from "react-router";
 import { toast } from "@/components/ui";
 import { meKey, type Account } from "@/features/auth/api";
 import { useMe } from "@/features/auth/hooks";
 import { handleSessionError } from "@/features/cv/hooks";
+import { validBack } from "@/features/profile-analysis/returnTo";
 import { ApiError } from "@/lib/api";
 import { dismissSuggestions, saveSkills, skillsKey, startAnalysis, stateOf, type SkillsState } from "./api";
 import { useSkillOptions, useSkills } from "./hooks";
@@ -40,6 +41,13 @@ export function useSkillsPage(): SkillsViewProps {
   const me = useMe();
   const accountId = me.data?.id;
   const key = skillsKey(accountId);
+  // 008: opened from an analysis step (`?add=<skill>&back=<analysis path>`), or from "Add skills" (`?back=`); `back` only for the exact analysis path
+  const { search } = useLocation();
+  const [opened] = useState(() => {
+    const q = new URLSearchParams(search);
+    return { add: q.get("add"), back: validBack(q.get("back")) };
+  });
+  const home = opened.back ?? SKILLS_ROUTES.profile;
   const [ended, setEnded] = useState(false);
   const query = useSkills(!ended);
   const [typed, setTyped] = useState("");
@@ -75,6 +83,23 @@ export function useSkillsPage(): SkillsViewProps {
     if (!data) return;
     setEdit(fn(active ?? { base: { version: data.skillsVersion, suggestionsVersion: data.suggestionsVersion, skills: data.skills }, draft: data.skills, picked: [] }));
   };
+
+  // The skill of a step goes into the draft once, after the signed-in account's state has loaded. Already saved: nothing. A full
+  // list: the normal 007 message (`checkSkill`).
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !data || !query.isFetchedAfterMount || data.accountId !== accountId) return;
+    seeded.current = true;
+    const name = opened.add ? cleanSkill(opened.add) : "";
+    if (!name || hasSkill(data.skills, name)) return;
+    const refusal = checkSkill(name, data.skills);
+    if (refusal) {
+      setAddError(refusal);
+      return;
+    }
+    setEdit({ base: { version: data.skillsVersion, suggestionsVersion: data.suggestionsVersion, skills: data.skills }, draft: [...data.skills, name], picked: [] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, query.isFetchedAfterMount, accountId, opened.add]);
 
   // ── 401 / no profile: the page says so (no cached data, no leave prompt) ─────────
   const sessionEnded = useCallback(() => {
@@ -218,10 +243,18 @@ export function useSkillsPage(): SkillsViewProps {
           skillsVersion: active.base.version,
           suggestionsVersion: active.base.suggestionsVersion,
           skills: [...active.draft, ...picks],
+          keepSuggestions: opened.add !== null,
         });
         if (!mounted.current) return;
         if (!(await put(next))) return;
         setEdit(null);
+        if (opened.back) {
+          // from an analysis step: the leave blocker is bypassed, one toast, back to the step
+          allowLeave.current = true;
+          toast.success("Saved");
+          void navigate(opened.back);
+          return;
+        }
         setRefocus((n) => n + 1);
         toast.success(SKILLS_TOASTS.saved);
       } catch (e) {
@@ -291,7 +324,7 @@ export function useSkillsPage(): SkillsViewProps {
       allowLeave.current = true;
       setConfirm(null);
       if (blocker.state === "blocked") blocker.proceed();
-      else void navigate(SKILLS_ROUTES.profile);
+      else void navigate(home);
     }
   };
 
@@ -322,7 +355,8 @@ export function useSkillsPage(): SkillsViewProps {
     error,
     notice,
     confirm: blocker.state === "blocked" ? "leave" : confirm,
-    routes: { profile: SKILLS_ROUTES.profile, cv: SKILLS_ROUTES.cv, signIn: SKILLS_ROUTES.signIn },
+    backLabel: opened.back ? "Profile analysis" : undefined,
+    routes: { profile: home, cv: SKILLS_ROUTES.cv, signIn: SKILLS_ROUTES.signIn },
     onFind,
     onAdd,
     onRemove,
