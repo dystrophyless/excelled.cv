@@ -124,3 +124,28 @@ def error(response, status, code, *, state=False):
     assert detail.keys() == keys
     assert detail['code'] == code and isinstance(detail['message'], str)
     return detail
+
+
+async def save_profile(analyst, **changes):
+    from tests.profiles.helpers import STUDENT_URL
+
+    response = await analyst.client.get(STUDENT_URL, headers=analyst.headers)
+    assert response.status_code == 200, response.text
+    profile = response.json()
+    payload = {key: value for key, value in profile.items() if key not in {'created_at', 'updated_at'}}
+    response = await analyst.client.put(STUDENT_URL, headers=analyst.headers, json=payload | changes)
+    assert response.status_code == 200, response.text
+    saved = response.json()
+    assert saved['version'] > profile['version']
+    return saved
+
+
+async def save_skills(analyst, names):
+    url = '/api/student/skills'
+    response = await analyst.client.get(url, headers=analyst.headers)
+    assert response.status_code == 200, response.text
+    current = response.json()
+    payload = {key: current[key] for key in ('account_id', 'skills_version', 'suggestions_version')}
+    response = await analyst.client.put(url, headers=analyst.headers, json=payload | {'skills': names})
+    assert response.status_code == 200, response.text
+    assert response.json()['skills'] == names

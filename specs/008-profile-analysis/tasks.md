@@ -117,7 +117,7 @@ reload shows the same; a step leads to Edit profile or Skills and back; hide a s
   hide, unhide, stale `made_at`, unknown id, oversize body, last write wins, a new analysis resets `hidden`; stale
   `account_id` on POST and PUT → 409 `account_changed`; guest 401, employer 403, no profile 403, other student sees only
   their own, foreign origin 403 with no-store; profile and account deletion remove both tables' rows
-- [ ] T010 [US1] (sol) `keep_suggestions` in `src/student_skills/{schemas,router}.py` per research R12 and the contract
+- [X] T010 [US1] (sol) `keep_suggestions` in `src/student_skills/{schemas,router}.py` per research R12 and the contract
   section "Change to the skills API": strict JSON boolean, default `false`; `true` always takes the existing
   "delete only saved keys" branch of `router.py` 165–169. Tests in `tests/student_skills/test_save.py`: absent and `false`
   behave exactly as 0.8.0 (all existing save tests unchanged); `true` with an overlapping suggestion deletes only that one
@@ -166,7 +166,7 @@ reload shows the same; a step leads to Edit profile or Skills and back; hide a s
 **Independent test**: with an analysis, change the major → out of date without a reload; change only the phone → current;
 update replaces it; a failed update keeps the old one; the limit says when.
 
-- [ ] T016 [US2] Tests `tests/profile_analysis/test_staleness.py`: every FR-005 change through the real profile and skills
+- [X] T016 [US2] Tests `tests/profile_analysis/test_staleness.py`: every FR-005 change through the real profile and skills
   endpoints makes `out_of_date` true, changes to name, contacts, links, city, CV and vacancies do not (SC-004); data changed
   between claim and finish → stored and stale at once; a failed update keeps the old analysis and its hidden set; limit
   window edges and `resets_at`
@@ -182,7 +182,7 @@ update replaces it; a failed update keeps the old one; the limit says when.
 **Independent test**: with 4 skills see the message and Add skills, no start; with a stored analysis see that it comes back;
 without fields see "No fields chosen."
 
-- [ ] T018 [US3] Tests `tests/profile_analysis/test_incomplete.py`: GET with 4 skills → `complete: false`, `analysis: null`,
+- [X] T018 [US3] Tests `tests/profile_analysis/test_incomplete.py`: GET with 4 skills → `complete: false`, `analysis: null`,
   `has_saved` true/false; POST → 409 `profile_incomplete`, nothing stored or counted; back to 5 → the stored analysis
   returns, stale if data changed; no fields looked for → `notes` empty, a `looking_for` step dropped, run succeeds when
   another step and a strength remain; no student profile → 403
