@@ -15,6 +15,7 @@ from src.auth.models import (
 )
 from src.cv import models as cv_models  # noqa: F401
 from src.database import Base, async_engine
+from src.profile_analysis import models as profile_analysis_models  # noqa: F401
 from src.profiles import models as profile_models  # noqa: F401
 from src.skills import models as skill_models  # noqa: F401
 from src.student_skills import models as student_skill_models  # noqa: F401

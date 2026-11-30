@@ -3,7 +3,7 @@
 ## Upgrade order
 
 1. Back up the database, then run `uv run python -m src.scripts.create_tables`. On a database already at 0.8.0 the 008
-   change is additive (two tables, one enum, one index); the command also reruns its earlier idempotent upgrades, which
+   change is additive (two tables, one enum, their indexes); the command also reruns its earlier idempotent upgrades, which
    change nothing on such a database. An older database gets those upgrades too (see the 0.8.0 notes).
 2. `SCALEDOWN_API_KEY` is already set since 0.8.0; nothing new in `.env`.
 3. Start the backend (`uv run uvicorn src.main:app --reload`) and the frontend (`cd frontend && npm run dev`).

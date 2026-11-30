@@ -2,7 +2,7 @@
 
 Both tables reference `student_profiles.id` with `ON DELETE CASCADE` (FR-017). Created by `create_tables`; nothing existing
 changes. Lock order: the `student_profiles` row first, then these tables (research R7), as in 007. On an already upgraded 0.8.0 database
-the schema change is additive (two tables, one enum, one partial index); `create_tables` still reruns its earlier idempotent
+the schema change is additive (two tables, one enum, their indexes); `create_tables` still reruns its earlier idempotent
 upgrades.
 
 ## `profile_analyses`
@@ -30,7 +30,7 @@ no raw answer are stored.
 | `profile_id` | integer | indexed |
 | `started_at` | timestamptz | not null |
 | `deadline_at` | timestamptz | not null, `started_at + 60 s` |
-| `sent_at` | timestamptz | null until the claim; cleared only when neither request left (research R8) |
+| `sent_at` | timestamptz | null until the claim; cleared only on a confirmed no-send (research R7) |
 | `finished_at` | timestamptz | null while running |
 | `outcome` | enum `profile_analysis_outcome` | null while running |
 

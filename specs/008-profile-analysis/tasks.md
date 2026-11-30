@@ -42,7 +42,7 @@ a time in the foreground.
 
 ## Phase 2: Foundational
 
-- [ ] T002 (sol) Models in `src/profile_analysis/models.py`, registered in `src/models.py`, `src/scripts/create_tables.py`,
+- [X] T002 (sol) Models in `src/profile_analysis/models.py`, registered in `src/models.py`, `src/scripts/create_tables.py`,
   `tests/conftest.py`, exactly per data-model.md: `profile_analyses` (`profile_id` integer PK FK `student_profiles.id` `ON DELETE
   CASCADE`; `made_at` timestamptz not null; `fingerprint` char(64) not null; `notes` jsonb not null "0..3 of `{field, shown:
   str | null, missing: str | null}` (each ≤ 80)"; `strengths` jsonb not null "1..5 of `{title ≤ 60, reason ≤ 160}`";
