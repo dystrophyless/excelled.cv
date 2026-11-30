@@ -35,7 +35,7 @@ a time in the foreground.
 
 ## Phase 1: Setup
 
-- [ ] T001 Move the bounded reader and client construction of `src/student_skills/scaledown.py` (1 MB raw or decoded,
+- [X] T001 Move the bounded reader and client construction of `src/student_skills/scaledown.py` (1 MB raw or decoded,
   gzip/deflate only; `verify=True, follow_redirects=False, trust_env=False`; injectable transport) to `src/scaledown_http.py`;
   `src/student_skills/scaledown.py` imports it; behaviour unchanged — the existing `tests/student_skills/` pass unmodified
   (research R1)
