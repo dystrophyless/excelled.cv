@@ -27,6 +27,9 @@ Feature `008-profile-analysis`.
 - Profile edit forms do not save on Enter when unchanged; focused fields stay clear of the sticky header and action bar.
 - AI response strings are length-bounded before normalization.
 
+### Fixed
+- CV skill extraction now asks the provider to return only named skills written in the CV, excluding contact links, achievements, and inferred skills.
+
 ## [0.8.0] - 2026-11-29
 
 Feature `007-cv-skills`.

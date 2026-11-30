@@ -2,9 +2,9 @@
 
 ## R1. AI service
 - **Decision**: `POST https://api.scaledown.xyz/v1/chat/completions`, a constant in code (not a setting), with `x-api-key`,
-  model `extract`, the PDF as base64 in `document`, `document_mime_type: application/pdf`, the constant user message `"CV"`,
-  and a flat `response_format` JSON schema with four string fields: `technology`, `tool`, `method`, `soft_skill`, each with a
-  plain-English description. The student never sees the four types.
+  model `extract`, the PDF as base64 in `document`, `document_mime_type: application/pdf`, a constant user message with
+  extraction instructions (R12), and a flat `response_format` JSON schema with four string fields: `technology`, `tool`,
+  `method`, `soft_skill`, each with a plain-English description. The student never sees the four types.
 - **Transport**: `httpx.AsyncClient(verify=True, follow_redirects=False, trust_env=False)`: TLS verified, no redirects, no proxy
   from the environment. Tests inject `httpx.MockTransport`; the destination never changes in tests.
 - **Rationale**: owner's choice. Four fields found 39 of 40 skills where one found 36.
@@ -103,9 +103,8 @@ are logged by type only. No automatic retry: a retry is the student's decision.
   «ағылшын», «орыс», «қазақ», with or without «язык» / «тілі»); names already saved are dropped; a name whose key exists in the
   shared `skills` table takes that spelling; the first 50 in the order received. Candidates are deduplicated by key and capped at 200 before any
   database lookup.
-- Not checked against the CV's text: the service returns none (owner's decision). Suggestions start unselected. No confidence
-  threshold: correct answers came with 0.23. Text in the CV can only change which names are suggested; nothing in the answer is
-  executed or followed.
+- The server does not compare suggestions to the CV text or apply additional semantic filters (R12). Suggestions start
+  unselected. No confidence threshold: correct answers came with 0.23. Nothing in the answer is executed or followed.
 
 ## R9. Profile skills are not shared skills
 - `student_skills` stores name and key and does not reference `skills`; matching compares keys later. Nothing from students,
@@ -137,3 +136,23 @@ are logged by type only. No automatic retry: a retry is the student's decision.
 - Panel priority: running → suggestions → the last outcome for the current CV → ready. Foot priority: not available → limit
   reached (reset time) → Replace CV after `protected`, `unreadable`, `too_long` → notice + Find skills. A failed analysis while
   older suggestions wait keeps them and shows the toast "Couldn't find skills. Your earlier suggestions are still here."
+
+## R12. Steer CV skill extraction at the provider (2026-12-01)
+- **Report**: The owner saw contact/profile platforms, an unlisted library, and CV results presented as skills. Some of those
+  suggestions did not appear in the PDF text. The owner's CV was not used for development or testing.
+- **Decision**: Keep `extract` and the PDF upload, including provider OCR for scans. Ask for named skills the candidate lists
+  or uses. Put the rules in each of the four existing schema descriptions and in the existing user message: copy the name
+  as written, do not infer related skills or paraphrase results, and distinguish a profile link from use of a tool (for
+  example, a GitHub link versus GitHub Actions as a named tool). The server keeps R8 unchanged; it does not add a platform
+  blocklist, a phrase heuristic, or local text matching.
+- **Evidence and limit**: R1 verifies the request shape with a user message and schema descriptions. The public ScaleDown
+  documentation index points to prompt compression, and its linked OpenAPI file returned 404; it did not document another
+  `extract` instruction field or establish whether user-message text affects entity extraction. The mock test verifies the
+  outbound request, not the model's behavior. A live comparison on the same invented PDF is needed to establish the effect.
+- **Alternative if extraction still over-suggests**: Read a bounded text layer in the existing PDFium worker and send it as
+  data to `toolcall`, with explicit system instructions and a forced skill-submission tool as in profile analysis. Route
+  image-only or unusable text layers to PDF `extract` for OCR, without sending both requests for a single run. This provides
+  an explicit instruction channel for text PDFs but changes the transmitted representation (CV text instead of the PDF), adds
+  a second provider contract, and depends on PDFium's text coverage and reading order; partial or badly ordered text can
+  hide real skills. It also needs worker output and request size limits and the same no-logging/no-storage guarantees.
+  Keep it as a follow-up only if a live comparison shows the simpler change is insufficient.

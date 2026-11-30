@@ -162,7 +162,9 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - **FR-006**: Local handling of the file and of the AI's answer MUST be bounded in time and memory, so that a malicious file
   or answer cannot harm the service.
 - **FR-007**: Suggestions MUST be 1 to 40 characters, unique regardless of letter case and spacing, not already in the profile,
-  at most 50, and unselected at first. Names of skills the platform knows MUST be used in their known form.
+  at most 50, and unselected at first. Names of skills the platform knows MUST be used in their known form. The extraction
+  request MUST instruct the provider to return only named skills as written in the CV, not contact or profile links,
+  achievement statements, paraphrases, or inferred skills.
 - **FR-008**: A file that cannot be opened (password, damaged) or is too long MUST have its own message, different from a
   service failure, and MUST change nothing; when this is known before sending, it MUST NOT be sent. A file the service reads
   without finding skills (for example a blank page) is "nothing found", not an error. A scan is not refused for lacking text.
