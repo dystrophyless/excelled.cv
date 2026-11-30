@@ -3,6 +3,11 @@
 **Feature**: `008-profile-analysis` · written by design-architect before any UI, after two rejected rounds (2026-11-29).
 The rejected work is not iterated on. This file says what the screen is *for*; [ui-spec.md](./ui-spec.md) says how it looks.
 
+
+> **Historical record.** § 1–12 describe earlier rounds; scores, summary, coverage, source labels and the consent notice
+> proposed there were dropped. The final decisions are § 13–17, and the contract is [research.md](./research.md) and
+> [contracts/profile-analysis-api.md](./contracts/profile-analysis-api.md).
+
 ## 1. Why the first two rounds failed
 
 Both rounds treated the AI answer as a **report to display**: summary, strengths and areas were laid out as equal grey

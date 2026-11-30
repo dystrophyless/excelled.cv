@@ -84,9 +84,10 @@ specs/008-profile-analysis/
 src/profile_analysis/{__init__,models,schemas,repository,router,service,inputs,client,answer}.py
 src/scaledown_http.py                      # bounded reader moved from src/student_skills/scaledown.py (research R1)
 src/student_skills/scaledown.py            # imports the shared reader; behaviour unchanged
-src/student_skills/{schemas,router,service}.py   # PUT keep_suggestions (research R12)
+src/student_skills/{schemas,router,repository}.py   # PUT keep_suggestions (research R12)
 src/main.py, src/models.py, src/scripts/create_tables.py
-tests/profile_analysis/, tests/conftest.py
+src/scripts/profile_analysis_check.py          # SC-002 run with the owner's key (manual)
+tests/profile_analysis/ (fixtures/sc002_profiles.json: 6 invented profiles), tests/conftest.py
 frontend/src/features/profile-analysis/{api,hooks,model,mocks}.ts
 frontend/src/features/profile-analysis/ProfileAnalysisPage.tsx
 frontend/src/features/profile-analysis/views/     # approved views

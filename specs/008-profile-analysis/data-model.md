@@ -1,7 +1,9 @@
 # Data model: Profile Analysis
 
 Both tables reference `student_profiles.id` with `ON DELETE CASCADE` (FR-017). Created by `create_tables`; nothing existing
-changes. Lock order: the `student_profiles` row first, then these tables (research R7), as in 007.
+changes. Lock order: the `student_profiles` row first, then these tables (research R7), as in 007. On an already upgraded 0.8.0 database
+the schema change is additive (two tables, one enum, one partial index); `create_tables` still reruns its earlier idempotent
+upgrades.
 
 ## `profile_analyses`
 The latest successful analysis; at most one per profile (FR-012).

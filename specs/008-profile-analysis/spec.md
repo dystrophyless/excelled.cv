@@ -24,8 +24,8 @@ Decided by the owner:
 - Q: What is sent? → A: Studies (university, degree, major, year of study or graduated, GPA), the fields and position types
   the student is looking for, confirmed skills, project titles and descriptions, spoken languages with levels, the About
   text, and the skills that published opportunities in the student's fields ask for most often. Never sent: name, contacts,
-  links, city, the CV, account data, or anything about employers. The About text is sent as the student wrote it, whatever
-  it contains.
+  links, city, the CV, account data, or anything about employers. The About text is sent as the student wrote it, except
+  contacts and links inside it, which are replaced (review session below).
 - Q: Which scores? → A: Superseded on 2026-11-30: no scores (see below).
 - Q: The limit? → A: 5 analyses per student in 24 hours, one at a time, counted apart from CV skills.
 - Q: Where is it shown? → A: Superseded on 2026-11-30: its own page, reached by a button beside Edit profile.
@@ -59,6 +59,14 @@ Decided by the owner:
 - Q: Consent notice? → A: None. (A notice beside every sending action was designed in rounds 4–9; the owner removed it.)
 
 The design rationale is in [ux-rationale.md](./ux-rationale.md); screens and copy rules in [ui-spec.md](./ui-spec.md).
+
+### Session 2026-11-30 (review of spec, plan and tasks)
+
+- Q: The student may write an email, phone number or link inside About or a project. Is it sent? → A: No. Before sending,
+  email addresses, phone numbers, links and @handles inside the student's texts are replaced with `[email]`, `[phone]`,
+  `[link]`; the rest of the text is sent as written.
+- Q: After filtering, only strengths or only steps are left. → A: The analysis fails ("Analysis failed." with Try again): a
+  result needs at least one strength and at least one step.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -137,9 +145,10 @@ see that the analysis can start.
 - A student without a profile is led to create one; the analysis is not offered.
 - Text in About, projects or skills that tries to instruct the AI affects nothing but the analysis text; it cannot cause any other
   action, and the analysis is shown as plain text.
-- The AI answer is missing parts, too long or malformed: the analysis fails and changes nothing; nothing partial is kept.
-- The AI names a strength the student does not have or suggests a skill they already have: the analysis is still shown;
-  the share of such items is measured by SC-002.
+- The AI answer is malformed (not the expected structure): the analysis fails and changes nothing; nothing partial is kept.
+- Single items that are too long, without a target, duplicated, or suggest a skill the student already lists are dropped; if
+  no strength or no step is left, the analysis fails. A strength the student does not have cannot be detected by the server;
+  its share is measured by SC-002.
 - The analysis is started twice or in two tabs: one runs and it counts once.
 - The data changes while an analysis runs: the result is kept but shown as out of date at once.
 - No published opportunity is in the student's fields: the analysis is made without that demand.
@@ -172,7 +181,8 @@ see that the analysis can start.
   types looked for, confirmed skills, project titles and descriptions, spoken languages with levels, the About text, and the skills most
   often asked for by published opportunities in those fields (names and counts only).
 - **FR-006**: Name, contacts, links, city, the CV, account data, and any employer or opportunity identity
-  MUST NOT be sent.
+  MUST NOT be sent. Email addresses, phone numbers, links and @handles written inside sent texts MUST be replaced before
+  sending.
 - **FR-007**: Data MUST be sent only to the one configured AI service, over an encrypted connection. The AI's raw answer MUST
   NOT be stored or logged; logs carry only ids, outcomes, durations and error types.
 - **FR-008**: Handling of the AI's answer MUST be bounded in time and size.
@@ -182,7 +192,7 @@ see that the analysis can start.
 - **FR-009**: A successful analysis MUST have, for each field looked for, a "shows" and a "missing" line (each at most 80
   characters or empty); 1 to 5 strengths; and 1 to 5 steps, each with a title of at most 60 and a reason of at most 160
   characters and a target (a profile section or one skill). Duplicates and steps for skills the student already lists MUST be
-  dropped; a step without a valid target MUST NOT be shown. An answer with nothing usable left MUST fail the analysis.
+  dropped; a step without a valid target MUST NOT be shown. An answer without at least one strength and one step left MUST fail the analysis.
 - **FR-010**: Every line MUST be a plain, concrete statement about the student's profile (copy rule in the ui-spec); a missing
   skill is "not listed", never "you don't know it".
 - **FR-011**: The analysis MUST be labelled as AI feedback and shown as plain text only.
@@ -222,7 +232,8 @@ see that the analysis can start.
 - **SC-001**: A student with complete data gets an analysis with one action and without typing anything.
 - **SC-002**: On 6 invented profiles, 100% of strengths and "shows" lines refer to something in the profile, 100% of skill
   steps name a skill the profile does not list (after filtering), and 90% of steps are judged useful and plainly worded.
-- **SC-003**: In 100% of checked requests to the AI service, nothing in FR-006 is sent.
+- **SC-003**: In 100% of checked requests to the AI service, nothing in FR-006 is sent, also when it is written inside About
+  or a project.
 - **SC-004**: 100% of edits to analysed data make the analysis out of date, and 100% of edits to other data do not.
 - **SC-005**: 100% of students with incomplete data see the message, not an analysis or an error.
 - **SC-006**: 100% of access attempts by anyone but the owner are refused.

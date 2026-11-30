@@ -45,8 +45,8 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 | Method | Path | Body | Success |
 |---|---|---|---|
 | GET | `/` (no trailing slash) | — | 200 `State` |
-| POST | `/runs` | `{"account_id": int}` | 202 `State` with `running` set |
-| PUT | `/hidden` | `{"account_id": int, "made_at": datetime, "ids": [str]}` (at most 5) | 200 `State`; replaces the hidden set |
+| POST | `/runs` | `{"account_id": int, "expected_made_at": datetime \| null}` | 202 `State` with `running` set |
+| PUT | `/hidden` | `{"account_id": int, "made_at": datetime, "ids": [str]}` (at most 5 ids, body ≤ 4 KB) | 200 `State`; replaces the hidden set (last write wins, research R11) |
 
 | Status | Code | When |
 |---|---|---|
@@ -54,13 +54,14 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 | 409 | `account_changed` | `account_id` is not the signed-in account; nothing changed |
 | 409 | `profile_incomplete` | fewer than 5 saved skills; `state` |
 | 409 | `analysis_running` | one runs; `state` (the page adopts it and polls) |
-| 409 | `analysis_changed` | PUT: no analysis, or `made_at` is not the stored one; `state` |
-| 422 | `malformed` | body not as above, or PUT names an id that is not a step of the analysis |
+| 409 | `analysis_changed` | POST: `expected_made_at` is not the stored analysis's `made_at` (null = none stored); PUT: no analysis, or `made_at` is not the stored one; `state`; nothing changed or counted |
+| 422 | `malformed` | body not as above (wrong types, extra size, non-strict booleans), or PUT names an id that is not a step of the analysis; the body is `{"detail": {"code": "malformed", "message"}}` only, never FastAPI's default echo of the input |
 | 429 | `analysis_limit` | 5 counted analyses in 24 hours; `resets_at`; `state` |
 | 503 | `analysis_unavailable` | no key configured |
 | 503 | `analysis_busy` | too many analyses running on the server; not counted |
 
-POST checks in this order: access, account, key, completeness, running (after retiring an expired one), limit, admission.
+POST checks in this order: access, account, key, completeness, running (after retiring an expired one), `expected_made_at`, limit,
+admission. Request bodies are read with a size cap (POST 1 KB, PUT 4 KB) after the session check.
 PUT checks: access, account, completeness (409 `profile_incomplete`), analysis, ids. It never calls the AI service and is
 not counted. Every 409 (except `account_changed`) and 429 body carries the current `state`.
 
@@ -69,9 +70,9 @@ Polling: every 1.5 s while `running` is set, also in a background tab; refetch o
 
 ## Change to the skills API (007)
 
-`PUT /api/student/skills` gains an optional body field `"keep_suggestions": bool` (default `false`). With `true` the waiting
-CV suggestions and `suggestions_version` are left unchanged on save (research R12); with `false` or absent the behaviour of
-0.8.0 is unchanged. The Skills page sends `true` only when it was opened from an analysis step (`?add=`).
+`PUT /api/student/skills` gains an optional body field `"keep_suggestions": bool` (default `false`). With `true` the save deletes
+only the waiting CV suggestions equal to a saved skill and keeps all others, as 007 already does for a stale
+`suggestions_version` (research R12); with `false` or absent the behaviour of 0.8.0 is unchanged. It must be a JSON boolean. The Skills page sends `true` only when it was opened from an analysis step (`?add=`).
 
 ## Client routes
 
@@ -81,4 +82,6 @@ CV suggestions and `suggestions_version` are left unchanged on save (research R1
 | `/app/profile/edit?back=<path>#<section>` | from a profile step; Save returns to `<path>?edited=<section>` |
 | `/app/profile/skills?add=<skill>&back=<path>` | from a skill step; the skill is in the draft, unsaved; Save returns to `<path>` |
 
-`back` is used only when it is a path starting with `/app/`; otherwise it is ignored.
+Return path built by the analysis page: `/app/profile/analysis?step=<id>&made=<epoch ms>`. `back` is used only when, parsed
+against the app origin, it is same-origin with the exact path `/app/profile/analysis`; otherwise it is ignored (research R12).
+`?start=1` starts a run only together with the router state `{fromEntry: true}` set by the My profile entry (research R13).

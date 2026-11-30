@@ -2,8 +2,9 @@
 
 ## Upgrade order
 
-1. Run `uv run python -m src.scripts.create_tables`: it adds two tables and changes nothing else. No backup is needed for
-   this step, but the usual one before a release is advised.
+1. Back up the database, then run `uv run python -m src.scripts.create_tables`. On a database already at 0.8.0 the 008
+   change is additive (two tables, one enum, one index); the command also reruns its earlier idempotent upgrades, which
+   change nothing on such a database. An older database gets those upgrades too (see the 0.8.0 notes).
 2. `SCALEDOWN_API_KEY` is already set since 0.8.0; nothing new in `.env`.
 3. Start the backend (`uv run uvicorn src.main:app --reload`) and the frontend (`cd frontend && npm run dev`).
 
@@ -26,7 +27,7 @@ cd frontend; npx playwright test e2e/profile-analysis.spec.ts --workers=2; cd ..
 | 1 | Student with 4 saved skills opens My profile and the analysis page | "4 of 5 saved skills. Add 1 you can demonstrate." with Add skills; no start action; no error |
 | 2 | Add a 5th skill, return to My profile | "Profile analysis" button beside Edit profile; nothing sent yet |
 | 3 | Select "Profile analysis" | The page opens and runs at once; `start` is gone from the URL; reload mid-run → progress continues, no second run |
-| 4 | Wait for the result | Per field a "shows" and a "missing" line (or "Not enough information."); 1–5 steps each with an action; 1–5 strengths; no date, summary or score |
+| 4 | Wait for the result | Per field a "shows" line, a "missing" line, either or both ("Not enough information." when neither); 1–5 steps each with an action; 1–5 strengths; no date, summary or score |
 | 5 | Open `/app/profile/analysis?start=1` again, then reload, sign out and in | The same analysis, no new run (remaining count unchanged) |
 | 6 | On a skill step, select "Review Docker in Skills" | Skills with Docker in the list, unsaved, CV suggestions still there, back link "Profile analysis" |
 | 7 | Save there | Back at the step, focused, toast "Saved", row "Docker added to Skills", analysis "Out of date"; CV suggestions still waiting |
@@ -44,9 +45,25 @@ cd frontend; npx playwright test e2e/profile-analysis.spec.ts --workers=2; cd ..
 | 19 | Skills opened with `?back=https://example.com` | The back link goes to My profile, not off-site |
 | 20 | Keyboard only, screen reader | Start, progress, result, steps, Hide, out-of-date and errors are reachable and announced |
 | 21 | As HR, and as another student, call the API (GET, POST, PUT hidden) | 403 / only their own state |
+| 22 | Copy `/app/profile/analysis?start=1` from row 3 into a new tab before any analysis exists | The ready state with Analyze profile; nothing sent |
+| 23 | Put an email, a phone number and a GitHub link in About, update | The request log of the stand-in (or the SC-003 test) shows `[email]`, `[phone]`, `[link]`; the analysis does not call them gaps |
+| 24 | Open the analysis in two tabs; update in tab A; then select Update in stale tab B | Tab B shows the new analysis; no second run |
+
+Rows 6–8 need a step of that kind; the invented profile "backend-no-docker" in the SC-002 fixtures reliably produces a skill
+step (Docker) and a projects step. If a run produces neither, update once more or use another fixture.
 
 ## SC-002 (with the owner's key)
 
-Run the 6 invented profiles of the 2026-11-29 check through the real service and count: strengths and "shows" lines that
-refer to something in the profile (target 100%), skill steps naming a skill the profile does not list after filtering
-(target 100%), steps judged useful and plainly worded by the copy rule (target ≥ 90%). Record the table in the PR.
+Run `uv run python -m src.scripts.profile_analysis_check` (reads the 6 invented profiles in
+`tests/profile_analysis/fixtures/sc002_profiles.json`, calls the real service once per profile through the production code
+path, prints every line). Count and record the table in the PR:
+
+| Measure | Numerator / denominator | Target |
+|---|---|---|
+| Grounded | strengths + non-null "shows" lines that name something present in the profile / all of them | 100% |
+| Skill steps | skill steps naming a skill the profile does not list (after filtering) / all skill steps | 100% |
+| Useful and plain | steps that pass the ui-spec copy rule and suggest a concrete change / all steps | ≥ 90% |
+| Failed runs | runs ending `failed` / 6 | 0 |
+
+A profile that produces zero items in a measure adds nothing to its numerator or denominator; a failed run counts as a miss
+for every measure.

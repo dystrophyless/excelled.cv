@@ -1,6 +1,6 @@
 # UI spec: Profile analysis
 
-**Feature**: `008-profile-analysis` · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **UX**: [ux-rationale.md](./ux-rationale.md) (§ 11–12 round 4, § 13 round 5)
+**Feature**: `008-profile-analysis` · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **UX**: [ux-rationale.md](./ux-rationale.md) (§ 11–17; the data in § 10–12 is superseded by § 13–17 and [research.md](./research.md))
 **Status**: Approved (2026-11-30)
 **Prototype**: `/prototypes/008-profile-analysis/analysis` · `/prototypes/008-profile-analysis/profile`
 
@@ -82,7 +82,7 @@ Spacing: 2 px between a field's own lines; between fields `--space-20` on deskto
 
 Hide: toast "Suggestion hidden" [Undo]; line "1 hidden" [Show again]; focus → the row that took its place. Name: "Hide suggestion: {title}".
 
-**Tray by state** (one message at the top of the card; the old result stays beneath):
+**Tray by state** (one message at the top of the card; the old result stays beneath; precedence: research R14 — the limit wins over a failure):
 | Situation | Alert | Footer |
 |---|---|---|
 | current | — | none |
@@ -91,7 +91,7 @@ Hide: toast "Suggestion hidden" [Undo]; line "1 hidden" [Show again]; focus → 
 | failed | error "Update failed." / "Analysis failed." | **Try again** |
 | busy | neutral "Too many analyses are running. Try again in a minute." | **Try again** |
 | limit | neutral "You can update again 3 Dec at 09:40." / "You can analyze again …" | none |
-| unavailable | neutral "Analysis isn't available right now." | none |
+| unavailable | neutral "Analysis isn't available right now." | none without a key; **Try again** after a provider refusal (research R14) |
 | running / updating | — (header loader "Updating" over an old result) | none |
 
 **Copy** (exact):
@@ -165,6 +165,7 @@ the round 7 copy rule above (plain concrete sentences about the profile, no bare
 | 9 | 2026-11-30 | Sonnet (polish) | Polish: spacing and alignment: straight row dividers, centred done rows, icons on the text line, 40 px buttons and 44 px links below 1024, no overflow from long skill names, no one-word last lines |
 | 10 | 2026-11-30 | design-architect | owner: no consent notice; more space between field blocks in the readout |
 | 11 | 2026-11-30 | design-architect | owner: more air in divided lists — row padding 14 → 24 (steps), 10 → 20 (strengths), title–reason 2 → 4, reason–buttons 8 → 12, hidden line 12 → 24 |
+| 12 | 2026-11-30 | main session (spec review) | behaviour only, no visual change: tray precedence and Try again after a provider refusal (research R14); first run needs the entry's router state (R13); return context `?step=&made=` (R12) |
 
 ## 6. Approval
 
