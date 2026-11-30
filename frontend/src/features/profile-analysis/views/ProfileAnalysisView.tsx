@@ -85,7 +85,8 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   const a = d.complete ? d.analysis : null;
   const running = d.run.running;
   const problem = lastProblem(d);
-  const unavailable = !d.run.available || problem === "unavailable";
+  // research R14: no key = no action; a provider refusal (problem "unavailable") keeps Try again
+  const noKey = !d.run.available;
   const limit = d.run.remaining <= 0;
   const busy = p.notice === "busy";
   const needsRun = !a || a.outOfDate;
@@ -157,22 +158,22 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
     );
   }
 
-  /* One short recovery message at the top; the earlier result stays beneath it. */
+  /* One short recovery message at the top; the earlier result stays beneath it. Precedence: research R14 (the limit wins over a failure). */
   let alert: ReactNode = null;
   if (!running) {
-    if (unavailable) alert = <Alert tone="neutral" title="Analysis isn't available right now." data-testid="analysis-unavailable" />;
-    else if (busy) alert = <Alert tone="neutral" title="Too many analyses are running. Try again in a minute." data-testid="analysis-busy" />;
-    else if (problem === "failed") alert = <Alert tone="error" title={a ? "Update failed." : "Analysis failed."} data-testid="analysis-failed" />;
-    else if (limit && needsRun) {
+    if (noKey) alert = <Alert tone="neutral" title="Analysis isn't available right now." data-testid="analysis-unavailable" />;
+    else if (limit && (needsRun || problem)) {
       alert = (
         <Alert tone="neutral" title={`You can ${a ? "update" : "analyze"} again ${d.run.resetsAt ? formatAt(d.run.resetsAt) : "within 24 hours"}.`} data-testid="analysis-limit" />
       );
-    }
+    } else if (problem === "failed") alert = <Alert tone="error" title={a ? "Update failed." : "Analysis failed."} data-testid="analysis-failed" />;
+    else if (problem === "unavailable") alert = <Alert tone="neutral" title="Analysis isn't available right now." data-testid="analysis-unavailable" />;
+    else if (busy) alert = <Alert tone="neutral" title="Too many analyses are running. Try again in a minute." data-testid="analysis-busy" />;
   }
 
   /* The footer exists only when there is something to send. */
-  const retry = busy || problem === "failed";
-  const footer = !running && !unavailable && !limit && needsRun ? (
+  const retry = busy || problem !== null;
+  const footer = !running && !noKey && !limit && needsRun ? (
     <SendFoot
       ref={sendRef}
       button={retry ? "Try again" : a ? "Update analysis" : "Analyze profile"}
@@ -218,7 +219,7 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   const rest = steps.filter((s) => s !== start);
   const hiddenCount = a.hidden.length;
   // only on phones, where the Update button has scrolled away; on desktop it is in view above
-  const canUpdate = compact && a.outOfDate && !running && !limit && !unavailable;
+  const canUpdate = compact && a.outOfDate && !running && !limit && !noKey;
   const goToUpdate = canUpdate ? (
     <Button variant="ghost" size={compact ? "md" : "sm"} icon={<Icon name="arrowRight" />} onClick={() => {
       sendRef.current?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });

@@ -33,7 +33,7 @@ export function AnalysisHeaderAction({ to, changed, onGoTo, children }: Analysis
 export function AnalysisMobileLink({ to, changed }: AnalysisLinkProps) {
   return (
     <span className={styles.profileLink} data-testid="analysis-entry" data-changed={changed || undefined}>
-      <TextLink to={to} className={styles.entryLink}>{ENTRY_LABEL}</TextLink>
+      <TextLink to={to} state={to.includes("start=1") ? { fromEntry: true } : undefined} className={styles.entryLink}>{ENTRY_LABEL}</TextLink>
       {changed && <Tag tone="warning">Profile changed</Tag>}
     </span>
   );
