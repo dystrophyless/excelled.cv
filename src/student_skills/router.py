@@ -167,7 +167,7 @@ async def save_skills(request: Request, account: Student, profile_id: ProfileId,
     versions.skills_version += 1
 
     suggestions = delete(StudentSkillSuggestion).where(StudentSkillSuggestion.profile_id == profile_id)
-    if versions.suggestions_version != body.suggestions_version:
+    if body.keep_suggestions or versions.suggestions_version != body.suggestions_version:
         suggestions = suggestions.where(StudentSkillSuggestion.key.in_(names))
     if (await db.execute(suggestions)).rowcount:
         versions.suggestions_version += 1
