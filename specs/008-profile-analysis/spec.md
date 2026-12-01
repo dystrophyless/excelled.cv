@@ -79,6 +79,8 @@ The design rationale is in [ux-rationale.md](./ux-rationale.md); screens and cop
   missing skill and weak presentation are told apart; a line never contradicts another. The step layout changes to show
   this (ui-spec revision 14, owner's approval).
 - Q: Text limits? → A: Project description up to 1500 characters, About up to 2000; line breaks are kept and shown.
+- Q: Advice is cut mid-sentence. → A: Raise the analysis text limits: note line 120, step title 80, evidence/issue/reason
+  220, action 260, example 360 characters (owner, 2026-12-01); these replace the limits in FR-009.
 
 ### Session 2026-11-30 (owner's manual check)
 
@@ -214,9 +216,9 @@ is missing; add it and see that the analysis can start.
 
 **The result**
 
-- **FR-009**: A successful analysis MUST have, for each field looked for, a "shows" and a "missing" line (each at most 80
-  characters or empty); 1 to 5 strengths; and 1 to 5 steps, each with a title of at most 60 and a reason of at most 160
-  characters and a target (a profile section or one skill). Duplicates and steps for skills the student already lists MUST be
+- **FR-009**: A successful analysis MUST have, for each field looked for, a "shows" and a "missing" line (each at most 120
+  characters or empty); 1 to 5 strengths; and 1 to 5 steps, each with a title of at most 80, evidence, issue and reason of
+  at most 220, an action of at most 260 and an example of at most 360 characters, and a target (a profile section or one skill). Duplicates and steps for skills the student already lists MUST be
   dropped; a step without a valid target MUST NOT be shown. An answer without at least one strength and one step left MUST fail the analysis.
   A line over its limit (up to 4 times it) MUST be shortened at a word boundary, not dropped; a field note MUST be matched
   to its field regardless of letter case and surrounding spaces. A field with neither line MUST show a hint of what to add
