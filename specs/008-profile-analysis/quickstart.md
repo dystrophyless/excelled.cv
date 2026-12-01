@@ -58,7 +58,7 @@ step (Docker) and a projects step. If a run produces neither, update once more o
 Run the owner-only check with the default provider, or select a provider and model explicitly:
 
 ```bash
-uv run python -m src.scripts.profile_analysis_check --provider neuraldeep --model qwen3.6-fp8
+uv run python -m src.scripts.profile_analysis_check --provider neuraldeep --model qwen3.6-fp8-noreason
 uv run python -m src.scripts.profile_analysis_check --provider scaledown --model toolcall
 ```
 

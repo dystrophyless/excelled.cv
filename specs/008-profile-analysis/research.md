@@ -267,13 +267,28 @@ Precedence, top first; the saved result always stays beneath:
   for up to 30 days and no training on customer data. Do not configure models marked “abroad”; verify GPU residency in
   the catalog before changing models. The masking, validation and no-body logging rules still apply.
 - **Gateway**: HTTPS `POST https://api.neuraldeep.tech/v1/chat/completions` (base configurable), bearer auth, strict
-  `response_format: json_schema` built per request. Use the existing advisor prompt and parser shape, without the tool
-  instruction or a regex lookahead. Parse only `choices[0].message.content`; ignore `reasoning_content`.
-  Use temperature 0, seed 42 and `max_tokens: 4000` including reasoning; send `reasoning_effort: low` for `qwen3.8-27b`
-  only (not documented for Qwen 3.6). The same 60 s run deadline and I/O budget apply.
-- **Free plan**: default `qwen3.6-fp8`, NeuralDeep's dedicated FP8 fast lane (catalog: up to 157 tokens/s). Alternatives
-  are `qwen3.6-35b-a3b` and the `-noreason` variants of both IDs, which disable thinking. The model is configurable;
-  `qwen3.8-27b` can be selected later without a code change. The Free quota is 46,112 input tokens including the schema,
+  `response_format: json_schema` built per request. Close every object and require all of its properties; use nullable
+  strings/enums for absent text and `[]` for empty lists. Keep the gateway schema free of `pattern` and `description`;
+  fidelity instructions live in the system prompt. ScaleDown keeps its existing forced tool schema, including regex
+  and annotations. Parse only `choices[0].message.content`; ignore `reasoning_content`. No REST or storage change.
+- **Live bisect**: A tiny enum/object control constrained output. An otherwise tiny schema with `^[^0-9]*$` returned
+  multiple objects interleaved with trailing text. Nullable type arrays, a null enum member, `anyOf`, and zero-length
+  arrays (with and without `items`) each worked in a small probe. The nullable string's `maxLength` worked in that
+  probe, but a bare array returned `[]` despite `minItems: 1`, and a combined probe exceeded `maxItems: 2`. On one
+  numeric fixture variant where the old strict schema already omitted its regex, the full annotated schema exhausted
+  4,000 tokens; removing descriptions completed in 5.9 s, and omitting the worksheet instead took 5.0 s. Thus regex
+  is a reproducible problem, not the sole cause. [vLLM](https://docs.vllm.ai/en/latest/features/structured_outputs/)
+  supports multiple backends; [LLGuidance's schema docs](https://github.com/guidance-ai/llguidance/blob/main/docs/json_schema.md)
+  cover bounds, unions and patterns without lookarounds, but upstream support does not prove enforcement at this gateway.
+- **Model and quality**: Default to `qwen3.6-fp8-noreason`: it does not spend completion tokens on hidden reasoning and
+  parsed all 11 invented fixtures in the paced run. One duplicate max-text request still exhausted 4,000 tokens in
+  28.3 s, repeating worksheet entries beyond the declared cap; the reasoning sibling completed that fixture in 17.7 s
+  with 1,819 completion tokens including reasoning. This is not evidence that the default is always faster. Strict mode
+  is not an assurance of schema conformance or grounded prose: invented outcomes, inexact quotes and wrong-language or
+  absent rewrites were observed even with `done` outcomes. SC-002 is not established. Keep temperature 0, seed 42,
+  `max_tokens: 4000` and the 60 s run deadline; send `reasoning_effort: low` only for `qwen3.8-27b`.
+- **Free plan**: The model is configurable; alternatives include `qwen3.6-fp8`, `qwen3.6-35b-a3b`, and
+  `qwen3.6-35b-a3b-noreason`. The Free quota is 46,112 input tokens including the schema,
   5 requests/minute, 3 in parallel, 100 per 3 hours and 500 per week. Send at most 40 KiB per NeuralDeep request (prompt,
   data and schema together, leaving token headroom); over-cap requests fail before dispatch. Admission caps active runs
   at 3 per backend process. The gateway enforces the remaining account-wide quotas. A 429 with `Retry-After` is a failed

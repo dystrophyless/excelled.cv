@@ -79,6 +79,17 @@ def _object(properties: dict, *, strict: bool = False) -> dict:
     return schema
 
 
+def _neuraldeep_schema(schema: dict) -> dict:
+    # The gateway's regex path can leave decoding unconstrained, even for simple patterns.
+    # Keep prose in the system message; duplicating it in schema annotations hurt completion.
+    wire = {key: value for key, value in schema.items() if key not in ('description', 'pattern')}
+    if 'properties' in wire:
+        wire['properties'] = {key: _neuraldeep_schema(value) for key, value in wire['properties'].items()}
+    if 'items' in wire:
+        wire['items'] = _neuraldeep_schema(wire['items'])
+    return wire
+
+
 def _skill_candidates(payload: AnalysisPayload, saved_skills: Sequence[str]) -> list[str]:
     seen = {skill_key(normalize(name)) for name in saved_skills}
     names = []
@@ -124,6 +135,8 @@ def _tool(
             'missing': {**_string(80, nullable=True), 'description':
                         'Concrete gap in evidence for this area, not in About or a profile field; null if unsupported.'},
         })
+    elif strict:
+        notes['items'] = {'type': 'string'}  # No area labels; maxItems is zero.
     scripts, pattern = _rewrite_constraints(payload)
     common = {
         'priority': {'type': 'string', 'enum': list(PRIORITIES)},
@@ -134,12 +147,8 @@ def _tool(
     }
     example_language = {'type': ['string', 'null'], 'enum': sorted(set(scripts) | {'LATIN'}) + [None],
                         'description': 'Script of the actual source prose, not tool names; null if no rewrite.'}
-    # Avoid regex lookahead in the strict constrained-decoding schema. Keep the simple
-    # zero-digit pattern when applicable and the prompt's fidelity rules in both paths.
-    example = {**_string(240, nullable=True),
+    example = {**_string(240, nullable=True), 'pattern': pattern,
                'description': 'Keep original facts and metric associations. Name unknowns in brackets without guessing values.'}
-    if not strict or '(?!' not in pattern:
-        example['pattern'] = pattern
     about_example = {**example, 'description': 'Positioning only; no project narrative, outcomes, or metrics. '
                      'Use the language of the student’s About prose, else most meaningful project prose, else English.'}
     # Use separate blocks: ScaleDown's anyOf renderer omitted the shared step fields.
@@ -179,7 +188,9 @@ def _tool(
             'delivery_stage': {'type': 'string', 'enum': ['not_demonstrated', 'applied_foundations', 'substantial_delivery']},
         }), **properties}
     parameters = object_schema(properties)
-    if not strict:
+    if strict:
+        parameters = _neuraldeep_schema(parameters)
+    else:
         parameters['required'] = [key for key in properties if key != 'practice']
     return {'type': 'function', 'function': {
         'name': _TOOL_NAME,
@@ -208,7 +219,11 @@ def prepare_request(
     neuraldeep = provider.name == 'neuraldeep'
     system = SYSTEM_MESSAGE
     if neuraldeep:
-        system = system.replace('Use submit_analysis only.', 'Return only JSON matching the response schema.', 1)
+        system = system.replace(
+            'Use submit_analysis only.',
+            'Return one JSON object matching the response schema. Use [] for empty lists, never null. Keep strings concise.',
+            1,
+        )
     tool = _tool(payload, saved_skills, strict=neuraldeep)
     body = {
         'model': provider.model,

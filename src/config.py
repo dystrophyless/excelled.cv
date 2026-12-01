@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     scaledown_api_key: SecretStr | None = None
     neuraldeep_api_key: SecretStr | None = None
-    neuraldeep_model: str = "qwen3.6-fp8"
+    neuraldeep_model: str = "qwen3.6-fp8-noreason"
     neuraldeep_base_url: str = "https://api.neuraldeep.tech/v1"
     gemini_api_key: SecretStr | None = None
     github_models_token: SecretStr | None = None

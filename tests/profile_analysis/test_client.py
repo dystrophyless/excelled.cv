@@ -14,7 +14,7 @@ from tests.profile_analysis.test_inputs import NOW, PRIVATE, read_inputs, seeded
 
 KEY = SecretStr('invented-test-key')
 SCALEDOWN = Provider('scaledown', KEY, 'toolcall', ENDPOINT)
-NEURALDEEP = Provider('neuraldeep', KEY, 'qwen3.6-fp8', 'https://api.neuraldeep.tech/v1/chat/completions')
+NEURALDEEP = Provider('neuraldeep', KEY, 'qwen3.6-fp8-noreason', 'https://api.neuraldeep.tech/v1/chat/completions')
 PROFILE_STEP = {
     'kind': 'profile', 'section': 'projects', 'skill': None, 'priority': 'high', 'title': 'Explain your API',
     'evidence': 'Campus supplies API', 'issue': 'The title does not show what you built.',
@@ -261,6 +261,40 @@ def test_advisor_scopes_source_and_worksheet(about, count):
         assert edits['items']['properties']['project']['enum'] == list(range(1, count + 1))
         assert edits['items']['properties']['kind']['enum'] == ['retitle', 'metric_context', 'add_purpose',
                                                                 'add_result', 'tighten']
+
+
+@pytest.mark.parametrize('about', [None, 'Учусь', 'Built an API for 12 users.'])
+def test_neuraldeep_schema_uses_only_supported_constrained_decoding_shape(about):
+    data = {
+        'fields': ['Backend'] if about else [], 'skills': [],
+        'projects': [{'title': 'API', 'description': None}] if about else [], 'about': about,
+        'demand': {'Backend': [['Docker', 2]]} if about else {},
+    }
+    body = json.loads(prepare_request(data, NEURALDEEP).content)
+    schema = body['response_format']['json_schema']['schema']
+
+    def assert_shape(node):
+        assert not {'pattern', 'description', '$defs', '$ref'} & node.keys()
+        if node.get('type') == 'object':
+            assert node['additionalProperties'] is False
+            assert node['required'] == list(node['properties'])
+            for child in node['properties'].values():
+                assert_shape(child)
+        elif node.get('type') == 'array':
+            assert 'items' in node
+            assert_shape(node['items'])
+
+    assert_shape(schema)
+    props = schema['properties']
+    assert props['notes']['maxItems'] == len(data['fields'])
+    assert ('practice' in props) == bool(about)
+    assert ('project_edits' in props) == bool(about)
+    about_props = props['about_edit']['items']['properties']
+    assert about_props['example'] == {'type': ['string', 'null'], 'maxLength': 240}
+    assert about_props['example_language']['enum'][-1] is None
+    assert ('evidence' in about_props) == bool(about)
+    scaledown = _tool(data)['function']['parameters']['properties']
+    assert 'pattern' in scaledown['about_edit']['items']['properties']['example']
 
 
 def content_envelope(content):

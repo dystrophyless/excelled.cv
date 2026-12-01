@@ -34,14 +34,14 @@ def test_neuraldeep_settings_defaults_and_env_overrides(monkeypatch, tmp_path):
     monkeypatch.delenv("NEURALDEEP_MODEL", raising=False)
     monkeypatch.delenv("NEURALDEEP_BASE_URL", raising=False)
     defaults = Settings(_env_file=None)
-    assert defaults.neuraldeep_model == "qwen3.6-fp8"
+    assert defaults.neuraldeep_model == "qwen3.6-fp8-noreason"
     assert defaults.neuraldeep_base_url == "https://api.neuraldeep.tech/v1"
 
     env_file = tmp_path / "settings.env"
     env_file.write_text(
-        "NEURALDEEP_MODEL=qwen3.6-fp8-noreason\nNEURALDEEP_BASE_URL=https://gateway.example/v1\n",
+        "NEURALDEEP_MODEL=qwen3.6-fp8\nNEURALDEEP_BASE_URL=https://gateway.example/v1\n",
         encoding="utf-8",
     )
     configured = Settings(_env_file=env_file)
-    assert configured.neuraldeep_model == "qwen3.6-fp8-noreason"
+    assert configured.neuraldeep_model == "qwen3.6-fp8"
     assert configured.neuraldeep_base_url == "https://gateway.example/v1"
