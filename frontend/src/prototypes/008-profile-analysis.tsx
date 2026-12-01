@@ -8,7 +8,7 @@ import { StudentProfileView } from "@/features/profiles/views/StudentProfileView
 import { SAVED } from "@/features/skills/mocks";
 import { hasSkill } from "@/features/skills/model";
 import {
-  ANALYSIS, ANALYSIS_EMPTY_NOTE, ANALYSIS_FEW, ANALYSIS_LONG, ANALYSIS_NO_FIELDS, RESETS_AT, RUN_IDLE, data, regenerate, type Changes,
+  ANALYSIS, ANALYSIS_EMPTY_NOTE, ANALYSIS_FEW, ANALYSIS_LEGACY, ANALYSIS_LONG, ANALYSIS_NO_FIELDS, ANALYSIS_RU, RESETS_AT, RUN_IDLE, data, regenerate, type Changes,
 } from "@/features/profile-analysis/mocks";
 import {
   SECTION_TARGET, canAutoStart, entryStarts,
@@ -41,7 +41,7 @@ export const ANALYSIS_STATES = [
   "result", "loading", "load-error", "session-ended",
   "incomplete", "incomplete-saved", "incomplete-no-project", "incomplete-no-project-saved", "incomplete-both", "ready", "ready-no-fields", "two-left",
   "running", "running-slow", "running-reload",
-  "out-of-date", "edited", "updating", "hidden", "few", "empty-note", "empty-notes", "no-fields", "three-fields", "long-texts",
+  "out-of-date", "edited", "updating", "hidden", "few", "empty-note", "empty-notes", "no-fields", "three-fields", "long-texts", "legacy", "russian",
   "failed", "failed-with-analysis", "busy", "limit", "limit-with-analysis", "unavailable", "unavailable-with-analysis",
 ] as const;
 type AnalysisPreviewState = (typeof ANALYSIS_STATES)[number];
@@ -116,6 +116,8 @@ function initial(s: AnalysisPreviewState): Model {
         },
       }),
     };
+    case "legacy": return { ...base, data: data({ analysis: ANALYSIS_LEGACY }) };
+    case "russian": return { ...base, data: data({ analysis: ANALYSIS_RU }) };
     case "long-texts": return { ...base, data: data({ analysis: ANALYSIS_LONG, fields: ["backend", "data_engineering", "data_science"] }) };
     case "failed": return { ...none, data: data({ run: failedRun() }) };
     case "failed-with-analysis": return { ...docker, data: { ...docker.data, run: failedRun() } };

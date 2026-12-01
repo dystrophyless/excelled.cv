@@ -1,5 +1,5 @@
 import { api } from "@/lib/api";
-import type { AnalysisData, AnalysisOutcome, AnalysisSection, FieldNote, Improvement } from "./model";
+import type { AnalysisData, AnalysisOutcome, AnalysisSection, FieldNote, Improvement, Priority } from "./model";
 
 /* Typed calls for specs/008-profile-analysis/contracts/profile-analysis-api.md + the API <-> view-model mapping. */
 
@@ -14,8 +14,11 @@ export type ApiAnalysisState = {
     made_at: string;
     out_of_date: boolean;
     notes: { field: string; shown: string | null; missing: string | null }[];
-    strengths: { title: string; reason: string }[];
-    improvements: { id: string; kind: "skill" | "profile"; title: string; reason: string; section: AnalysisSection | null; skill: string | null }[];
+    strengths: { title: string; evidence: string | null }[];
+    improvements: {
+      id: string; kind: "skill" | "profile"; title: string; reason: string; section: AnalysisSection | null; skill: string | null;
+      priority: Priority | null; evidence: string | null; issue: string | null; action: string | null; example: string | null;
+    }[];
     hidden: string[];
   } | null;
   run: {
@@ -57,8 +60,10 @@ export const toSnapshot = (s: ApiAnalysisState): AnalysisSnapshot => ({
         madeAt: s.analysis.made_at,
         outOfDate: s.analysis.out_of_date,
         notes: s.analysis.notes.map((n): FieldNote => ({ field: n.field, shown: n.shown, missing: n.missing })),
-        strengths: s.analysis.strengths.map((x) => ({ title: x.title, reason: x.reason })),
-        improvements: s.analysis.improvements.map((i): Improvement => ({ id: i.id, kind: i.kind, title: i.title, reason: i.reason, section: i.section, skill: i.skill })),
+        strengths: s.analysis.strengths.map((x) => ({ title: x.title, evidence: x.evidence })),
+        improvements: s.analysis.improvements.map((i): Improvement => ({ id: i.id, kind: i.kind, title: i.title, reason: i.reason, section: i.section, skill: i.skill,
+          priority: i.priority, evidence: i.evidence, issue: i.issue, action: i.action, example: i.example,
+        })),
         hidden: s.analysis.hidden,
       }
     : null,

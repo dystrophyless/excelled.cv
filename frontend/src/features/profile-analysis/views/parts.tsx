@@ -194,7 +194,19 @@ export function StepRow({ step, onEdit, onReview, onHide, level = 4 }: StepRowPr
       </span>
       <span className={styles.rowText}>
         <H className={styles.rowTitle}>{title}</H>
-        {!done && <p className={styles.rowReason}>{step.reason}</p>}
+        {!done && step.evidence && (
+          <blockquote className={styles.quote} data-testid="analysis-evidence">
+            <span className="sr-only">From your profile: </span>“{step.evidence}”
+          </blockquote>
+        )}
+        {!done && <p className={styles.rowReason}>{step.issue ? `${step.issue} ${step.reason}` : step.reason}</p>}
+        {!done && step.action && <p className={styles.rowDo} data-testid="analysis-action">{step.action}</p>}
+        {!done && step.example && (
+          <div className={styles.example} data-testid="analysis-example">
+            <span className={styles.exampleLabel}>Try writing:</span>
+            <p className={styles.exampleText}>{step.example}</p>
+          </div>
+        )}
         {!done && (
           <span className={styles.rowActions}>
             {step.kind === "skill" ? (
@@ -216,7 +228,7 @@ export function StrengthRow({ item }: { item: Strength }) {
       <Icon name="success" size={16} className={styles.check} />
       <span className={styles.rowText}>
         <h3 className={styles.rowTitle}>{item.title}</h3>
-        <p className={styles.rowReason}>{item.reason}</p>
+        {item.evidence && <p className={styles.rowReason}>{item.evidence}</p>}
       </span>
     </li>
   );

@@ -11,14 +11,29 @@ export const ANALYSIS_LIMITS = { minSkills: 5, minProjects: 1, runsPer24h: 5, ma
 /** Where a profile step is fixed: an Edit profile section (proposed `improvements[].section`). */
 export type AnalysisSection = "about" | "projects" | "languages" | "studies" | "looking_for";
 
-export type Strength = { title: string; reason: string };
+/** Legacy analyses carry the old `reason` text in `evidence`; the view shows it as it is. */
+export type Strength = { title: string; evidence: string | null };
+
+export type Priority = "high" | "medium" | "low";
 
 export type Improvement = {
   /** proposed: stable id within the analysis (hide, return to the step) */
   id: string;
   kind: "skill" | "profile";
+  /** The short action ("Add a result to your dashboard"). Legacy: the old title. */
   title: string;
+  /** Why it matters. The only explanation of a legacy step. */
   reason: string;
+  /** New analyses only (all null on legacy ones): the steps arrive sorted by priority, so the order carries it; not shown as a label */
+  priority?: Priority | null;
+  /** an exact quote of the student's own text, null when the step is about something absent */
+  evidence?: string | null;
+  /** what is weak in it */
+  issue?: string | null;
+  /** the concrete thing to do */
+  action?: string | null;
+  /** an example rewrite in the student's language with [placeholders] for unknown facts; null for skill steps */
+  example?: string | null;
   /** proposed: kind = profile → the section to open */
   section?: AnalysisSection | null;
   /** proposed: kind = skill → the one skill to review in Skills */

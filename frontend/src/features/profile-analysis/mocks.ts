@@ -20,32 +20,87 @@ export const ANALYSIS: ProfileAnalysis = {
   ],
   improvements: [
     {
-      id: "p1", kind: "profile", section: "projects",
+      id: "p1", kind: "profile", section: "projects", priority: "high",
       title: "Add a result to your air quality dashboard",
-      reason: "It says what the project does, not how well. One number, such as how many sensors it reads, shows the result.",
+      evidence: "Built a dashboard that shows air quality data from city sensors.",
+      issue: "It says what you built, not how well it works or who uses it.",
+      reason: "A reader can't tell the scale or the outcome, so the project looks smaller than it is.",
+      action: "Add how many sensors it reads, how often it updates and who uses it.",
+      example: "Built a dashboard that shows live air quality from [number] city sensors, updated every [interval] and used by [who].",
     },
     {
-      id: "p2", kind: "profile", section: "about",
+      id: "p2", kind: "profile", section: "about", priority: "medium",
       title: "Say in About what you build with",
-      reason: "Your About says you build APIs but not with what. One line naming Python, FastAPI and PostgreSQL tells a reader.",
+      evidence: "I like building APIs and learning new things.",
+      issue: "Your About says you build APIs but not with what.",
+      reason: "A reader looking for a backend intern looks for the tools first.",
+      action: "Open with what you build and the tools you use, then one result from a project.",
+      example: "Backend developer who builds APIs with Python, FastAPI and PostgreSQL. My timetable bot serves [number] students.",
     },
     {
-      id: "s1", kind: "skill", skill: "Docker",
-      title: "Docker isn't listed in your skills",
-      reason: "Your bot runs on a server, but nothing says how you put it there. If you've used Docker for that, list it; if not, it's a next step for Backend.",
+      id: "s1", kind: "skill", skill: "Docker", priority: "medium",
+      title: "Add Docker to your skills",
+      evidence: null,
+      issue: "Your bot runs on a server, but nothing in your profile says how.",
+      reason: "Without it, a reader can't tell whether you've put a project on a server yourself.",
+      action: "If you've used Docker, list it. If not, run your bot in a container first, then list it.",
+      example: null,
     },
     // a duplicate the model sometimes writes: the page shows it once
     { id: "s1b", kind: "skill", skill: "docker", title: "Learn Docker", reason: "Docker packs an app so it runs the same on any server." },
     {
-      id: "s2", kind: "skill", skill: "Apache Airflow",
-      title: "Apache Airflow isn't listed in your skills",
-      reason: "None of your projects collects or moves data on a schedule. Airflow is a tool for that, used in Data Engineering.",
+      id: "s2", kind: "skill", skill: "Apache Airflow", priority: "low",
+      title: "Try Apache Airflow on a small data project",
+      evidence: null,
+      issue: "None of your projects collects or moves data on a schedule.",
+      reason: "That is most of Data Engineering work, and your profile can't show it yet.",
+      action: "Build a small job that loads one open dataset every day, then list Airflow.",
+      example: null,
     },
   ],
   strengths: [
-    { title: "A project with real users", reason: "Your timetable bot serves about 900 students, so your profile shows something people actually use." },
-    { title: "Python, FastAPI and PostgreSQL in one project", reason: "Your bot uses three of the skills you list, so a reader sees you've used them, not just listed them." },
-    { title: "Steady results in Computer Science", reason: "A 3.45 GPA in your third year." },
+    { title: "A project with real users", evidence: "Telegram bot for the university timetable, about 900 users" },
+    { title: "Python, FastAPI and PostgreSQL in one project", evidence: "Python, FastAPI and PostgreSQL are in your skills and in the bot project" },
+    { title: "Steady results in Computer Science", evidence: "GPA 3.45, third year" },
+  ],
+};
+
+/** A Russian-language profile: the example is written in the student's own language. */
+export const ANALYSIS_RU: ProfileAnalysis = {
+  ...ANALYSIS,
+  improvements: [
+    {
+      id: "r1", kind: "profile", section: "projects", priority: "high",
+      title: "Опишите результат вашего бота расписания",
+      evidence: "Сделал Telegram-бот для расписания университета.",
+      issue: "Написано, что сделано, но не сколько людей им пользуется и что он делает.",
+      reason: "Читатель не видит масштаб и вашу роль в проекте.",
+      action: "Добавьте число пользователей, что умеет бот и что делали именно вы.",
+      example: "Разработал Telegram-бот расписания на Python и FastAPI: им пользуются [число] студентов, ответ за [время].",
+    },
+    ...ANALYSIS.improvements.slice(1, 3),
+  ],
+  strengths: ANALYSIS.strengths.slice(0, 2),
+};
+
+/** Stored before the advisor rewrite: only title and reason on steps, the old reason text as strength evidence. */
+export const ANALYSIS_LEGACY: ProfileAnalysis = {
+  ...ANALYSIS,
+  improvements: ANALYSIS.improvements.map(({ id, kind, section, skill, title }) => ({
+    id, kind, section, skill,
+    title: { p1: "Add a result to your air quality dashboard", s1: "Docker isn't listed in your skills", s2: "Apache Airflow isn't listed in your skills" }[id] ?? title,
+    reason: {
+      p1: "It says what the project does, not how well. One number, such as how many sensors it reads, shows the result.",
+      p2: "Your About says you build APIs but not with what. One line naming Python, FastAPI and PostgreSQL tells a reader.",
+      s1: "Your bot runs on a server, but nothing says how you put it there. If you've used Docker for that, list it; if not, it's a next step for Backend.",
+      s1b: "Docker packs an app so it runs the same on any server.",
+      s2: "None of your projects collects or moves data on a schedule. Airflow is a tool for that, used in Data Engineering.",
+    }[id] ?? "",
+  })),
+  strengths: [
+    { title: "A project with real users", evidence: "Your timetable bot serves about 900 students, so your profile shows something people actually use." },
+    { title: "Python, FastAPI and PostgreSQL in one project", evidence: "Your bot uses three of the skills you list, so a reader sees you've used them, not just listed them." },
+    { title: "Steady results in Computer Science", evidence: "A 3.45 GPA in your third year." },
   ],
 };
 
@@ -59,9 +114,9 @@ export function regenerate(base: ProfileAnalysis, ch: Changes, madeAt: string): 
   const added = (s: string) => ch.added.some((a) => a.toLowerCase() === s.toLowerCase());
   const improvements = base.improvements.filter((i) => !(i.skill && added(i.skill)) && !(i.section && ch.edited.includes(i.section)));
   const strengths = [
-    ...ch.edited.includes("projects") ? [{ title: "Your dashboard shows a result", reason: "Your air quality dashboard now says what it achieved." }] : [],
-    ...ch.edited.includes("about") ? [{ title: "About says what you build with", reason: "Your About now names the languages and tools you use." }] : [],
-    ...ch.added.map((s) => ({ title: `${s} listed`, reason: `Your skills now include ${s}. Show it in a project to back it up.` })),
+    ...ch.edited.includes("projects") ? [{ title: "Your dashboard shows a result", evidence: "Your air quality dashboard now says what it achieved." }] : [],
+    ...ch.edited.includes("about") ? [{ title: "About says what you build with", evidence: "Your About now names the languages and tools you use." }] : [],
+    ...ch.added.map((s) => ({ title: `${s} listed`, evidence: `Your skills now include ${s}. Show it in a project to back it up.` })),
     ...base.strengths,
   ].slice(0, 5);
   const notes = base.notes.map((n) => {
@@ -78,7 +133,10 @@ export const ANALYSIS_NO_FIELDS: ProfileAnalysis = {
   ...ANALYSIS,
   notes: [],
   improvements: [
-    { id: "f1", kind: "profile", section: "looking_for", title: "Choose the fields you're looking for", reason: "With a field chosen, the analysis can say what your profile shows for it." },
+    { id: "f1", kind: "profile", section: "looking_for", title: "Choose the fields you're looking for", priority: "medium",
+      issue: "Your profile names no field.", reason: "With a field chosen, the analysis can say what your profile shows for it.",
+      action: "Pick one or two fields you want to work in.", evidence: null, example: null,
+    },
     ANALYSIS.improvements[0],
     ANALYSIS.improvements[2],
   ],
@@ -93,31 +151,51 @@ export const ANALYSIS_EMPTY_NOTE: ProfileAnalysis = {
   notes: [ANALYSIS.notes[0], { field: "data_engineering", shown: null, missing: null }],
 };
 
-const fit =(base: string, n: number) => (base + " ").repeat(Math.ceil(n / (base.length + 1))).slice(0, n).trimEnd();
+/**
+ * Every text at (or just under) the limits: note 120, title 80, evidence / issue / reason 220, action 260, example 360,
+ * strength title 80 and evidence 220; 3 fields, 5 steps, 5 strengths. Invented, realistic text.
+ */
+const LONG_STEP = {
+  title: "Describe what your timetable bot achieved for the students who use it every day",
+  evidence: "Built a Telegram bot for the university timetable that sends each student their classes and any changes to the schedule every morning, using data from the faculty website.",
+  issue: "It says what the project does, not how well it works. A reader can't see how many students use it each week, how fast it answers, or which parts of it you built yourself and which came from a tutorial.",
+  reason: "Without a result and your own part, the project reads like a course exercise, though real students depend on it. Interviewers ask about exactly these two things first.",
+  action: "Add the number of weekly users, how fast the bot answers, and the parts you owned, such as the schedule parser, the PostgreSQL storage and the deployment. Start the line with the result, then say how you reached it, in one sentence.",
+  example: "Built a Telegram bot on Python and FastAPI that sends [number] students their timetable every morning and answers in [time]; I wrote the schedule parser and the PostgreSQL storage, moved the bot to Docker on [server], and added tests that run on every change, so a broken timetable format is caught before students see it.",
+};
+const LONG_STEP_RU = {
+  title: "Опишите, чего достиг ваш бот с расписанием для студентов, что им пользуются",
+  evidence: "Сделал Telegram-бот для расписания университета, который каждое утро присылает студентам пары и изменения в расписании, используя данные с сайта факультета.",
+  issue: "Написано, что бот делает, но не как хорошо он работает. Читатель не видит, сколько студентов пользуется им каждую неделю, как быстро он отвечает и какие части вы написали сами.",
+  reason: "Без результата и вашей роли проект выглядит как учебное упражнение, хотя им реально пользуются в каждом семестре. Именно об этих двух вещах спрашивают на собеседовании в первую очередь.",
+  action: "Добавьте число пользователей в неделю, скорость ответа и части, за которые отвечали вы: парсер расписания, хранение в PostgreSQL, развёртывание. Начните строку с результата, затем одним предложением скажите, как вы его получили, и не пишите «участвовал».",
+  example: "Разработал Telegram-бот расписания на Python и FastAPI: каждое утро он отправляет [число] студентам расписание и отвечает за [время]; я написал парсер расписания и хранилище на PostgreSQL, перенёс бота в Docker на [сервер] и добавил тесты на каждое изменение, чтобы сломанный формат расписания находили до студентов.",
+};
+const LONG_SKILL = {
+  evidence: null,
+  issue: "None of your projects shows it, so a reader can't tell whether you have worked with it in practice or only read about it in a course, and that is the first thing they check for this field.",
+  reason: "It is part of everyday work in the fields you chose on your profile, and nothing in your skills, projects or studies gives a sign of it yet, even a small one.",
+  action: "If you have used it, list it in Skills. If not, add it to a project you already have, such as the timetable bot: set up an automatic check that runs on every push, and then list it here with a line about what it does.",
+  example: null,
+};
 
-/** Every text at the proposed limits: note 100, title 60, reason 160; 3 fields, 5 steps, 5 strengths. */
 export const ANALYSIS_LONG: ProfileAnalysis = {
   ...ANALYSIS,
   notes: ["backend", "data_engineering", "data_science"].map((field) => ({
     field,
-    shown: "A Telegram bot with about 900 users, built with Python, FastAPI and PostgreSQL",
-    missing: "None of your projects says how it is tested or how it runs on a server for users",
+    shown: "A Telegram bot with about 900 users, built with Python, FastAPI and PostgreSQL, which runs all year",
+    missing: "None of your projects says how it is tested, how it runs on a server for its users, or what happens when it fails",
   })),
   improvements: [
-    ...(["projects", "about", "languages"] as const).map((section, i) => ({
-      id: `lp${i}`, kind: "profile" as const, section,
-      title: fit("Describe what your timetable bot achieved for its 900 users", 60),
-      reason: fit("It says what the project does, not how well. One number, such as how fast it answers or how many students use it each week, shows the result clearly.", 160),
-    })),
-    ...["Continuous integration and delivery", "Распределённые системы"].map((skill, i) => ({
-      id: `ls${i}`, kind: "skill" as const, skill,
-      title: fit(`${skill} isn't listed in your skills`, 60),
-      reason: fit("None of your projects shows it. If you have used it, list it in Skills; if not, it is a next step for the fields you chose on your profile.", 160),
-    })),
+    { id: "lp0", kind: "profile", section: "projects", priority: "high", ...LONG_STEP },
+    { id: "lp1", kind: "profile", section: "about", priority: "medium", ...LONG_STEP_RU },
+    { id: "lp2", kind: "profile", section: "languages", priority: "low", ...LONG_STEP },
+    { id: "ls0", kind: "skill", skill: "Continuous integration and delivery", priority: "low", title: "Add continuous integration to your timetable bot and list it in your skills", ...LONG_SKILL },
+    { id: "ls1", kind: "skill", skill: "Распределённые системы", priority: "low", title: "Добавьте распределённые системы в навыки после небольшого проекта", ...LONG_SKILL },
   ],
-  strengths: Array.from({ length: 5 }, () => ({
-    title: fit("A project with real users that you keep running all year", 60),
-    reason: fit("Your timetable bot serves about 900 students and changes with the university's schedule format, so your profile shows something people use.", 160),
+  strengths: Array.from({ length: 5 }, (_, i) => ({
+    title: ["A project with real users that you have kept running through two terms", "Python, FastAPI and PostgreSQL used together in one real project", "Steady results in Computer Science across the whole of your studies", "A second project that uses a different tool from your first one", "Languages that fit the employers in the fields you chose"][i],
+    evidence: "Telegram bot for the university timetable with about 900 users, updated each term when the faculty changes the schedule format, and still running after a year without a break.",
   })),
 };
 
