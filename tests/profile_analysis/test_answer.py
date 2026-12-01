@@ -246,3 +246,26 @@ def test_new_text_fields_are_cleaned_and_shortened():
     limits = {'evidence': 160, 'issue': 160, 'reason': 160, 'action': 200, 'example': 240}
     result = parse(improvements=[STEP | {key: '  Word  ' + 'x' * limit for key, limit in limits.items()}])
     assert {key: result.improvements[0][key] for key in limits} == dict.fromkeys(limits, 'Word…')
+
+
+def test_maps_producer_blocks_to_existing_steps_in_priority_order():
+    common = {k: STEP[k] for k in ('title', 'issue', 'reason', 'action', 'priority', 'example')}
+    raw = {'notes': [], 'strengths': [STRENGTH], 'review': {'private': 'not returned'},
+           'about_edit': [common | {'title': 'Write your introduction', 'priority': 'medium'}],
+           'project_edits': [common | {'project': 2, 'kind': 'metric_context', 'evidence': 'You built a bot'}],
+           'practice': [{k: v for k, v in common.items() if k != 'example'} |
+                        {'project': 2, 'skill': 'Docker', 'title': 'Package your bot', 'priority': 'low', 'evidence': None}]}
+    result = parse_answer(json.dumps(raw), fields=(), skills=())
+    assert result.improvements == [
+        STEP | {'id': 's1', 'evidence': 'You built a bot'},
+        STEP | {'id': 's2', 'section': 'about', 'title': 'Write your introduction', 'priority': 'medium'},
+        STEP | {'id': 's3', 'kind': 'skill', 'section': None, 'skill': 'Docker',
+                'title': 'Package your bot', 'priority': 'low'},
+    ]
+
+
+@pytest.mark.parametrize('bucket', ['about_edit', 'project_edits', 'practice'])
+def test_rejects_malformed_producer_bucket(bucket):
+    raw = {'notes': [], 'strengths': [STRENGTH], 'about_edit': [], 'project_edits': [], bucket: {}}
+    with pytest.raises(InvalidAnswer):
+        parse_answer(json.dumps(raw), fields=(), skills=())

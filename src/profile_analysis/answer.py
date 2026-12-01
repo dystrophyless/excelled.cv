@@ -14,7 +14,7 @@ _KINDS = ('skill', 'profile')
 PRIORITIES = ('high', 'medium', 'low')
 _REQUIRED_STEP_TEXT = {'title': 60, 'issue': 160, 'reason': 160, 'action': 200}
 _OPTIONAL_STEP_TEXT = {'evidence': 160, 'example': 240}
-_LISTS = ('notes', 'strengths', 'profile_steps')
+_LISTS = ('notes', 'strengths')
 
 
 class InvalidAnswer(ValueError):
@@ -154,6 +154,29 @@ def _invalid_constant(value: str):
     raise InvalidAnswer('invalid JSON constant')
 
 
+def _step_buckets(data: dict) -> tuple[list, list, list]:
+    if any(key in data for key in ('about_edit', 'project_edits', 'practice')):
+        about, projects, practice = data.get('about_edit'), data.get('project_edits', []), data.get('practice', [])
+        if not all(isinstance(bucket, list) for bucket in (about, projects, practice)):
+            raise InvalidAnswer('invalid arguments envelope')
+        # Section and inactive targets come from the wire block, not the model. Blank About has no evidence property.
+        profile_steps = [
+            ({'evidence': None} | item if section == 'about' else item)
+            | {'kind': 'profile', 'section': section, 'skill': None}
+            if isinstance(item, dict) else item
+            for section, bucket in (('about', about), ('projects', projects)) for item in bucket
+        ]
+        skill_steps = [item | {'kind': 'skill', 'section': None} if isinstance(item, dict) else item
+                       for item in practice]
+    else:
+        profile_steps, skill_steps = data.get('profile_steps'), data.get('skill_steps', [])
+        if not isinstance(profile_steps, list) or not isinstance(skill_steps, list):
+            raise InvalidAnswer('invalid arguments envelope')
+    steps = [item for kind, bucket in (('profile', profile_steps), ('skill', skill_steps))
+             for item in bucket if isinstance(item, dict) and item.get('kind') == kind]
+    return profile_steps, skill_steps, steps
+
+
 def parse_answer(arguments: str, *, fields: Sequence[str], skills: Sequence[str]) -> AnalysisAnswer:
     if not isinstance(arguments, str):
         raise InvalidAnswer('arguments must be a JSON string')
@@ -165,12 +188,7 @@ def parse_answer(arguments: str, *, fields: Sequence[str], skills: Sequence[str]
         raise InvalidAnswer('invalid arguments envelope')
     notes, dropped_notes = _notes(data['notes'], fields)
     strengths = _strengths(data['strengths'])
-    skill_steps = data.get('skill_steps', [])
-    if not isinstance(skill_steps, list):
-        raise InvalidAnswer('invalid arguments envelope')
-    profile_steps = data['profile_steps']
-    steps = [item for kind, bucket in (('profile', profile_steps), ('skill', skill_steps))
-             for item in bucket if isinstance(item, dict) and item.get('kind') == kind]
+    profile_steps, skill_steps, steps = _step_buckets(data)
     improvements = _improvements(steps, fields, skills)
     if not strengths or not improvements:
         raise InvalidAnswer('no usable analysis')
