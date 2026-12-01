@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -34,6 +35,8 @@ _PHONE = rf"(?<![\w.+-])\+?[\[(]?(?=(?:\d{_PHONE_SEPARATORS}*){{6}}\d)\d(?:\d|{_
 _HANDLE = r"(?<![\w@])@\w+(?:[.-]\w+)*"
 _CONTACT_PATTERNS = (('link', _URL), ('email', _EMAIL), ('phone', _PHONE), ('handle', _HANDLE))
 _CONTACTS = re.compile('|'.join(f'(?P<{name}>{pattern})' for name, pattern in _CONTACT_PATTERNS), re.IGNORECASE)
+# Leave 16 KiB of the client's 64 KiB limit for the prompt, tool schema and request envelope.
+_PAYLOAD_BYTE_BUDGET = 48 * 1024
 
 
 class ProjectInput(TypedDict):
@@ -69,6 +72,46 @@ class AnalysisInputs:
 
 def compact_json(value: object, *, sort_keys: bool = False) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'), sort_keys=sort_keys)
+
+
+def _nested_json_size(value: object) -> int:
+    # The client puts the serialized payload in a string inside the outer request JSON.
+    return len(compact_json(compact_json(value)).encode('utf-8'))
+
+
+def _bound_project_descriptions(payload: AnalysisPayload) -> None:
+    payload_size = _nested_json_size(payload)
+    if payload_size <= _PAYLOAD_BYTE_BUDGET:
+        return
+
+    # Preserve About and the other fields. Budget the non-null descriptions after masking,
+    # as redaction can grow them and the full unmasked text is already fingerprinted.
+    projects = [p for p in payload['projects'] if p['description'] is not None]
+    if not projects:
+        return
+    empty_size = _nested_json_size('')
+    descriptions = [(p, p['description'] or '') for p in projects]
+    sizes = [_nested_json_size(value) - empty_size for _, value in descriptions]
+    budget = max(0, _PAYLOAD_BYTE_BUDGET - payload_size + sum(sizes))
+    # Short descriptions keep their bytes and leave their unused share to longer ones.
+    for i, size in enumerate(sorted(sizes)):
+        share = budget // (len(sizes) - i)
+        if size > share:
+            break
+        budget -= size
+
+    def fit(value: str) -> str:
+        end = bisect_right(range(len(value)), share, key=lambda n: _nested_json_size(value[:n] + '…') - empty_size) - 1
+        if end < 0:
+            return ''
+        if end and value[end - 1:end + 1] == '\r\n':
+            # Do not split an interior CRLF pair at the truncation boundary.
+            end -= 1
+        return value[:end] + '…'
+
+    for (project, value), size in zip(descriptions, sizes, strict=True):
+        if size > share:
+            project['description'] = fit(value)
 
 
 def _mask(value: str, pattern: re.Pattern) -> str:
@@ -134,6 +177,7 @@ def build_inputs(
         ],
         'demand': {LABELS[field]: demand.get(field, []) for field in ordered_fields},
     }
+    _bound_project_descriptions(payload)
     return AnalysisInputs(payload, fingerprint, tuple(skills))
 
 

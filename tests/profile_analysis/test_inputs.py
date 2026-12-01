@@ -3,11 +3,13 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import text
 
-from src.catalog.enums import City, LanguageLevel, VacancyField, VacancyType
+from src.catalog.enums import City, Degree, LanguageLevel, VacancyField, VacancyType
 from src.cv.models import CvFormat, StudentCv
-from src.profile_analysis.inputs import mask_contacts, read_inputs
+from src.profile_analysis.client import prepare_request
+from src.profile_analysis.inputs import build_inputs, mask_contacts, read_inputs
 from src.profiles.models import StudentLanguage, StudentProject
 from src.student_skills.models import StudentSkill
 from src.student_skills.names import skill_key
@@ -30,6 +32,38 @@ PRIVATE = (
 ])
 def test_mask_contacts(value, expected):
     assert mask_contacts(value) == expected
+
+
+@pytest.mark.parametrize(('fill', 'shortened'), [('a', False), ('🚀', True), ('\x01', True)])
+def test_maximum_profile_texts_fit_the_wire_request(fill, shortened):
+    fields = [VacancyField.backend, VacancyField.frontend, VacancyField.data_engineering]
+    projects = [{'title': f'{fill * 78}{i:02}', 'description': fill * 1495 + '\r\nb\nc'} for i in range(10)]
+    about = fill * 1994 + 'b\r\nc\nd'
+    options = dict(
+        university=fill * 120, degree=Degree.bachelor, major=fill * 120, study_year=3, graduated=False,
+        gpa=Decimal('3.67'), fields=fields, position_types=list(VacancyType),
+        skills=[f'{fill * 38}{i:02}' for i in range(30)],
+        languages=[(f'{fill * 38}{i:02}', LanguageLevel.intermediate) for i in range(10)],
+        about=about, demand={field: [[f'{fill * 38}{i:02}', 123456] for i in range(10)] for field in fields},
+    )
+    inputs = build_inputs(projects=projects, **options)
+    request = prepare_request(inputs.payload, SecretStr('test-key'))
+    assert len(request.content) <= 64 * 1024
+    wire = json.loads(json.loads(request.content)['messages'][1]['content'])
+    assert wire['about'] == about
+    if not shortened:
+        assert wire['projects'] == projects
+    else:
+        for sent, original in zip(wire['projects'], projects, strict=True):
+            assert sent['title'] == original['title']
+            assert 0 < len(sent['description']) < len(original['description'])
+            assert sent['description'].endswith('…')
+            assert original['description'].startswith(sent['description'][:-1])
+        # An edit beyond the transmitted prefix must still invalidate the saved analysis.
+        modified = [*projects[:-1], projects[-1] | {'description': projects[-1]['description'][:-1] + 'e'}]
+        edited = build_inputs(projects=modified, **options)
+        assert edited.payload == inputs.payload
+        assert edited.fingerprint != inputs.fingerprint
 
 
 @pytest.fixture

@@ -53,7 +53,21 @@ async def create_tables(*, reset_auth: bool = False) -> None:
     await add_research_type()
     for vacancy_id, old_text in await upgrade_salary():
         print(f"vacancy {vacancy_id}: salary text {old_text!a} was not converted and stays in the old column")
+    await widen_student_project_description()
     await async_engine.dispose()
+
+
+async def widen_student_project_description() -> None:
+    """008: widen the legacy student project column without changing any values."""
+    async with async_engine.begin() as connection:
+        length = await connection.scalar(
+            text(
+                "SELECT character_maximum_length FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND table_name = 'student_projects' AND column_name = 'description'"
+            )
+        )
+        if length is not None and length < 1500:
+            await connection.execute(text("ALTER TABLE student_projects ALTER COLUMN description TYPE varchar(1500)"))
 
 
 async def upgrade_cv_pdf_only() -> int:

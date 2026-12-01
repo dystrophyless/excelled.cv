@@ -1,6 +1,8 @@
 """US3: editing (US7QATest), FR-011…FR-013, research R1."""
 
-from .helpers import COMPANY_URL, STUDENT_URL, company_body, student_body
+import pytest
+
+from .helpers import COMPANY_URL, STUDENT_URL, company_body, error_locs, student_body
 
 
 async def create_student(client, account, **overrides):
@@ -26,6 +28,43 @@ async def test_a_student_edits_their_profile_and_lists_are_replaced(client, stud
     assert [p["title"] for p in saved["projects"]] == ["Campus bot", "AQI dashboard"]
     assert saved["languages"] == [{"language": "English", "level": "intermediate"}]
     assert (await client.get(STUDENT_URL, headers=student.headers)).json() == saved  # persists after reload
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["LF", "CRLF"])
+async def test_maximum_student_texts_round_trip(client, student, newline):
+    first = await create_student(client, student)
+    # Use multibyte letters so the limits are tested as characters, not UTF-8 bytes.
+    description = "é" * (1499 - len(newline)) + newline + "a"
+    about = "ж" * (1999 - len(newline)) + newline + "b"
+    body = student_body(
+        version=first["version"], about=about, projects=[{"title": "Campus bot", "description": description}]
+    )
+
+    saved = await client.put(STUDENT_URL, json=body, headers=student.headers)
+    assert saved.status_code == 200
+    reloaded = await client.get(STUDENT_URL, headers=student.headers)
+    assert reloaded.status_code == 200
+    for response in (saved, reloaded):
+        assert response.json()["about"] == about
+        assert response.json()["projects"][0]["description"] == description
+
+
+@pytest.mark.parametrize("field", ["description", "about"])
+async def test_student_text_one_character_over_limit_is_rejected(client, student, field):
+    first = await create_student(client, student)
+    body = student_body(version=first["version"])
+    if field == "description":
+        body["projects"] = [{"title": "Campus bot", "description": "x" * 1501}]
+        loc = ("projects", 0, "description")
+    else:
+        body["about"] = "x" * 2001
+        loc = ("about",)
+
+    response = await client.put(STUDENT_URL, json=body, headers=student.headers)
+    assert response.status_code == 422
+    assert error_locs(response) == [loc]
+    assert response.json()["detail"][0]["ctx"]["max_length"] == (1500 if field == "description" else 2000)
+    assert (await client.get(STUDENT_URL, headers=student.headers)).json() == first
 
 
 async def test_editing_keeps_an_existing_language_and_projects(client, student):

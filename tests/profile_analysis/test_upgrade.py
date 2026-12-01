@@ -16,6 +16,7 @@ NEW_TABLES = {"profile_analyses", "profile_analysis_runs"}
 LEGACY_ROWS = {
     "users": 1,
     "student_profiles": 1,
+    "student_projects": 2,
     "student_skills": 2,
     "student_skill_states": 1,
     "student_skill_suggestions": 1,
@@ -39,6 +40,7 @@ async def legacy_080(monkeypatch, _database):
                 if table.name not in NEW_TABLES:
                     table.to_metadata(legacy_metadata)
             await conn.run_sync(legacy_metadata.create_all)
+            await conn.execute(text("ALTER TABLE student_projects ALTER COLUMN description TYPE varchar(300)"))
             await conn.execute(
                 text(
                     "INSERT INTO users (id, email, hashed_password, role) "
@@ -51,6 +53,13 @@ async def legacy_080(monkeypatch, _database):
                     "looking_for_fields, position_types) VALUES (1, 1, 'Test Student', 'Example University', 'bachelor', "
                     "'Computing', 2, '{backend}', '{internship}')"
                 )
+            )
+            await conn.execute(
+                text(
+                    "INSERT INTO student_projects (profile_id, position, title, description) "
+                    "VALUES (1, 0, 'Legacy project', :description), (1, 1, 'Title only', NULL)"
+                ),
+                {"description": "é" * 295 + "\r\nb\nc"},
             )
             await conn.execute(
                 text(
@@ -108,17 +117,25 @@ def _inspect_schema(conn):
     return tables, enums, indexes
 
 
-async def test_upgrade_from_populated_080_is_additive_and_repeatable(legacy_080):
+PROJECT_DESCRIPTION_LIMIT = text(
+    "SELECT character_maximum_length FROM information_schema.columns "
+    "WHERE table_schema = current_schema() AND table_name = 'student_projects' AND column_name = 'description'"
+)
+
+
+async def test_upgrade_from_populated_080_preserves_rows_and_is_repeatable(legacy_080):
     async with legacy_080.connect() as conn:
         tables, enums, _ = await conn.run_sync(_inspect_schema)
         assert not (NEW_TABLES & tables)
         assert "profile_analysis_outcome" not in enums
+        assert await conn.scalar(PROJECT_DESCRIPTION_LIMIT) == 300
         before = await _legacy_bytes(conn)
 
     for _ in range(2):
         await create_tables.create_tables()
         async with legacy_080.connect() as conn:
             assert await _legacy_bytes(conn) == before
+            assert await conn.scalar(PROJECT_DESCRIPTION_LIMIT) == 1500
             tables, enums, indexes = await conn.run_sync(_inspect_schema)
             assert NEW_TABLES <= tables
             assert enums["profile_analysis_outcome"] == ["done", "incomplete", "unavailable", "failed"]
