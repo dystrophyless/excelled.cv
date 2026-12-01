@@ -1,7 +1,7 @@
 # UI spec: Profile analysis
 
 **Feature**: `008-profile-analysis` · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **UX**: [ux-rationale.md](./ux-rationale.md) (§ 11–17; the data in § 10–12 is superseded by § 13–17 and [research.md](./research.md))
-**Status**: In review (revision 14; revisions up to 13 approved 2026-11-30)
+**Status**: Approved (2026-12-01, revision 14; revisions up to 13 approved 2026-11-30)
 **Prototype**: `/prototypes/008-profile-analysis/analysis` · `/prototypes/008-profile-analysis/profile`
 
 ## 1. Screens
