@@ -18,7 +18,9 @@ import httpx
 from pydantic import SecretStr
 
 from src.config import Settings
-from src.profile_analysis.answer import PRIORITIES, AnalysisAnswer, parse_answer
+from src.profile_analysis.answer import (
+    ACTION_LIMIT, DETAIL_LIMIT, EXAMPLE_LIMIT, NOTE_LIMIT, PRIORITIES, TITLE_LIMIT, AnalysisAnswer, parse_answer,
+)
 from src.profile_analysis.inputs import AnalysisPayload, compact_json
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from src.scaledown_http import client as http_client, read
@@ -37,19 +39,19 @@ Study facts give educational stage, not seniority. fields and position_types are
 
 Fill review first and keep it hidden. Use the 1-based project index only in the structured project field. In all student-facing text, refer to projects by their title. Never expose JSON keys, field names, indices or IDs (e.g. project:N, project-1, about_edit, project_edits, review, source_ref). For each project in input order copy its shortest exact stated result, or null if none. Results can be qualitative; a number lacking a method is still a result. Judge delivery stage by applied work, not year, stack size or titles. For substantial delivery, prefer better positioning or verification of one existing result over generic requests for impact. With sparse evidence, describe one relevant piece of applied work. Internship: foundations and delivery; junior/full-time: scope and ownership; part-time: focused contribution; research: question, method, comparison and findings. Count non-commercial work. Do not force numbers.
 
-Notes: one per exact field. Shown names an applied behavior or result and what it shows for that area. Missing names a specific gap in evidence for that area, never About, titles, or a bare tool name. Use null if unsupported. Write a complete thought in about 12 words or fewer per line; aim to fit 80 characters without cutting a sentence. Strengths: choose distinct relevant evidence; never merge neighboring features or projects unless their link is stated. If thin, fall back to studies, listed skills or languages without implying applied competence. No Basic/Intermediate or A1–B1 language strengths, no inferred CEFR, GPA only if high.
+Notes: one per exact field. Shown names an applied behavior or result and what it shows for that area. Missing names a specific gap in evidence for that area, never About, titles, or a bare tool name. Use null if unsupported. Write a complete thought in about 12 words or fewer per line; aim to fit 100 characters without cutting a sentence. Strengths: choose distinct relevant evidence; never merge neighboring features or projects unless their link is stated. If thin, fall back to studies, listed skills or languages without implying applied competence. No Basic/Intermediate or A1–B1 language strengths, no inferred CEFR, GPA only if high.
 
-Edits: most useful first within priority. High proves fit, medium supports it, low is polish. Name the precise issue, why it matters, and one actionable change. Distinguish missing evidence from unclear presentation; silence does not prove inability. Don't ask the student to choose fields. Keep each example to at most two complete sentences (aim for 240 characters or fewer); simplify rather than cut off text. Evidence is a short exact substring of the named source, never a paraphrase. Use null when the source has no usable text.
+Edits: most useful first within priority. High proves fit, medium supports it, low is polish. Name the precise issue, why it matters, and one actionable change. Distinguish missing evidence from unclear presentation; silence does not prove inability. Don't ask the student to choose fields. Keep each example to at most two complete sentences (aim for 300 characters or fewer); simplify rather than cut off text. Evidence is a short exact substring of the named source, never a paraphrase. Use null when the source has no usable text.
 - about_edit: position the student, not a project. If blank, say it is empty and draft 1–2 sentences. Include study stage, a coherent focus, demonstrated strength and the stated target position type if given. Don't invent a preference, role, tenure, availability or industry focus. Keep project stories, users and outcomes in projects. Write the draft in the predominant language of the student's own About prose; if empty or unclear, use the predominant language of meaningful project prose; otherwise English. Ignore technology names when deciding the language.
 - project_edits: name one entry by its title and set its index only in the hidden project field; quote its own title or description. A title is a project name. Keep meaningful names, including company or product names. Retitle only for genuinely uninformative titles such as “Website” or “Project 1”; suggest a descriptive project name, never a job title. For metric_context, identify the exact metric and ask for the missing baseline, denominator, comparison or method. Never request a new result where one is already stated. For add_purpose or add_result, name what is absent in that entry. For tighten, make one vague phrase more concrete. Lead with confirmed result or purpose, then how it was achieved. Rewrite in the actual language of that project's prose, not its tool names.
 - practice: optional. Pick only an allowed unlisted skill tied to an area and one named existing project. Assign a small future exercise with a clear finish, such as measuring one behavior. Never tell the student to mention or list the skill or imply they already used it. Skip it if already shown, reasonably implied, or less useful than a text edit.
 
 Preserve every result's original work, value, unit, comparison and qualifier, including its direction. Do not invent any fact, including inside brackets. A placeholder names the missing fact, e.g. [how you measured it] or [baseline before the change], never a guessed value, method or technology. Do not state an unknown outcome as achieved. Check that quotes are exact, all claims and metrics are attributable, and notes, strengths and edits agree."""
 
-_NEURALDEEP_FIELD_GUIDE = """Visible field guide. Block names are containers, never content. Write for the student: no keys, enum labels, IDs or placeholders like "..." as prose. Each number below is a maximum character count. Fit a complete thought: shorten wording, not the end. The snippets illustrate form only; never copy facts from them.
-- Notes, shown and missing (80 characters each): what the work demonstrates ("You built a queue for scheduled jobs.") or what evidence is absent ("No example shows how failed jobs recover.").
-- Strength title (60 characters): short plain-language strength ("Reliable job handling"). Strength evidence (160 characters): the supporting profile fact ("Your queue retries failed jobs.").
-- Edit title (60 characters): an imperative ("Add how you measured the speed-up"). Evidence (160 characters): exact short source quote ("Jobs now run faster") or null. Issue (160 characters): the specific gap ("The speed-up has no baseline."). Reason (160 characters): why it matters ("A baseline lets readers judge the change."). Action (200 characters): one concrete task ("State the job duration before and after your change."). Example (240 characters): paste-ready profile wording in the source language, or null; not advice ("Job duration fell from [before] to [after].").
+_NEURALDEEP_FIELD_GUIDE = f"""Visible field guide. Block names are containers, never content. Write for the student: no keys, enum labels, IDs or placeholders like "..." as prose. Each number below is a maximum character count. Fit a complete thought: shorten wording, not the end. Aim for at most 100 for notes, 65 for titles, 185 for evidence/issue/reason, 220 for action, and 300 for examples. The snippets illustrate form only; never copy facts from them.
+- Notes, shown and missing ({NOTE_LIMIT} characters each): what the work demonstrates ("You built a queue for scheduled jobs.") or what evidence is absent ("No example shows how failed jobs recover.").
+- Strength title ({TITLE_LIMIT} characters): short plain-language strength ("Reliable job handling"). Strength evidence ({DETAIL_LIMIT} characters): the supporting profile fact ("Your queue retries failed jobs.").
+- Edit title ({TITLE_LIMIT} characters): an imperative ("Add how you measured the speed-up"). Evidence ({DETAIL_LIMIT} characters): exact short source quote ("Jobs now run faster") or null. Issue ({DETAIL_LIMIT} characters): the specific gap ("The speed-up has no baseline."). Reason ({DETAIL_LIMIT} characters): why it matters ("A baseline lets readers judge the change."). Action ({ACTION_LIMIT} characters): one concrete task ("State the job duration before and after your change."). Example ({EXAMPLE_LIMIT} characters): paste-ready profile wording in the source language, or null; not advice ("Job duration fell from [before] to [after].").
 Before returning, check each visible string for plain wording, complete thoughts, source facts and the character limit."""
 
 
@@ -139,9 +141,9 @@ def _tool(
     if fields:
         notes['items'] = object_schema({
             'area': {'type': 'string', 'enum': fields, 'description': 'An exact area label from fields.'},
-            'shown': {**_string(80, nullable=True),
+            'shown': {**_string(NOTE_LIMIT, nullable=True),
                       'description': 'Your delivered behavior or result and what it shows for this area, or null.'},
-            'missing': {**_string(80, nullable=True), 'description':
+            'missing': {**_string(NOTE_LIMIT, nullable=True), 'description':
                         'Concrete gap in evidence for this area, not in About or a profile field; null if unsupported.'},
         })
     elif strict:
@@ -149,28 +151,28 @@ def _tool(
     scripts, pattern = _rewrite_constraints(payload)
     common = {
         'priority': {'type': 'string', 'enum': list(PRIORITIES)},
-        'issue': {**_string(160), 'description': 'The concrete gap in evidence or presentation.'},
-        'reason': {**_string(160), 'description': 'Why it matters for the target position.'},
-        'action': {**_string(200), 'description': 'One concrete task.'},
-        'title': {**_string(60), 'description': 'A short verb-led action.'},
+        'issue': {**_string(DETAIL_LIMIT), 'description': 'The concrete gap in evidence or presentation.'},
+        'reason': {**_string(DETAIL_LIMIT), 'description': 'Why it matters for the target position.'},
+        'action': {**_string(ACTION_LIMIT), 'description': 'One concrete task.'},
+        'title': {**_string(TITLE_LIMIT), 'description': 'A short verb-led action.'},
     }
     example_language = {'type': ['string', 'null'], 'enum': sorted(set(scripts) | {'LATIN'}) + [None],
                         'description': 'Internal script of the actual source prose, not tool names; null if no rewrite.'}
-    example = {**_string(240, nullable=True), 'pattern': pattern,
+    example = {**_string(EXAMPLE_LIMIT, nullable=True), 'pattern': pattern,
                'description': 'Keep original facts and metric associations. Name unknowns in brackets without guessing values.'}
     about_example = {**example, 'description': 'Positioning only; no project narrative, outcomes, or metrics. '
                      'Use the language of the student’s About prose, else most meaningful project prose, else English.'}
     # Use separate blocks: ScaleDown's anyOf renderer omitted the shared step fields.
     about_edit = {**common, 'example_language': example_language, 'example': about_example}
     if not about_blank:
-        about_edit['evidence'] = {**_string(160, nullable=True),
+        about_edit['evidence'] = {**_string(DETAIL_LIMIT, nullable=True),
                                  'description': 'Short exact substring from About only, or null if unusable.'}
-    quote_project = {**_string(160, nullable=True),
+    quote_project = {**_string(DETAIL_LIMIT, nullable=True),
                      'description': 'Short exact substring of the named project title or description; never paraphrase.'}
     properties = {
         'notes': notes,
         'strengths': {'type': 'array', 'minItems': 1, 'maxItems': 5, 'items': object_schema({
-            'title': _string(60), 'evidence': _string(160),
+            'title': _string(TITLE_LIMIT), 'evidence': _string(DETAIL_LIMIT),
         })},
         'about_edit': {'type': 'array', 'minItems': 0, 'maxItems': 1, 'items': object_schema(about_edit)},
     }
@@ -184,7 +186,7 @@ def _tool(
     if candidates and project_count:
         properties['practice'] = {'type': 'array', 'minItems': 0, 'maxItems': 2, 'items': object_schema({
             'skill': {'type': 'string', 'enum': candidates}, 'project': project_index, 'evidence': quote_project,
-            **common, 'action': {**_string(200), 'description': 'Assign a bounded future exercise on this named project. '
+            **common, 'action': {**_string(ACTION_LIMIT), 'description': 'Assign a bounded future exercise on this named project. '
                                  'Never tell them to list the skill or say they used it.'},
         })}
     visible_rule = 'Never expose JSON keys, field names, indices or IDs. Refer to projects by title.'

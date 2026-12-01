@@ -12,8 +12,13 @@ _FIELD_KEYS = {LABELS[field]: field.value for field in ACCEPTED_FIELDS}
 _FIELD_RAW_LIMIT = 4 * max(len(name) for pair in _FIELD_KEYS.items() for name in pair)
 _KINDS = ('skill', 'profile')
 PRIORITIES = ('high', 'medium', 'low')
-_REQUIRED_STEP_TEXT = {'title': 60, 'issue': 160, 'reason': 160, 'action': 200}
-_OPTIONAL_STEP_TEXT = {'evidence': 160, 'example': 240}
+NOTE_LIMIT = 120
+TITLE_LIMIT = 80
+DETAIL_LIMIT = 220  # Evidence, issue, and reason.
+ACTION_LIMIT = 260
+EXAMPLE_LIMIT = 360
+_REQUIRED_STEP_TEXT = {'title': TITLE_LIMIT, 'issue': DETAIL_LIMIT, 'reason': DETAIL_LIMIT, 'action': ACTION_LIMIT}
+_OPTIONAL_STEP_TEXT = {'evidence': DETAIL_LIMIT, 'example': EXAMPLE_LIMIT}
 _LISTS = ('notes', 'strengths')
 
 
@@ -81,7 +86,8 @@ def _notes(items: list, fields: Sequence[str]) -> tuple[list[dict[str, str | Non
             continue
         key = field_by_name.get(name.casefold())
         if key is not None and key not in matched:
-            matched[key] = {'shown': _text(item.get('shown'), 80), 'missing': _text(item.get('missing'), 80)}
+            matched[key] = {'shown': _text(item.get('shown'), NOTE_LIMIT),
+                            'missing': _text(item.get('missing'), NOTE_LIMIT)}
     return [
         {'field': key, **matched.get(key, {'shown': None, 'missing': None})}
         for key in map(_FIELD_KEYS.__getitem__, fields)
@@ -94,7 +100,7 @@ def _strengths(items: list) -> list[dict[str, str]]:
     for item in items:
         if not isinstance(item, dict):
             continue
-        title, evidence = _text(item.get('title'), 60), _text(item.get('evidence'), 160)
+        title, evidence = _text(item.get('title'), TITLE_LIMIT), _text(item.get('evidence'), DETAIL_LIMIT)
         if title is None or evidence is None or title.casefold() in titles:
             continue
         titles.add(title.casefold())

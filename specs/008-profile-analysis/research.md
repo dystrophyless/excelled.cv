@@ -73,12 +73,12 @@ reason. Never log the key, input, raw answer or reasoning.
   target area and existing work; suggest a practical task, not generic learning. A rewrite uses the source language,
   confirmed facts and placeholders for unknowns, never invented results or scale. See the owner brief for rationale.
 - The per-request schema uses exact selected-area labels on `notes` (one per area; zero when none), `shown` and
-  `missing` ≤ 80 or null, and `strengths` (1–5, title ≤ 60 and evidence ≤ 160). It requests at most one `about_edit`,
+  `missing` (stored at ≤ 120 each or null), and `strengths` (1–5, title ≤ 80 and evidence ≤ 220). It requests at most one `about_edit`,
   at most two `project_edits`, and, when candidates and projects exist, up to two optional `practice` steps. Text edits
-  have a nullable example (≤ 240); practice has an eligible skill and no example. The skill enum is catalog demand from selected areas
+  have a nullable example (≤ 360); practice has an eligible skill and no example. The skill enum is catalog demand from selected areas
   minus confirmed skills, deduplicated by the normalized skill key. No demand-count threshold.
-- Both variants include `priority` (`high`, `medium`, `low`), title ≤ 60, evidence ≤ 160 or null, issue and reason
-  each ≤ 160 and action ≤ 200. Step evidence is a verbatim quote from the profile, not demand data. An example
+- Both variants include `priority` (`high`, `medium`, `low`), title ≤ 80, evidence ≤ 220 or null, issue and reason
+  each ≤ 220 and action ≤ 260 for stored results. Step evidence is a verbatim quote from the profile, not demand data. An example
   accompanies only a text rewrite: use the same source language, retain stated facts, put unknowns in brackets.
   The tool supplies an internal `example_language` script enum and a bounded example pattern derived from numeric
   spellings in the sent project/About text. These are generation constraints, not proof of truth or language match.
@@ -97,7 +97,7 @@ reason. Never log the key, input, raw answer or reasoning.
 
 ## R5. Field notes
 - **Decision**: the readout is one `notes` entry per field the student looked for at analysis time: `shown` and `missing`,
-  each ≤ 80 characters or null. No number, no level (owner, round 5–6). Both null → the page shows a fixed hint and
+  each ≤ 120 characters or null (FR-009). No number, no level (owner, round 5–6). Both null → the page shows a fixed hint and
   an action (owner's manual check, ui-spec § 2): "No feedback
   for this field yet. If you've done a project in this area, describe what you built." with **Edit projects** (Edit
   profile, projects section, back to the analysis; one shared action when two or more fields are blank). Both null may mean
@@ -113,7 +113,7 @@ reason. Never log the key, input, raw answer or reasoning.
 
 - **2026-12-01:** The producer asks for delivered behavior/results and what they show for the exact area.
   A missing line must name a gap in evidence for that area, never a deficit in About or profile structure. Either
-  line can be null when unsupported. Area matching, bounds, storage and the empty state are unchanged.
+  line can be null when unsupported. Area matching, storage shape and the empty state are unchanged.
 
 ## R6. Validation and filtering of the answer
 - **2026-12-01:** Map the producer's About, project and practice blocks to existing profile and skill steps before
@@ -121,7 +121,9 @@ reason. Never log the key, input, raw answer or reasoning.
   type and language cue are neither stored, logged nor exposed. No new content filters, discards, retries or calls.
 - Missing/malformed list envelope or unusable JSON → `failed`. Extra keys are ignored. Text keeps the 007 `normalize`
   rules. Nonempty text slightly over its bound is shortened at the last word boundary with room for `…` (or cut in the
-  first word). Raw strings over 4× the bound are not normalized. Skill names are never shortened.
+  first word). Raw strings over 4× the bound are rejected before normalization. The bounds for stored
+  results and REST responses are 120 per note line, 80 per title, 220 for evidence/issue/reason, 260 for action,
+  and 360 for examples. Skill names are never shortened. The wider limits do not rewrite existing rows.
 - Missing or invalid strength title/evidence drops the strength. An invalid note line becomes null. A step must have a
   valid priority, kind, target, and nonempty title, issue, reason and action. Evidence and example must be strings or
   explicit nulls (skill steps have no example). Merge the two lists, store the inactive target as null. The existing action-target checks still reject already-saved
@@ -273,9 +275,9 @@ Precedence, top first; the saved result always stays beneath:
   remain. The shared prompt asks for complete notes of about 12 words and examples of at most two complete sentences.
   It rules out demanding employment evidence or job titles and limits renaming to genuinely generic project names.
   Use project titles in visible text and keep IDs, indices and keys internal; the ScaleDown tool annotations reinforce
-  that distinction. ScaleDown retains its forced tool schema, string lengths and regex. Parse only
+  that distinction. ScaleDown retains its forced tool schema and regex, with the updated visible string limits (R6). Parse only
   `choices[0].message.content`; ignore `reasoning_content`. App-side structural bounds and word-boundary shortening
-  (R6) still apply; there are no new content filters or changes to REST or storage limits.
+  (R6) still apply; there are no new content filters.
 - **Live bisect**: A tiny enum/object control constrained output. An otherwise tiny schema with `^[^0-9]*$` returned
   multiple objects interleaved with trailing text. Nullable type arrays, a null enum member, `anyOf`, and zero-length
   arrays (with and without `items`) each worked in a small probe. The nullable string's `maxLength` worked in that
@@ -299,8 +301,12 @@ Precedence, top first; the saved result always stays beneath:
   visible prose from container names, gives examples of the expected wording, and names the exact character limits
   without reintroducing constrained-decoding string caps. A second paced `noreason` pass accepted all 11 invented
   fixtures (4.25–11.92 s). Visible key leaks fell from 26 strings to zero and clipped strings from 14 to two (one
-  note and one quote in the same fixture). Unsupported claims and wrong-language drafts still occurred. Stored
-  caps and the ScaleDown path did not change; this one pass does not establish SC-002.
+  note and one quote in the same fixture). Unsupported claims and wrong-language drafts still occurred. That guide-only test
+  used the earlier caps. The guide now names the wider FR-009 caps and aims below them (100/65/185/220/300 for
+  note/title/detail/action/example). The wider-cap pass accepted 9/11 fixtures: one provider timeout and one HTTP 429.
+  Among the nine accepted responses, no visible value was clipped and none exposed an internal key; unsupported
+  claims and wrong-language rewrites persisted. The failed fixtures cannot be assessed for text quality. These checks
+  do not establish SC-002.
 - **Free plan**: The model is configurable; alternatives include `qwen3.6-fp8`, `qwen3.6-35b-a3b`, and
   `qwen3.6-35b-a3b-noreason`. The Free quota is 46,112 input tokens including the schema,
   5 requests/minute, 3 in parallel, 100 per 3 hours and 500 per week. Send at most 40 KiB per NeuralDeep request (prompt,

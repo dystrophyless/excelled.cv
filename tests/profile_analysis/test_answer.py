@@ -1,9 +1,11 @@
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from src.profile_analysis import answer as module
 from src.profile_analysis.answer import InvalidAnswer, parse_answer
+from src.profile_analysis.schemas import ImprovementOut, NoteOut, StrengthOut
 
 STRENGTH = {'title': 'You built a bot', 'evidence': 'Your project used Python.'}
 STEP = {'title': 'Describe the result', 'reason': 'It shows the result.', 'kind': 'profile',
@@ -37,19 +39,19 @@ def skill(name, title):
 
 
 def test_limits_and_types():
-    strength = {'title': 'a' * 60, 'evidence': 'b' * 160}
-    step = skill('c' * 40, 'd' * 60) | {'reason': 'e' * 160, 'section': None}
+    strength = {'title': 'a' * 80, 'evidence': 'b' * 220}
+    step = skill('c' * 40, 'd' * 80) | {'reason': 'e' * 220, 'section': None}
     answer = parse(
         fields=['Backend', 'Frontend', 'Mobile'],
-        notes=[{'area': 'Backend', 'shown': 'f' * 80, 'missing': 'g' * 321},
+        notes=[{'area': 'Backend', 'shown': 'f' * 120, 'missing': 'g' * 481},
                {'area': 'Frontend', 'shown': 2, 'missing': ' \t​'}],
-        strengths=[0, strength | {'title': 1}, strength | {'title': ' '}, strength | {'title': 'x' * 241},
-                   strength | {'evidence': 'x' * 641}, strength],
+        strengths=[0, strength | {'title': 1}, strength | {'title': ' '}, strength | {'title': 'x' * 321},
+                   strength | {'evidence': 'x' * 881}, strength],
         improvements=[False, step | {'kind': 1}, step | {'section': []}, step | {'skill': 'c' * 41},
-                      step | {'reason': 'x' * 641}, step | {'title': 'x' * 241}, step | {'reason': ' '}, step],
+                      step | {'reason': 'x' * 881}, step | {'title': 'x' * 321}, step | {'reason': ' '}, step],
     )
     assert answer.notes == [
-        {'field': 'backend', 'shown': 'f' * 80, 'missing': None},
+        {'field': 'backend', 'shown': 'f' * 120, 'missing': None},
         {'field': 'frontend', 'shown': None, 'missing': None},
         {'field': 'mobile', 'shown': None, 'missing': None},
     ]
@@ -110,11 +112,11 @@ def test_overlong_raw_values_are_dropped_before_normalization(monkeypatch):
     oversized = 'a' + '\u0301\u0316' * 1_000
 
     def bounded(value):
-        assert len(value) <= 4 * 160
+        assert len(value) <= 4 * 220
         return normalize(value)
 
     monkeypatch.setattr(module, 'normalize', bounded)
-    padded = 'A' + ' ' * (4 * 80 - 1)
+    padded = 'A' + ' ' * (4 * 120 - 1)
     result = parse(
         notes=[{'area': oversized}, {'area': 'Backend', 'shown': oversized, 'missing': padded},
                {'area': 'Frontend', 'shown': padded, 'missing': oversized}],
@@ -164,36 +166,78 @@ def test_note_matches_distinct_catalog_key():
     assert result.notes == [{'field': 'design', 'shown': None, 'missing': 'Describe your prototype.'}]
 
 
-@pytest.mark.parametrize('multiple', [1, 4])
-def test_over_limit_text_is_shortened_at_word_boundaries(multiple):
-    def lines(limit):
-        raw_length = limit + 1 if multiple == 1 else limit * multiple
-        head = 'Word ' * (limit // 5 - 1) + 'next'
-        return head + ' ' + 'x' * (raw_length - len(head) - 1), head + '…'
+_NOTE_LIMITS = {'shown': 120, 'missing': 120}
+_STRENGTH_LIMITS = {'title': 80, 'evidence': 220}
+_STEP_LIMITS = {'title': 80, 'evidence': 220, 'issue': 220, 'reason': 220, 'action': 260, 'example': 360}
 
-    title, short_title = lines(60)
-    reason, short_reason = lines(160)
-    line, short_line = lines(80)
-    result = parse(fields=['Backend'], notes=[{'area': 'Backend', 'shown': line}],
-                   strengths=[{'title': title, 'evidence': reason}],
-                   improvements=[STEP | {'title': title, 'reason': reason}])
-    assert result.notes == [{'field': 'backend', 'shown': short_line, 'missing': None}]
-    assert result.strengths == [{'title': short_title, 'evidence': short_reason}]
-    assert result.improvements[0]['title'] == short_title and result.improvements[0]['reason'] == short_reason
-    assert (len(short_title), len(short_reason), len(short_line)) == (60, 160, 80)
+
+@pytest.mark.parametrize('length', ['at_max', 'over_max', 'four_times_max'])
+def test_parser_limits_and_response_schema_accept_complete_or_shortened_prose(length):
+    def lines(limits):
+        raw, expected = {}, {}
+        for name, limit in limits.items():
+            head = 'Word ' * (limit // 5 - 1) + 'next'
+            if length == 'at_max':
+                raw[name] = expected[name] = head + '.'
+            else:
+                raw_length = limit + 1 if length == 'over_max' else 4 * limit
+                raw[name] = head + ' ' + 'x' * (raw_length - len(head) - 1)
+                expected[name] = head + '…'
+            assert len(expected[name]) == limit
+        return raw, expected
+
+    note, expected_note = lines(_NOTE_LIMITS)
+    strength, expected_strength = lines(_STRENGTH_LIMITS)
+    step, expected_step = lines(_STEP_LIMITS)
+    result = parse(fields=['Backend'], notes=[{'area': 'Backend', **note}], strengths=[strength],
+                   improvements=[STEP | step])
+    assert NoteOut(**result.notes[0]).model_dump() == {'field': 'backend', **expected_note}
+    assert StrengthOut(**result.strengths[0]).model_dump() == expected_strength
+    assert ImprovementOut(**result.improvements[0]).model_dump() == STEP | expected_step | {'id': 's1'}
+
+
+@pytest.mark.parametrize(('schema', 'item', 'limits'), [
+    (NoteOut, {'field': 'backend', 'shown': None, 'missing': None}, _NOTE_LIMITS),
+    (StrengthOut, STRENGTH, _STRENGTH_LIMITS),
+    (ImprovementOut, STEP | {'id': 's1'}, _STEP_LIMITS),
+])
+def test_rest_response_uses_exact_text_caps(schema, item, limits):
+    for name, limit in limits.items():
+        prop = schema.model_json_schema()['properties'][name]
+        if 'anyOf' in prop:
+            prop = next(variant for variant in prop['anyOf'] if variant['type'] == 'string')
+        assert prop['maxLength'] == limit
+        with pytest.raises(ValidationError, match='string_too_long'):
+            schema.model_validate(item | {name: 'x' * (limit + 1)})
+
+
+def test_values_beyond_four_times_max_are_not_stored():
+    def too_long(limit):
+        return 'Word ' * (4 * limit // 5) + 'x'
+
+    result = parse(
+        fields=['Backend'],
+        notes=[{'area': 'Backend', **{name: too_long(limit) for name, limit in _NOTE_LIMITS.items()}}],
+        strengths=[*(STRENGTH | {name: too_long(limit)} for name, limit in _STRENGTH_LIMITS.items()), STRENGTH],
+        improvements=[*(STEP | {name: too_long(limit)} for name, limit in _STEP_LIMITS.items()), STEP],
+    )
+    assert result.notes == [{'field': 'backend', 'shown': None, 'missing': None}]
+    assert result.strengths == [STRENGTH]
+    assert result.improvements == [STEP | {'id': 's1'}]
+    assert result.dropped == (0, 2, 6)
 
 
 def test_overlong_first_word_is_cut_to_make_room_for_ellipsis():
-    result = parse(fields=['Backend'], notes=[{'area': 'Backend', 'missing': 'c' * 81}],
-                   strengths=[{'title': 'a' * 61 + ' next', 'evidence': 'b' * 161}])
-    assert result.notes[0]['missing'] == 'c' * 79 + '…'
-    assert result.strengths == [{'title': 'a' * 59 + '…', 'evidence': 'b' * 159 + '…'}]
+    result = parse(fields=['Backend'], notes=[{'area': 'Backend', 'missing': 'c' * 121}],
+                   strengths=[{'title': 'a' * 81 + ' next', 'evidence': 'b' * 221}])
+    assert result.notes[0]['missing'] == 'c' * 119 + '…'
+    assert result.strengths == [{'title': 'a' * 79 + '…', 'evidence': 'b' * 219 + '…'}]
 
 
 def test_titles_are_deduplicated_after_shortening_in_both_lists():
-    prefix = 'Invented ' * 6
+    prefix = 'Invented ' * 8
     first = prefix + 'different ending'
-    second = prefix.upper() + 'second ending'
+    second = prefix.upper() + 'different suffix'
     result = parse(strengths=[STRENGTH | {'title': first}, STRENGTH | {'title': second}],
                    improvements=[STEP | {'title': first}, STEP | {'title': second, 'section': 'about'}])
     assert [item['title'] for item in result.strengths] == [prefix.rstrip() + '…']
@@ -217,7 +261,7 @@ def test_new_advisor_steps_are_ordered_and_keep_evidence():
 
 @pytest.mark.parametrize('key, value', [
     ('priority', 'HIGH'), ('priority', {}), ('issue', None), ('action', []), ('evidence', 123), ('example', False),
-    ('action', 'x' * 801), ('example', 'x' * 961),
+    ('action', 'x' * 1041), ('example', 'x' * 1441),
 ])
 def test_malformed_new_step_is_not_stored(key, value):
     result = parse(improvements=[STEP | {key: value}, STEP])
@@ -243,7 +287,7 @@ def test_priority_order_is_stable_and_applied_before_cap_and_ids():
 
 
 def test_new_text_fields_are_cleaned_and_shortened():
-    limits = {'evidence': 160, 'issue': 160, 'reason': 160, 'action': 200, 'example': 240}
+    limits = {'evidence': 220, 'issue': 220, 'reason': 220, 'action': 260, 'example': 360}
     result = parse(improvements=[STEP | {key: '  Word  ' + 'x' * limit for key, limit in limits.items()}])
     assert {key: result.improvements[0][key] for key in limits} == dict.fromkeys(limits, 'Word…')
 

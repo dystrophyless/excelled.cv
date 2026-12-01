@@ -76,7 +76,7 @@ def test_notes_tool_schema_uses_exact_request_labels(fields):
         assert properties['area']['enum'] == fields
         for name in ('shown', 'missing'):
             assert properties[name]['type'] == ['string', 'null']
-            assert properties[name]['maxLength'] == 80
+            assert properties[name]['maxLength'] == 120
         assert properties['shown']['description'].startswith('Your delivered behavior or result')
         assert properties['missing']['description'].startswith('Concrete gap in evidence for this area')
 
@@ -109,12 +109,12 @@ async def test_request_and_filter(payload):
         assert params['properties']['notes']['items']['required'] == ['area', 'shown', 'missing']
         strength = params['properties']['strengths']['items']
         assert set(strength['required']) == {'title', 'evidence'}
-        assert {key: item['maxLength'] for key, item in strength['properties'].items()} == {'title': 60, 'evidence': 160}
+        assert {key: item['maxLength'] for key, item in strength['properties'].items()} == {'title': 80, 'evidence': 220}
         for bucket in ('about_edit', 'project_edits'):
             props = params['properties'][bucket]['items']['properties']
             assert props['priority']['enum'] == ['high', 'medium', 'low']
             assert {key: item['maxLength'] for key, item in props.items() if 'maxLength' in item} == {
-                'title': 60, 'evidence': 160, 'issue': 160, 'reason': 160, 'action': 200, 'example': 240,
+                'title': 80, 'evidence': 220, 'issue': 220, 'reason': 220, 'action': 260, 'example': 360,
             }
         raw = {key: ARGUMENTS[key] for key in ('notes', 'strengths')} | {
             'about_edit': [], 'project_edits': [PROFILE_STEP | {'kind': 'add_purpose', 'project': 1}],
@@ -282,10 +282,10 @@ def test_neuraldeep_schema_uses_only_supported_constrained_decoding_shape(about)
     prompt = body['messages'][0]['content']
     for phrase in (
         'Block names are containers, never content', 'a complete thought',
-        'shown and missing (80 characters each)', 'Strength title (60 characters)',
-        'Strength evidence (160 characters)', 'Edit title (60 characters)', 'Evidence (160 characters)',
-        'Issue (160 characters)', 'Reason (160 characters)', 'Action (200 characters)',
-        'Example (240 characters)', 'Add how you measured the speed-up',
+        'shown and missing (120 characters each)', 'Strength title (80 characters)',
+        'Strength evidence (220 characters)', 'Edit title (80 characters)', 'Evidence (220 characters)',
+        'Issue (220 characters)', 'Reason (220 characters)', 'Action (260 characters)',
+        'Example (360 characters)', 'Add how you measured the speed-up',
     ):
         assert phrase in prompt
 

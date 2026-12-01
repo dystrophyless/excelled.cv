@@ -45,7 +45,7 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 - `notes` may name a field the student no longer looks for; the page shows them as they were (the analysis is then out of
   date anyway). Limits and filtering of every list: research R6.
 
-- Notes are at most 80 characters per line for new results. Titles ≤ 60, evidence/issue/reason ≤ 160, action ≤ 200, example ≤ 240,
+- Notes are at most 120 characters per line. Titles ≤ 80, evidence/issue/reason ≤ 220, action ≤ 260, example ≤ 360,
   skill ≤ 40. New steps are sorted by priority and always have priority, issue and action; evidence/example may be null.
   For legacy analyses, priority/evidence/issue/action/example are null on steps; show their `reason` as the original
   explanation. Legacy strengths expose their old `reason` as `evidence`. No change to step IDs or hidden state. Early T031 results with 100-character notes remain readable.

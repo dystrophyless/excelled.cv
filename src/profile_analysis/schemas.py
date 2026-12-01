@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, field_serializer, model_validator
 
 from src.catalog.enums import VacancyField
+from src.profile_analysis.answer import ACTION_LIMIT, DETAIL_LIMIT, EXAMPLE_LIMIT, NOTE_LIMIT, TITLE_LIMIT
 from src.profile_analysis.models import ProfileAnalysisOutcome
 
 
@@ -38,13 +39,13 @@ class HiddenIn(MutationIn):
 
 class NoteOut(BaseModel):
     field: VacancyField
-    shown: str | None = Field(max_length=100, json_schema_extra={'maxLength': 80})
-    missing: str | None = Field(max_length=100, json_schema_extra={'maxLength': 80})
+    shown: str | None = Field(max_length=NOTE_LIMIT)
+    missing: str | None = Field(max_length=NOTE_LIMIT)
 
 
 class StrengthOut(BaseModel):
-    title: str = Field(max_length=60)
-    evidence: str = Field(max_length=160)
+    title: str = Field(max_length=TITLE_LIMIT)
+    evidence: str = Field(max_length=DETAIL_LIMIT)
 
     @model_validator(mode='before')
     @classmethod
@@ -60,12 +61,12 @@ class ImprovementOut(BaseModel):
     section: Literal['about', 'projects', 'languages', 'studies', 'looking_for'] | None
     skill: str | None = Field(max_length=40)
     priority: Literal['high', 'medium', 'low'] | None
-    title: str = Field(max_length=60)
-    evidence: str | None = Field(max_length=160)
-    issue: str | None = Field(max_length=160)
-    reason: str = Field(max_length=160)
-    action: str | None = Field(max_length=200)
-    example: str | None = Field(max_length=240)
+    title: str = Field(max_length=TITLE_LIMIT)
+    evidence: str | None = Field(max_length=DETAIL_LIMIT)
+    issue: str | None = Field(max_length=DETAIL_LIMIT)
+    reason: str = Field(max_length=DETAIL_LIMIT)
+    action: str | None = Field(max_length=ACTION_LIMIT)
+    example: str | None = Field(max_length=EXAMPLE_LIMIT)
 
     @model_validator(mode='before')
     @classmethod

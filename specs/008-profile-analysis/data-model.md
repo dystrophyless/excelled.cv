@@ -13,9 +13,9 @@ The latest successful analysis; at most one per profile (FR-012).
 | `profile_id` | integer | PK |
 | `made_at` | timestamptz | not null; when the run finished |
 | `fingerprint` | char(64) | not null; SHA-256 hex of the analysed student data (research R3) |
-| `notes` | jsonb | not null; 0..3 of `{"field": VacancyField, "shown": str \| null, "missing": str \| null}` (each ≤ 80 for new results), in the order of the fields looked for at the time |
-| `strengths` | jsonb | not null; 1..5 of `{"title" ≤ 60, "evidence" ≤ 160}` |
-| `improvements` | jsonb | not null; 1..5 of `{"id", "kind": "skill" \| "profile", "section": AnalysisSection \| null, "skill": str ≤ 40 \| null, "priority": "high" \| "medium" \| "low", "title" ≤ 60, "evidence": str ≤ 160 \| null, "issue" ≤ 160, "reason" ≤ 160, "action" ≤ 200, "example": str ≤ 240 \| null}` |
+| `notes` | jsonb | not null; 0..3 of `{"field": VacancyField, "shown": str \| null, "missing": str \| null}` (each ≤ 120), in the order of the fields looked for at the time |
+| `strengths` | jsonb | not null; 1..5 of `{"title" ≤ 80, "evidence" ≤ 220}` |
+| `improvements` | jsonb | not null; 1..5 of `{"id", "kind": "skill" \| "profile", "section": AnalysisSection \| null, "skill": str ≤ 40 \| null, "priority": "high" \| "medium" \| "low", "title" ≤ 80, "evidence": str ≤ 220 \| null, "issue" ≤ 220, "reason" ≤ 220, "action" ≤ 260, "example": str ≤ 360 \| null}` |
 | `hidden` | jsonb | not null, default `[]`; ids from `improvements` the student hid (research R11) |
 
 `AnalysisSection` = `about | projects | languages | studies | looking_for`. `id` is `s1`…`s5` (research R6).
