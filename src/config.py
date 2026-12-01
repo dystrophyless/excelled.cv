@@ -14,10 +14,12 @@ class Settings(BaseSettings):
     database_url: str
 
     scaledown_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    github_models_token: SecretStr | None = None
 
-    @field_validator("scaledown_api_key", mode="before")
+    @field_validator("scaledown_api_key", "gemini_api_key", "github_models_token", mode="before")
     @classmethod
-    def empty_scaledown_key_is_none(cls, value):
+    def empty_provider_secret_is_none(cls, value):
         return None if value == "" else value
 
     resend_api_key: SecretStr
