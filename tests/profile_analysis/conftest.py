@@ -58,6 +58,7 @@ async def runner(monkeypatch):
     runner.service = ProfileAnalysisService(clock=clock, transport=httpx.MockTransport(mock))
     previous_service = app.state.profile_analysis
     app.state.profile_analysis = runner.service
+    monkeypatch.setattr(settings, 'neuraldeep_api_key', None)
     monkeypatch.setattr(settings, 'scaledown_api_key', SecretStr('invented-test-key'))
     try:
         yield runner

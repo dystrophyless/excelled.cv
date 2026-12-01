@@ -155,7 +155,7 @@ class ProfileAnalysisService:
                 return
             inputs, request = claim
             result = await client.analyze(
-                request, job.deadline_at, fields=inputs.payload['fields'], skills=inputs.raw_skills,
+                request, job.deadline_at,
                 now=self.clock, run_id=job.id, transport=self.transport,
             )
         except Exception as exc:

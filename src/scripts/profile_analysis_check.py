@@ -20,7 +20,7 @@ _FIXTURES = Path(__file__).resolve().parents[2] / 'tests' / 'profile_analysis' /
 async def main(name: ProviderName | None = None, model: str | None = None, max_tokens: int | None = None) -> int:
     provider = select_provider(settings, name=name, model=model)
     if provider is None:
-        print(f'No key configured for {name or "profile analysis"}.')
+        print(f'Provider unavailable for {name or "profile analysis"}; check the key and model configuration.')
         return 1
     if max_tokens is not None:
         if provider.name != 'neuraldeep' or max_tokens <= 0:
@@ -52,10 +52,8 @@ async def main(name: ProviderName | None = None, model: str | None = None, max_t
         started = loop.time()
         next_call = started + 13
         metrics = ProbeMetrics()
-        result = await analyze(
-            prepare_request(inputs.payload, provider, saved_skills=inputs.raw_skills), deadline,
-            fields=inputs.payload['fields'], skills=inputs.raw_skills, metrics=metrics,
-        )
+        request = prepare_request(inputs.payload, provider, saved_skills=inputs.raw_skills)
+        result = await analyze(request, deadline, metrics=metrics)
         print(f"\n{profile['id']}: {result.outcome}; {loop.time() - started:.2f} s; "
               f"completion_tokens={metrics.completion_tokens}; HTTP={metrics.status}; "
               f"finish={metrics.finish_reason}; error={metrics.error_type}", flush=True)
@@ -64,6 +62,16 @@ async def main(name: ProviderName | None = None, model: str | None = None, max_t
         answer = result.answer
         if answer is None:
             continue
+        sources = request.extensions['profile_analysis_sources']
+        quotes = 0
+        matched = 0
+        for step in answer.improvements:
+            if (quote := step['evidence']) is not None:
+                quotes += 1
+                refs = (sources.about,) if step['section'] == 'about' else sources.projects
+                matched += any(quote in source.values() for source in refs)
+        print(f'evidence_matches={matched}/{quotes}; null_evidence={len(answer.improvements) - quotes}', flush=True)
+        all_done &= matched == quotes
         print(json.dumps({'notes': answer.notes, 'strengths': answer.strengths,
                           'improvements': answer.improvements, 'dropped': answer.dropped},
                          indent=2, ensure_ascii=False))

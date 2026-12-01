@@ -3,7 +3,6 @@
 import hashlib
 import json
 import re
-from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,15 +27,20 @@ _URL_CHARS = r"[^\s<>\"'\[\]]"
 _BRACKETED_HOST = rf"(?:{_URL_CHARS}*@)?\[[^\s<>\"'\[\]/]+\]"
 _URL = (
     rf"(?<![\w@])(?:[a-z][\w+.-]*://(?:{_BRACKETED_HOST}{_URL_CHARS}*|{_URL_CHARS}+)"
-    rf"|(?:mailto:|tel:|www\.){_URL_CHARS}+|(?:[\w-]+\.)+[a-z]{{2,}}/{_URL_CHARS}*)"
+    rf"|(?:mailto:|tel:|www\.){_URL_CHARS}+)"
 )
+_BARE_URL = (
+    rf"(?<![\w@.\-])(?:[^\W_](?:[\w-]*[^\W_])?\.)+[^\W\d_]{{2,}}"
+    rf"(?![\w@-]|\.[\w-])(?::\d+)?(?:[/?#]{_URL_CHARS}*)?"
+)
+# These exact bare technology names are overloaded as domain-shaped tokens. URLs with
+# a scheme, path, port or query are still masked, as are subdomains of these names.
+_DOTTED_TECH_NAMES = frozenset({'node.js', 'vue.js', 'asp.net', 'socket.io'})
 _PHONE_SEPARATORS = r"[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000()\[\]-]"
 _PHONE = rf"(?<![\w.+-])\+?[\[(]?(?=(?:\d{_PHONE_SEPARATORS}*){{6}}\d)\d(?:\d|{_PHONE_SEPARATORS})*\d[\])]?(?![\w+-]|\.\d)"
 _HANDLE = r"(?<![\w@])@\w+(?:[.-]\w+)*"
-_CONTACT_PATTERNS = (('link', _URL), ('email', _EMAIL), ('phone', _PHONE), ('handle', _HANDLE))
+_CONTACT_PATTERNS = (('link', _URL), ('email', _EMAIL), ('bare_link', _BARE_URL), ('phone', _PHONE), ('handle', _HANDLE))
 _CONTACTS = re.compile('|'.join(f'(?P<{name}>{pattern})' for name, pattern in _CONTACT_PATTERNS), re.IGNORECASE)
-# Leave 16 KiB of the client's 64 KiB limit for the prompt, tool schema and request envelope.
-_PAYLOAD_BYTE_BUDGET = 48 * 1024
 
 
 class ProjectInput(TypedDict):
@@ -74,52 +78,15 @@ def compact_json(value: object, *, sort_keys: bool = False) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'), sort_keys=sort_keys)
 
 
-def _nested_json_size(value: object) -> int:
-    # The client puts the serialized payload in a string inside the outer request JSON.
-    return len(compact_json(compact_json(value)).encode('utf-8'))
-
-
-def _bound_project_descriptions(payload: AnalysisPayload) -> None:
-    payload_size = _nested_json_size(payload)
-    if payload_size <= _PAYLOAD_BYTE_BUDGET:
-        return
-
-    # Preserve About and the other fields. Budget the non-null descriptions after masking,
-    # as redaction can grow them and the full unmasked text is already fingerprinted.
-    projects = [p for p in payload['projects'] if p['description'] is not None]
-    if not projects:
-        return
-    empty_size = _nested_json_size('')
-    descriptions = [(p, p['description'] or '') for p in projects]
-    sizes = [_nested_json_size(value) - empty_size for _, value in descriptions]
-    budget = max(0, _PAYLOAD_BYTE_BUDGET - payload_size + sum(sizes))
-    # Short descriptions keep their bytes and leave their unused share to longer ones.
-    for i, size in enumerate(sorted(sizes)):
-        share = budget // (len(sizes) - i)
-        if size > share:
-            break
-        budget -= size
-
-    def fit(value: str) -> str:
-        end = bisect_right(range(len(value)), share, key=lambda n: _nested_json_size(value[:n] + '…') - empty_size) - 1
-        if end < 0:
-            return ''
-        if end and value[end - 1:end + 1] == '\r\n':
-            # Do not split an interior CRLF pair at the truncation boundary.
-            end -= 1
-        return value[:end] + '…'
-
-    for (project, value), size in zip(descriptions, sizes, strict=True):
-        if size > share:
-            project['description'] = fit(value)
-
-
 def _mask(value: str, pattern: re.Pattern) -> str:
     def replace(match: re.Match) -> str:
         part = match.group()
         match_type = match.lastgroup
-        if match_type == 'link':
-            tail = part[len(part.rstrip('.,;:!?)}')):]
+        if match_type in ('link', 'bare_link'):
+            host = part.rstrip('.,;:!?)}')
+            if match_type == 'bare_link' and host.casefold() in _DOTTED_TECH_NAMES and host == part:
+                return part
+            tail = part[len(host):]
             return '[link]' + tail
         if match_type == 'handle':
             return '[link]'
@@ -175,9 +142,12 @@ def build_inputs(
              'description': _mask(project['description'], pattern) if project['description'] is not None else None}
             for project in projects
         ],
-        'demand': {LABELS[field]: demand.get(field, []) for field in ordered_fields},
+        # The shared Skill table accepts employer-entered labels. Drop contact-like labels
+        # outright; redaction placeholders must not become demand signals or practice options.
+        'demand': {LABELS[field]: [[name, count] for name, count in demand.get(field, [])
+                                  if isinstance(name, str) and mask_contacts(name) == name]
+                   for field in ordered_fields},
     }
-    _bound_project_descriptions(payload)
     return AnalysisInputs(payload, fingerprint, tuple(skills))
 
 

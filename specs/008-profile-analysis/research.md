@@ -37,27 +37,26 @@ reason. Never log the key, input, raw answer or reasoning.
 - **Decision**: one compact JSON built on the server:
   `{university, degree, major, study_year | null, graduated, gpa | null, fields: [label], position_types: [label],
   skills: [name], projects: [{title, description | null}], languages: ["English Fluent"], about | null,
-  demand: {field label: [[skill name, count]]}}`.
+  demand: {field label: [[skill name, count]]}, evidence_refs: {sentence ID: text}}`.
 - **Serialization**: labels are the English display labels of the catalog; `gpa` is a string with two decimals ("3.67");
   `fields` and `position_types` in catalog order; `skills` in the student's saved order (`position`); `projects` and
   `languages` in their stored order.
 - **Masking (FR-006)**: before sending, in every string the student typed (`about`, project `title` and `description`,
   `university`, `major`, skill names, language names) these are replaced, Unicode spaces included:
-  email addresses → `[email]`; URLs with a scheme, `www.` addresses and `domain.tld/path` → `[link]`; phone numbers (7+
+  email addresses → `[email]`; URLs with a scheme, `www.` addresses, bare domains and domains with a path → `[link]`; phone numbers (7+
   digits with optional `+`, spaces, dashes, brackets) → `[phone]`; `@handle` → `[link]`. Regexes are constants in
-  `inputs.py`, unit-tested with positive and negative examples (versions like "Python 3.13", years, GPA, "C#", "Node.js" are
-  not touched). The fingerprint uses the unmasked object (below), so editing a masked contact still counts as a change of
+  `inputs.py`, unit-tested with positive and negative examples (versions like "Python 3.13", years, GPA, "C#" and exact bare names such as "Node.js", "Vue.js", "ASP.NET" and "socket.io" are not touched). The fingerprint uses the unmasked object (below), so editing a masked contact still counts as a change of
   the analysed text.
 - Names, contacts, links, city, the CV, ids, emails and any vacancy or company identity are never read into this object.
   **2026-12-01 (T035):** The profile limits are About 2000, 10 projects of 80 + 1500, 30 skills of 40, 10 languages,
-  and 3 fields × 10 demand entries. Because multibyte text and JSON escaping can exceed the 64 KiB request limit,
-  `inputs.py` budgets 48 KiB for the payload as an escaped JSON string, leaving 16 KiB for the ScaleDown envelope, prompt and tool. NeuralDeep has a stricter final wire cap (R15).
-  If needed, only masked project descriptions are shortened, sharing the space left after the other fields. Stored
-  text and fingerprint inputs are unchanged; the client refuses an encoded request over the selected provider cap.
+  and 3 fields × 10 demand entries. The client budgets masked project descriptions against the final serialized
+  request for the selected provider, including the prompt, evidence choices and schema. Short descriptions keep
+  their space. Stored text and the full fingerprint inputs are unchanged (R15).
 - **Demand**: for each field looked for, the skills of vacancies that Opportunities shows students now — the same predicate
-  as `src/opportunities/repository.py` `_active(now)` (join to `CompanyProfile`, `rules.visible_in_search(now)`), reused, not
+  as `src/opportunities/repository.py` `active_vacancies(now, ...)` (join to `CompanyProfile`, `rules.visible_in_search(now)`), reused, not
   copied — in that field, `kind = required` and `nice` together, counted once per vacancy and skill, the top 10 by count then
-  name. Only names and counts. No vacancy → an empty list for that field.
+  name. Drop contact-like employer labels from that shortlist, before they can become demand data or practice enum
+  choices. Only names and counts. No eligible signal → an empty list for that field.
 - **Fingerprint** (FR-013): SHA-256 of the canonical JSON (sorted keys, no spaces, `ensure_ascii=False`, UTF-8) of the
   unmasked object *without* `demand`, with `skills` and `languages` sorted by name (a reorder alone is not a change); project
   order counts. Computed from the same read as the input, stored with the result, recomputed on every `GET`. Stale = the two
@@ -75,10 +74,10 @@ reason. Never log the key, input, raw answer or reasoning.
 - The per-request schema uses exact selected-area labels on `notes` (one per area; zero when none), `shown` and
   `missing` (stored at ≤ 120 each or null), and `strengths` (1–5, title ≤ 80 and evidence ≤ 220). It requests at most one `about_edit`,
   at most two `project_edits`, and, when candidates and projects exist, up to two optional `practice` steps. Text edits
-  have a nullable example (≤ 360); practice has an eligible skill and no example. The skill enum is catalog demand from selected areas
-  minus confirmed skills, deduplicated by the normalized skill key. No demand-count threshold.
+  have a nullable example (≤ 360); practice has an eligible skill and no example. The skill enum is demand from active vacancies in the selected areas, excluding contact-like
+  employer labels and confirmed student skills, deduplicated by the normalized skill key. No demand-count threshold.
 - Both variants include `priority` (`high`, `medium`, `low`), title ≤ 80, evidence ≤ 220 or null, issue and reason
-  each ≤ 220 and action ≤ 260 for stored results. Step evidence is a verbatim quote from the profile, not demand data. An example
+  each ≤ 220 and action ≤ 260 for stored results. Step evidence is resolved from the exact masked profile text sent, not copied by the model or drawn from demand data. An example
   accompanies only a text rewrite: use the same source language, retain stated facts, put unknowns in brackets.
   The tool supplies an internal `example_language` script enum and a bounded example pattern derived from numeric
   spellings in the sent project/About text. These are generation constraints, not proof of truth or language match.
@@ -113,21 +112,27 @@ reason. Never log the key, input, raw answer or reasoning.
 
 - **2026-12-01:** The producer asks for delivered behavior/results and what they show for the exact area.
   A missing line must name a gap in evidence for that area, never a deficit in About or profile structure. Either
-  line can be null when unsupported. Area matching, storage shape and the empty state are unchanged.
+  line can be null when unsupported. Area matching, storage shape and the empty state are unchanged. Notes and strengths remain model-written observations, not source quotes.
 
 ## R6. Validation and filtering of the answer
-- **2026-12-01:** Map the producer's About, project and practice blocks to existing profile and skill steps before
-  validation. Blank About has null evidence when its producer field is absent. The worksheet, project index, edit
-  type and language cue are neither stored, logged nor exposed. No new content filters, discards, retries or calls.
+- Validate project indices and practice skills against the final request's project list and exact eligible skill enum
+  before mapping steps to the existing stored shape. Ignore the worksheet, edit type and language cue; no legacy
+  fresh-tool fallback. Legacy **stored** rows are still readable.
+- Offer up to 24 quoteable numbered sentences per About or project description (each ≤ 220 characters), plus
+  each project title. Only complete sentence segments within the sent prefix are quoteable. Both providers get
+  nullable evidence ID enums; About may use only `a.sN`, and project/practice steps may use only `pN.sM` or
+  `pN.title` for the selected project. Resolve valid IDs to exact masked source text without normalizing or
+  shortening it. Missing, invalid or cross-source IDs yield null; ignore model-written quote text. No new content
+  filters, retries or calls. The IDs and source lookup are not stored, logged or exposed.
 - Missing/malformed list envelope or unusable JSON → `failed`. Extra keys are ignored. Text keeps the 007 `normalize`
   rules. Nonempty text slightly over its bound is shortened at the last word boundary with room for `…` (or cut in the
   first word). Raw strings over 4× the bound are rejected before normalization. The bounds for stored
   results and REST responses are 120 per note line, 80 per title, 220 for evidence/issue/reason, 260 for action,
   and 360 for examples. Skill names are never shortened. The wider limits do not rewrite existing rows.
 - Missing or invalid strength title/evidence drops the strength. An invalid note line becomes null. A step must have a
-  valid priority, kind, target, and nonempty title, issue, reason and action. Evidence and example must be strings or
-  explicit nulls (skill steps have no example). Merge the two lists, store the inactive target as null. The existing action-target checks still reject already-saved
-  skills and a `looking_for` step when no fields are selected. No server heuristics for recommendation quality.
+  valid priority and target, and nonempty title, issue, reason and action. Text edits must have a string or null example;
+  practice has no example. Map block type to kind and store the inactive target as null. No server heuristics for
+  recommendation quality.
 - Sort steps by priority before deduplication and the 5-step cap; provider order breaks ties. Deduplicate by section,
   normalized skill key or case-insensitive title. Strengths are deduplicated by title and capped at 5. A usable result
   needs ≥ 1 strength and ≥ 1 step. Assign `s1`…`s5` only after ordering and filtering. Ids are scoped to `made_at`.
@@ -266,8 +271,9 @@ Precedence, top first; the saved result always stays beneath:
   keep the existing ScaleDown tool-call path when `SCALEDOWN_API_KEY` is set. CV skill extraction stays on ScaleDown.
   Exactly one provider receives each run; do not fail over or retry after a sent request.
 - **Data handling**: models on NeuralDeep's own GPUs process data in Russia. NeuralDeep's offer permits technical logs
-  for up to 30 days and no training on customer data. Do not configure models marked “abroad”; verify GPU residency in
-  the catalog before changing models. The masking, validation and no-body logging rules still apply.
+  for up to 30 days and no training on customer data. The allowlist accepts only `qwen3.6-35b-a3b`, `qwen3.6-fp8`, and `qwen3.8-27b` and their `-noreason` variants.
+  An unlisted model makes analysis unavailable with a reason in server logs; do not fall back to ScaleDown in that
+  case. Verify GPU residency in the catalog before changing the allowlist. The masking, validation and no-body logging rules still apply.
 - **Gateway**: HTTPS `POST https://api.neuraldeep.tech/v1/chat/completions` (base configurable), bearer auth, strict
   `response_format: json_schema` built per request. Close every object and require all of its properties; use nullable
   strings/enums for absent text and `[]` for empty lists. Keep `pattern`, `description`, `minLength` and `maxLength`
@@ -307,9 +313,14 @@ Precedence, top first; the saved result always stays beneath:
   Among the nine accepted responses, no visible value was clipped and none exposed an internal key; unsupported
   claims and wrong-language rewrites persisted. The failed fixtures cannot be assessed for text quality. These checks
   do not establish SC-002.
+- **Evidence-ID check:** One paced `qwen3.6-fp8-noreason` run accepted 10 of 11 invented fixtures (5.57–14.04 s).
+  All 21 non-null step quotes matched the sent source, with one null step quote. The remaining fixture received HTTP 500
+  and was not retried. Exact quotation does not establish that the recommendation or the other model-written prose is accurate.
 - **Free plan**: The model is configurable; alternatives include `qwen3.6-fp8`, `qwen3.6-35b-a3b`, and
   `qwen3.6-35b-a3b-noreason`. The Free quota is 46,112 input tokens including the schema,
   5 requests/minute, 3 in parallel, 100 per 3 hours and 500 per week. Send at most 40 KiB per NeuralDeep request (prompt,
-  data and schema together, leaving token headroom); over-cap requests fail before dispatch. Admission caps active runs
+  data and schema together, leaving token headroom). Trim masked project descriptions against the actual serialized
+  request, including the changing evidence enums; retain the final size check and fingerprint the full profile.
+  ScaleDown uses the same budgeting with its 64 KiB limit. Requests still over the cap fail before dispatch. Admission caps active runs
   at 3 per backend process. The gateway enforces the remaining account-wide quotas. A 429 with `Retry-After` is a failed
   run with a rate-limit log reason; the header is not used to schedule another attempt.

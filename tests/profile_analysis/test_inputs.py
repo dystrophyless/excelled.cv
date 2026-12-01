@@ -23,7 +23,11 @@ PRIVATE = (
 
 
 @pytest.mark.parametrize(('value', 'expected'), [
-    ('Python 3.13, 2025, 3.67, C#, Node.js, ASP.NET', 'Python 3.13, 2025, 3.67, C#, Node.js, ASP.NET'),
+    ('Python 3.13, 2025, 3.67, C#, Node.js, Vue.js, ASP.NET, socket.io', 'Python 3.13, 2025, 3.67, C#, Node.js, Vue.js, ASP.NET, socket.io'),
+    ('Portfolio at portfolio.example.com. Try site.example.invalid?x=1 or portfolio.example.org:8443.',
+     'Portfolio at [link]. Try [link] or [link].'),
+    ('socket.io/docs and example.com.cn/path', '[link] and [link]'),
+    ('first.last@example.invalid', '[email]'),
     ('a.b@x.kz; +7 (701) 123-45-67.', '[email]; [phone].'),
     ('(https://example.invalid/x), www.example.invalid and github.com/user.', '([link]), [link] and [link].'),
     ('Ask @handle, or call (701) 123-4567!', 'Ask [link], or call [phone]!'),
@@ -34,36 +38,41 @@ def test_mask_contacts(value, expected):
     assert mask_contacts(value) == expected
 
 
-@pytest.mark.parametrize(('fill', 'shortened'), [('a', False), ('🚀', True), ('\x01', True)])
-def test_maximum_profile_texts_fit_the_wire_request(fill, shortened):
+@pytest.mark.parametrize(('provider_name', 'limit'), [('scaledown', 64 * 1024), ('neuraldeep', 40 * 1024)])
+@pytest.mark.parametrize('fill', ['a', '界', '🚀', '\x01'])
+def test_maximum_profile_texts_fit_the_wire_request(fill, provider_name, limit):
     fields = [VacancyField.backend, VacancyField.frontend, VacancyField.data_engineering]
     projects = [{'title': f'{fill * 78}{i:02}', 'description': fill * 1495 + '\r\nb\nc'} for i in range(10)]
     about = fill * 1994 + 'b\r\nc\nd'
+    # Saved skills are normalized; reserve the control-character stress for profile prose.
+    skill_fill = 'a' if fill == '' else fill
     options = dict(
         university=fill * 120, degree=Degree.bachelor, major=fill * 120, study_year=3, graduated=False,
         gpa=Decimal('3.67'), fields=fields, position_types=list(VacancyType),
-        skills=[f'{fill * 38}{i:02}' for i in range(30)],
+        skills=[f'{skill_fill * 38}{i:02}' for i in range(30)],
         languages=[(f'{fill * 38}{i:02}', LanguageLevel.intermediate) for i in range(10)],
-        about=about, demand={field: [[f'{fill * 38}{i:02}', 123456] for i in range(10)] for field in fields},
+        about=about, demand={field: [[f'{skill_fill * 38}{i:02}', 123456] for i in range(10)] for field in fields},
     )
     inputs = build_inputs(projects=projects, **options)
-    provider = Provider('scaledown', SecretStr('test-key'), 'toolcall', ENDPOINT)
+    provider = Provider(provider_name, SecretStr('test-key'), 'qwen3.6-fp8-noreason', ENDPOINT)
     request = prepare_request(inputs.payload, provider)
-    assert len(request.content) <= 64 * 1024
+    assert len(request.content) <= limit
     wire = json.loads(json.loads(request.content)['messages'][1]['content'])
     assert wire['about'] == about
-    if not shortened:
+    if fill == 'a':
         assert wire['projects'] == projects
-    else:
+    elif wire['projects'] != projects:
         for sent, original in zip(wire['projects'], projects, strict=True):
             assert sent['title'] == original['title']
+            if sent['description'] == original['description']:
+                continue
             assert 0 < len(sent['description']) < len(original['description'])
             assert sent['description'].endswith('…')
             assert original['description'].startswith(sent['description'][:-1])
         # An edit beyond the transmitted prefix must still invalidate the saved analysis.
         modified = [*projects[:-1], projects[-1] | {'description': projects[-1]['description'][:-1] + 'e'}]
         edited = build_inputs(projects=modified, **options)
-        assert edited.payload == inputs.payload
+        assert prepare_request(edited.payload, provider).content == request.content
         assert edited.fingerprint != inputs.fingerprint
 
 
@@ -98,10 +107,10 @@ async def test_serialized_input_has_no_private_data(db, seeded_profile):
         'study_year': 3, 'graduated': False, 'gpa': '3.67', 'fields': ['Backend', 'UI/UX Design'],
         'position_types': ['Internship', 'Research'], 'skills': ['SQL', 'Python'],
         'projects': [{'title': 'Project by [redacted]: [email]',
-                      'description': '[redacted] [redacted] [email] [phone] [link] [link] [link] [link] [redacted]'},
+                      'description': '[redacted] [redacted] [email] [phone] [link] [link] [link] [link] [link]'},
                      {'title': 'Second project', 'description': None}],
         'languages': ['English Fluent', 'Arabic Basic'],
-        'about': '[redacted] [redacted] [email] [phone] [link] [link] [link] [link] [redacted]',
+        'about': '[redacted] [redacted] [email] [phone] [link] [link] [link] [link] [link]',
         'demand': {'Backend': [], 'UI/UX Design': []},
     }
     assert all(value.casefold() not in json.dumps(body).casefold() for value in PRIVATE)
@@ -156,3 +165,26 @@ async def test_demand(db, seeded_profile, employer, employer_without_profile, ma
                               [[f'Tool {n:02}', 1] for n in range(7)], 'UI/UX Design': []},
     }
     await db.rollback()  # restore the primary key
+
+
+@pytest.mark.parametrize('name', ['scaledown', 'neuraldeep'])
+async def test_complete_outbound_body_drops_contact_demand(db, seeded_profile, employer, make_vacancy, name):
+    contacts = ['ops@example.invalid', 'careers.example.org', '@recruiter', '+1 (202) 555-0123']
+    await make_vacancy(employer, required=[*contacts, 'Docker', 'Node.js', 'Vue.js', 'ASP.NET', 'socket.io'],
+                       status=VacancyStatus.open, closes_at=NOW + timedelta(days=1))
+    await db.execute(text("UPDATE student_profiles SET about = 'Portfolio at portfolio.example.com' WHERE id = :id"),
+                     {'id': seeded_profile})
+    inputs = await read_inputs(db, seeded_profile, NOW)
+    provider = Provider(name, SecretStr('test-key'), 'qwen3.6-fp8-noreason', ENDPOINT)
+    serialized = prepare_request(inputs.payload, provider).content.decode()
+    assert not any(value.casefold() in serialized.casefold()
+                   for value in [*contacts, *PRIVATE, 'portfolio.example.com'])
+    body = json.loads(serialized)
+    payload = json.loads(body['messages'][1]['content'])
+    assert payload['about'] == 'Portfolio at [link]'
+    assert {label for label, _ in payload['demand']['Backend']} == {'Docker', 'Node.js', 'Vue.js', 'ASP.NET', 'socket.io'}
+    schema = (body['tools'][0]['function']['parameters'] if name == 'scaledown'
+              else body['response_format']['json_schema']['schema'])
+    assert set(schema['properties']['practice']['items']['properties']['skill']['enum']) == {
+        'Docker', 'Node.js', 'Vue.js', 'ASP.NET', 'socket.io',
+    }

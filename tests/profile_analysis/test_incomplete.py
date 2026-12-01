@@ -84,7 +84,7 @@ async def test_no_fields_drops_notes_and_looking_for_step_but_keeps_usable_answe
     assert state['fields'] == [] and state['analysis']['notes'] == []
     assert state['run']['last']['outcome'] == 'done'
     assert state['analysis']['strengths'] == ARGUMENTS['strengths']
-    assert state['analysis']['improvements'] == [ARGUMENTS['improvements'][0] | {'id': 's1', 'section': None}]
+    assert state['analysis']['improvements'] == [ARGUMENTS['improvements'][0] | {'id': 's1'}]
 
 
 async def test_student_without_profile_cannot_read_or_start_analysis(client, student, runner):

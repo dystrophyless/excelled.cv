@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from src.config import settings
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
 from tests.profile_analysis.conftest import BASE, error, reply, run_once, run_row, save_profile, settle
-from tests.profile_analysis.test_client import SKILL_STEP, Stream, content_envelope, tool_arguments
+from tests.profile_analysis.test_client import PROFILE_STEP, SKILL_STEP, Stream, content_envelope, tool_arguments
 
 
 async def test_first_run_persists_a_result_and_counts_one_dispatch(analyst, runner):
@@ -38,17 +38,17 @@ async def test_provider_status_mapping(analyst, runner, status, outcome):
 
 async def test_filters_before_storage_and_keeps_previous_on_failure(analyst, runner, db):
     info = {'title': '  Lists SQL  ', 'evidence': 'SQL is listed.'}
-    step = SKILL_STEP
+    step = PROFILE_STEP
     runner.handler = lambda _: reply({
         'notes': [{'area': 'Backend', 'shown': ' Lists SQL '}, {'area': 'Design', 'shown': 'Ignore this'}],
         'strengths': [info, info, None],
-        'improvements': [step | {'skill': 'python'}, step, step | {'title': 'Same target'}],
+        'improvements': [SKILL_STEP | {'skill': 'Python'}, step, step | {'title': 'Same target'}],
     })
     _, state = await run_once(analyst, runner)
     saved = await db.get(ProfileAnalysis, analyst.profile_id)
     assert saved.notes == [{'field': 'backend', 'shown': 'Lists SQL', 'missing': None}]
     assert saved.strengths == [info | {'title': 'Lists SQL'}]
-    assert saved.improvements == [step | {'id': 's1', 'section': None}]
+    assert saved.improvements == [step | {'id': 's1'}]
     runner.clock.advance(seconds=1)
     runner.handler = lambda _: reply({'notes': [], 'strengths': [info], 'improvements': []})
     _, current = await run_once(analyst, runner, state['analysis']['made_at'])
@@ -153,10 +153,10 @@ async def test_transport_masks_every_student_typed_string_and_matches_raw_saved_
         languages=[{'language': 'English @tutor', 'level': 'fluent'}],
         about='Since 2025, GPA 3.67. See sample.test/path or mail about@example.test.',
     )
-    step = SKILL_STEP
+    step = PROFILE_STEP
     runner.handler = lambda _: reply({
         'notes': [], 'strengths': [{'title': 'Lists SQL', 'evidence': 'SQL is listed.'}],
-        'improvements': [step | {'title': 'Try saved skill', 'skill': skill}, step],
+        'improvements': [SKILL_STEP | {'title': 'Try saved skill', 'skill': skill}, step],
     })
     _, state = await run_once(analyst, runner)
     payload = json.loads(json.loads(runner.calls[0].content)['messages'][1]['content'])
@@ -166,7 +166,7 @@ async def test_transport_masks_every_student_typed_string_and_matches_raw_saved_
     assert payload['projects'] == [{'title': 'See [link]', 'description': 'See [link]'}]
     assert payload['languages'] == ['English [link] Fluent']
     assert payload['about'] == 'Since 2025, GPA 3.67. See [link] or mail [email].'
-    assert [item['skill'] for item in state['analysis']['improvements']] == ['Docker']
+    assert state['analysis']['improvements'] == [step | {'id': 's1'}]
 
 
 async def test_legacy_saved_analysis_loads_without_rewriting_row_or_hidden_ids(analyst, runner, db):

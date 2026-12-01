@@ -1,7 +1,7 @@
 """T016: staleness after real saves and the rolling limit (R3, R7–R8)."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -84,7 +84,7 @@ async def test_active_vacancy_demand_changes_do_not_make_analysis_stale(analyst,
     saved = initial['analysis']
     assert sent_profile(runner.calls[-1])['demand'] == {'Backend': []}
     vacancy = await make_vacancy(employer, status=VacancyStatus.open, required=['Docker'],
-                                 closes_at=runner.clock() + timedelta(days=1))
+                                 closes_at=max(runner.clock(), datetime.now(UTC)) + timedelta(days=1))
     assert (await analyst.get())['analysis'] == saved
     runner.clock.advance(seconds=1)
     _, updated = await run_once(analyst, runner, saved['made_at'])
