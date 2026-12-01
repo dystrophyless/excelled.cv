@@ -40,7 +40,7 @@ export type Improvement = {
   skill?: string | null;
 };
 
-/** proposed (toolcall): per field, what the profile already shows (plus) and what is missing (minus), each ≤ 80; both null = not enough information. */
+/** proposed (toolcall): per field, what the profile already shows (plus) and what is missing (minus), each ≤ 120; both null = not enough information. */
 export type FieldNote = { field: string; shown: string | null; missing: string | null };
 
 export type ProfileAnalysis = {

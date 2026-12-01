@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectNoA11yViolations, trackConsoleErrors } from "./support/a11y";
 import { signedInAs } from "./support/auth-api";
 import {
-  ACCOUNT_ID, MADE_AT, RESETS_AT, analysisFixture, analysisServer, type ApiAnalysisState,
+  ACCOUNT_ID, MADE_AT, RESETS_AT, analysisFixture, analysisServer, legacyStep, type ApiAnalysisState,
 } from "./support/profile-analysis-api";
 import { mockProfileCatalog, newStudent, studentProfileFixture, studentServer } from "./support/profiles-api";
 import { skillsServer, type ApiSkillsState } from "./support/skills-api";
@@ -642,22 +642,24 @@ test.describe("the round trip", () => {
 
 test.describe("texts at their limits, keyboard, layout", () => {
   test("every text at its limit wraps without overflow", async ({ page }) => {
-    const long80 = "Telegram bot with about nine hundred users built with Python FastAPI and Postgres ok";
-    const reason160 = "Your About says you build APIs but not with what. One line naming Python, FastAPI and PostgreSQL tells a reader what you build with, and what you would work with.";
-    const title60 = "Say in About what you build with and how you ship it to users";
+    // the caps of the contract: notes 120, titles 80, evidence / issue / reason 220, action 260, example 360
+    const text = (n: number) => "Telegram bot with about nine hundred users built with Python FastAPI and Postgres. ".repeat(6).slice(0, n).trim().padEnd(n, "x");
+    const word = (n: number) => "W".repeat(n); // unbroken: the worst case for overflow
     await open(page, {
       fields: ["backend", "data_engineering", "devops"],
       analysis: analysisFixture({
-        notes: ["backend", "data_engineering", "devops"].map((field) => ({ field, shown: long80.slice(0, 80), missing: long80.slice(0, 80) })),
+        notes: ["backend", "data_engineering", "devops"].map((field) => ({ field, shown: text(120), missing: word(120) })),
         improvements: [
-          { id: "s1", kind: "profile", section: "about", skill: null, title: title60.slice(0, 60), reason: reason160.slice(0, 160) },
-          { id: "s2", kind: "skill", section: null, skill: "Kubernetes-Operators-And-Controllers-Tools".slice(0, 40), title: title60.slice(0, 60), reason: reason160.slice(0, 160) },
+          { id: "s1", kind: "profile", section: "about", skill: null, priority: "high", title: text(80), evidence: text(220), issue: text(220), reason: text(220), action: text(260), example: text(360) },
+          { id: "s2", kind: "profile", section: "projects", skill: null, priority: "medium", title: word(80), evidence: word(220), issue: word(220), reason: word(220), action: word(260), example: word(360) },
+          { id: "s3", kind: "skill", section: null, skill: "Kubernetes-Operators-And-Controllers-Tools".slice(0, 40), priority: "low", title: text(80), evidence: null, issue: text(220), reason: text(220), action: text(260), example: null },
         ],
-        strengths: [{ title: title60.slice(0, 60), reason: reason160.slice(0, 160) }],
+        strengths: [{ title: text(80), evidence: text(220) }, { title: word(80), evidence: word(220) }],
       }),
       has_saved: true,
     });
     await expect(page.getByTestId("analysis-readout").getByRole("listitem")).toHaveCount(3);
+    await expect(page.getByTestId("analysis-example")).toHaveCount(2);
     await expectNoHorizontalScroll(page);
     await expectNoA11yViolations(page);
   });
@@ -691,6 +693,110 @@ test.describe("texts at their limits, keyboard, layout", () => {
     await expect(page.getByTestId("analysis-step").first().getByRole("heading", { level: 3 })).toBeVisible();
     await expect(page.getByTestId("analysis-readout")).toContainText("A Telegram bot with about 900 users");
     await expect(page.getByTestId("analysis-readout")).toContainText("Backend");
+    await expectNoHorizontalScroll(page);
+    await expectNoA11yViolations(page);
+  });
+});
+
+/* ── step cards (ui-spec revision 14): evidence, issue + reason, action, example; readout dividers; legacy ───────────── */
+
+test.describe("step cards and the readout", () => {
+  test("a profile step: title, quoted evidence with a hidden prefix, issue and reason in one paragraph, action, example", async ({ page }) => {
+    await open(page, withAnalysis());
+    const s1 = step(page, "s1");
+    await expect(s1.getByRole("heading", { name: "Add a result to your air quality dashboard" })).toBeVisible();
+    const evidence = s1.getByTestId("analysis-evidence");
+    await expect(evidence).toContainText("“Air quality dashboard: shows readings from city sensors”");
+    await expect(evidence.locator(".sr-only")).toHaveText("From your profile: ");
+    await expect(s1.getByText("It says what the project does, not how well. One number, such as how many sensors it reads, shows the result.")).toBeVisible();
+    await expect(s1.getByTestId("analysis-action")).toHaveText("Add how many sensors the dashboard reads or how often it updates.");
+    const example = s1.getByTestId("analysis-example");
+    await expect(example).toContainText("Try writing:");
+    await expect(example).toContainText("[number] city sensors, updated every [interval]");
+    await expectNoA11yViolations(page);
+  });
+
+  test("a skill step has an action but no evidence and no example", async ({ page }) => {
+    await open(page, withAnalysis());
+    const s3 = step(page, "s3");
+    await expect(s3.getByTestId("analysis-action")).toHaveText("Add Docker to your skills if you have used it.");
+    await expect(s3.getByTestId("analysis-evidence")).toHaveCount(0);
+    await expect(s3.getByTestId("analysis-example")).toHaveCount(0);
+    await expect(page.getByTestId("analysis-example")).toHaveCount(2);
+  });
+
+  test("a strength shows its title and evidence; without evidence only the title", async ({ page }) => {
+    await open(page, withAnalysis({
+      analysis: analysisFixture({ strengths: [
+        { title: "A project with real users", evidence: "Timetable bot for about 900 students" },
+        { title: "Clear About section", evidence: null },
+      ] }),
+    }));
+    const rows = page.getByTestId("analysis-strength");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText("A project with real users");
+    await expect(rows.nth(0)).toContainText("Timetable bot for about 900 students");
+    await expect(rows.nth(1)).toHaveText("Clear About section");
+    await expectNoA11yViolations(page);
+  });
+
+  test("a legacy analysis (only title and reason) renders as before", async ({ page }) => {
+    await open(page, withAnalysis({
+      analysis: analysisFixture({
+        improvements: [
+          legacyStep({ id: "s1", kind: "profile", section: "about", skill: null, title: "Say in About what you build with", reason: "Your About says you build APIs but not with what." }),
+          legacyStep({ id: "s3", kind: "skill", section: null, skill: "Docker", title: "Docker isn't listed in your skills", reason: "Your bot runs on a server, but nothing says how." }),
+        ],
+        strengths: [{ title: "A project with real users", evidence: "Your timetable bot serves about 900 students." }],
+      }),
+    }));
+    const s1 = step(page, "s1");
+    await expect(s1.getByRole("heading", { name: "Say in About what you build with" })).toBeVisible();
+    await expect(s1).toContainText("Your About says you build APIs but not with what.");
+    await expect(s1.getByRole("button", { name: "Edit About" })).toBeVisible();
+    await expect(s1.getByRole("button", { name: "Hide suggestion: Say in About what you build with" })).toBeVisible();
+    for (const id of ["analysis-evidence", "analysis-action", "analysis-example"]) await expect(page.getByTestId(id)).toHaveCount(0);
+    await expect(page.getByText("Try writing:")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("Hide is named by the visible title and hides the step", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    await page.getByRole("button", { name: "Hide suggestion: Say in About what you build with" }).click();
+    await expect(step(page, "s2")).toHaveCount(0);
+    await expect.poll(() => server.puts.at(-1)?.ids).toEqual(["s2"]);
+  });
+
+  test("steps keep the server's order (profile fixes, then skills); no re-sorting by priority", async ({ page }) => {
+    const [s1, s2, s3, s4] = analysisFixture().improvements;
+    // the server sent low before high; the page keeps that order
+    await open(page, withAnalysis({ analysis: analysisFixture({ improvements: [{ ...s2, priority: "low" }, { ...s1, priority: "high" }, s4, s3] }) }));
+    const ids = await page.getByTestId("analysis-step").evaluateAll((els) => els.map((e) => e.id));
+    expect(ids).toEqual(["step-s2", "step-s1", "step-s4", "step-s3"]);
+  });
+
+  test("readout rows are separated by hairlines, none before the first", async ({ page }) => {
+    await open(page, withAnalysis());
+    const tops = await page.getByTestId("analysis-readout").getByRole("listitem").evaluateAll((els) => els.map((e) => getComputedStyle(e).borderTopWidth));
+    expect(tops).toEqual(["0px", "1px"]);
+  });
+
+  test("no internal labels are visible: kind, section, priority, action values", async ({ page }) => {
+    await open(page, withAnalysis());
+    const text = (await page.getByTestId("analysis-overview").innerText()).toLowerCase();
+    for (const word of ["priority", "looking_for", "data_engineering", "undefined", "null"]) expect(text, word).not.toContain(word);
+    expect(text).not.toMatch(/\b(high|medium|low)\b/);
+  });
+
+  test("the cards hold at 390 wide with every text at its cap", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const word = (n: number) => "W".repeat(n);
+    await open(page, withAnalysis({
+      analysis: analysisFixture({ improvements: [
+        { id: "s1", kind: "profile", section: "about", skill: null, priority: "high", title: word(80), evidence: word(220), issue: word(220), reason: word(220), action: word(260), example: word(360) },
+      ] }),
+    }));
+    await expect(step(page, "s1").getByTestId("analysis-example")).toBeVisible();
     await expectNoHorizontalScroll(page);
     await expectNoA11yViolations(page);
   });
@@ -991,8 +1097,8 @@ test.describe("incomplete data (US3)", () => {
       analysis: analysisFixture({
         notes: [],
         improvements: [
-          { id: "s1", kind: "profile", section: "looking_for", skill: null, title: "Choose the fields you look for", reason: "Your profile names no field, so the feedback stays general." },
-          { id: "s2", kind: "profile", section: "about", skill: null, title: "Say in About what you build with", reason: "Your About says you build APIs but not with what." },
+          legacyStep({ id: "s1", kind: "profile", section: "looking_for", skill: null, title: "Choose the fields you look for", reason: "Your profile names no field, so the feedback stays general." }),
+          legacyStep({ id: "s2", kind: "profile", section: "about", skill: null, title: "Say in About what you build with", reason: "Your About says you build APIs but not with what." }),
         ],
       }),
       has_saved: true,

@@ -11,12 +11,20 @@ export type ApiOutcome = "done" | "incomplete" | "unavailable" | "failed";
 export type ApiSection = "about" | "projects" | "languages" | "studies" | "looking_for";
 
 export type ApiNote = { field: string; shown: string | null; missing: string | null };
-export type ApiImprovement = { id: string; kind: "skill" | "profile"; title: string; reason: string; section: ApiSection | null; skill: string | null };
+export type ApiPriority = "high" | "medium" | "low";
+/** `priority`, `evidence`, `issue`, `action`, `example` are null on legacy analyses (and `evidence` / `example` on skill steps). */
+export type ApiImprovement = {
+  id: string; kind: "skill" | "profile"; title: string; reason: string; section: ApiSection | null; skill: string | null;
+  priority: ApiPriority | null; evidence: string | null; issue: string | null; action: string | null; example: string | null;
+};
+/** A legacy step: only the old fields. */
+export const legacyStep = (s: Pick<ApiImprovement, "id" | "kind" | "title" | "reason" | "section" | "skill">): ApiImprovement =>
+  ({ ...s, priority: null, evidence: null, issue: null, action: null, example: null });
 export type ApiAnalysis = {
   made_at: string;
   out_of_date: boolean;
   notes: ApiNote[];
-  strengths: { title: string; reason: string }[];
+  strengths: { title: string; evidence: string | null }[];
   improvements: ApiImprovement[];
   hidden: string[];
 };
@@ -62,14 +70,40 @@ export const analysisFixture = (overrides: Partial<ApiAnalysis> = {}): ApiAnalys
     { field: "data_engineering", shown: "You list SQL and PostgreSQL, and your bot keeps its data in PostgreSQL", missing: "No project that collects data and moves it somewhere on a schedule" },
   ],
   improvements: [
-    { id: "s1", kind: "profile", section: "projects", skill: null, title: "Add a result to your air quality dashboard", reason: "It says what the project does, not how well. One number, such as how many sensors it reads, shows the result." },
-    { id: "s2", kind: "profile", section: "about", skill: null, title: "Say in About what you build with", reason: "Your About says you build APIs but not with what. One line naming Python, FastAPI and PostgreSQL tells a reader." },
-    { id: "s3", kind: "skill", section: null, skill: "Docker", title: "Docker isn't listed in your skills", reason: "Your bot runs on a server, but nothing says how you put it there. If you've used Docker for that, list it." },
-    { id: "s4", kind: "skill", section: null, skill: "Apache Airflow", title: "Apache Airflow isn't listed in your skills", reason: "None of your projects collects or moves data on a schedule. Airflow is a tool for that, used in Data Engineering." },
+    {
+      id: "s1", kind: "profile", section: "projects", skill: null, priority: "high",
+      title: "Add a result to your air quality dashboard",
+      evidence: "Air quality dashboard: shows readings from city sensors",
+      issue: "It says what the project does, not how well.",
+      reason: "One number, such as how many sensors it reads, shows the result.",
+      action: "Add how many sensors the dashboard reads or how often it updates.",
+      example: "Air quality dashboard: shows readings from [number] city sensors, updated every [interval].",
+    },
+    {
+      id: "s2", kind: "profile", section: "about", skill: null, priority: "medium",
+      title: "Say in About what you build with",
+      evidence: "I build APIs for students",
+      issue: "Your About says you build APIs but not with what.",
+      reason: "One line naming Python, FastAPI and PostgreSQL tells a reader.",
+      action: "Name the main tools in your first sentence.",
+      example: "I build APIs for students with Python, FastAPI and PostgreSQL.",
+    },
+    {
+      id: "s3", kind: "skill", section: null, skill: "Docker", priority: "medium", evidence: null, issue: null, example: null,
+      title: "Docker isn't listed in your skills",
+      reason: "Your bot runs on a server, but nothing says how you put it there. If you've used Docker for that, list it.",
+      action: "Add Docker to your skills if you have used it.",
+    },
+    {
+      id: "s4", kind: "skill", section: null, skill: "Apache Airflow", priority: "low", evidence: null, issue: null, example: null,
+      title: "Apache Airflow isn't listed in your skills",
+      reason: "None of your projects collects or moves data on a schedule. Airflow is a tool for that, used in Data Engineering.",
+      action: "Add Apache Airflow only if you have used it.",
+    },
   ],
   strengths: [
-    { title: "A project with real users", reason: "Your timetable bot serves about 900 students, so your profile shows something people actually use." },
-    { title: "Python, FastAPI and PostgreSQL in one project", reason: "Your bot uses three of the skills you list, so a reader sees you've used them, not just listed them." },
+    { title: "A project with real users", evidence: "Timetable bot for about 900 students" },
+    { title: "Python, FastAPI and PostgreSQL in one project", evidence: "Built with Python, FastAPI and PostgreSQL" },
   ],
   ...overrides,
 });
@@ -181,7 +215,7 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
       const answer = snapshot();
       if (control.foreignAnswer !== null) {
         answer.account_id = control.foreignAnswer;
-        answer.analysis = analysisFixture({ strengths: [{ title: "FOREIGN-ONLY strength", reason: "Belongs to another account." }] });
+        answer.analysis = analysisFixture({ strengths: [{ title: "FOREIGN-ONLY strength", evidence: "Belongs to another account." }] });
         control.foreignAnswer = null;
       }
       return json(route, 202, answer);
