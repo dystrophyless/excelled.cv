@@ -4,7 +4,7 @@ import { toast } from "@/components/ui";
 import { meKey, type Account } from "@/features/auth/api";
 import { useMe } from "@/features/auth/hooks";
 import { ApiError } from "@/lib/api";
-import { analysisKey, getAnalysis, isNewer, putHidden, stateOf, type AnalysisSnapshot } from "./api";
+import { analysisGeneration, analysisKey, getAnalysis, isNewer, putHidden, stateOf, type AnalysisSnapshot } from "./api";
 
 /** The page polls the state every 1.5 s while an analysis runs (research R7). */
 export const POLL_MS = 1500;
@@ -30,7 +30,13 @@ export function useProfileAnalysis(enabled = true) {
     queryKey: key,
     enabled: enabled && accountId !== undefined,
     queryFn: async ({ signal }): Promise<AnalysisSnapshot> => {
-      const next = await getAnalysis(signal);
+      let gen = analysisGeneration(accountId);
+      let next = await getAnalysis(signal);
+      // a profile or skills save happened while this read was in flight: it may predate the save, read again
+      for (let i = 0; i < 3 && analysisGeneration(accountId) !== gen; i++) {
+        gen = analysisGeneration(accountId);
+        next = await getAnalysis(signal);
+      }
       if (next.accountId !== accountId || liveAccountId(queryClient) !== accountId) {
         // another account's state, or the account changed while this read was in flight: nothing is written under this key
         void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
@@ -87,10 +93,14 @@ export function useProfileAnalysis(enabled = true) {
  */
 export function usePutAnalysis() {
   const queryClient = useQueryClient();
-  return useCallback(async (next: AnalysisSnapshot): Promise<boolean> => {
+  return useCallback(async (next: AnalysisSnapshot, sentGeneration?: number): Promise<boolean> => {
     const accountId = liveAccountId(queryClient);
     const key = analysisKey(next.accountId);
+    // the cache was dropped after a save since this was sent: the answer is stale, nothing is cancelled or written
+    const stale = () => sentGeneration !== undefined && analysisGeneration(next.accountId) !== sentGeneration;
+    if (stale()) return true;
     await queryClient.cancelQueries({ queryKey: key });
+    if (stale()) return true;
     if (accountId === undefined || next.accountId !== accountId || liveAccountId(queryClient) !== next.accountId) {
       void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
       // hide what the live account's cache holds until /me confirms who is signed in
@@ -159,17 +169,23 @@ export function useHiddenSteps(
             if (mounted.current) setDesired(null);
           }
         };
+        const gen = analysisGeneration(sent.accountId);
         try {
           const next = await putHidden(sent.accountId, sent.madeAt, sent.ids);
           if (latest.current === sent) latest.current = null; // nothing newer: this write is the last
-          await put(next);
+          await put(next, gen);
           // a newer set may have arrived while the answer was stored: it stays and is sent next
           if (mounted.current && latest.current === null) setDesired(null);
         } catch (e) {
           settle();
+          if (analysisGeneration(sent.accountId) !== gen) {
+            // a save dropped the cache while this was in flight: its refusal is about the old profile; the page reads afresh
+            if (mounted.current && latest.current === null) setDesired(null);
+            return;
+          }
           if (!mounted.current || handled(e)) return;
           const body = e instanceof ApiError ? stateOf(e.detail) : undefined;
-          if (body && await put(body)) continue; // analysis_changed / profile_incomplete: the server's state is the truth
+          if (body && await put(body, gen)) continue; // analysis_changed / profile_incomplete: the server's state is the truth
           void queryClient.invalidateQueries({ queryKey: analysisKey(sent.accountId), exact: true });
           toast.error(HIDDEN_TOASTS.failed);
         }

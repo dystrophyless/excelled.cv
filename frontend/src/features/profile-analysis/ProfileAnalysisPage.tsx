@@ -8,7 +8,7 @@ import { handleSessionError } from "@/features/cv/hooks";
 import { useProfileCatalog } from "@/features/profiles/hooks";
 import { useSkills } from "@/features/skills/hooks";
 import { ApiError } from "@/lib/api";
-import { analysisKey, startRun, stateOf, type AnalysisSnapshot } from "./api";
+import { analysisGeneration, analysisKey, startRun, stateOf, type AnalysisSnapshot } from "./api";
 import { HIDDEN_TOASTS, liveAccountId, useHiddenSteps, usePutAnalysis, useProfileAnalysis } from "./hooks";
 import { canAutoStart, type AnalysisData, type AnalysisLoadState, type AnalysisNotice, type ShownStep } from "./model";
 import {
@@ -30,6 +30,7 @@ function readReturn(search: string) {
   return {
     start: q.get("start") === "1",
     present: q.has("step") || q.has("made") || q.has("edited") || q.has("focus"),
+    focusGiven: q.has("focus"),
     focus: q.get("focus") && FOCUS_ID.test(q.get("focus") ?? "") ? q.get("focus") : null,
     step: step && STEP_ID.test(step) ? step : null,
     made: Number.isFinite(made) && q.get("made") ? made : null,
@@ -144,19 +145,21 @@ export function ProfileAnalysisPage() {
     posting.current = true;
     setStarting(true);
     setNotice(null);
+    const gen = analysisGeneration(account);
     try {
-      await put(await startRun(account, expected, auto));
+      await put(await startRun(account, expected, auto), gen);
     } catch (e) {
+      if (analysisGeneration(account) !== gen) return; // a save dropped the cache while this was in flight: the page reads afresh
       if (!mounted.current || liveAccountId(queryClient) !== account || handled(e)) return;
       const body = e instanceof ApiError ? stateOf(e.detail) : undefined;
       if (e instanceof ApiError && e.status === 409 && body) {
-        await put(body); // analysis_running (adopted, the poll follows), analysis_changed, profile_incomplete: the current state
+        await put(body, gen); // analysis_running (adopted, the poll follows), analysis_changed, profile_incomplete: the current state
       } else if (e instanceof ApiError && e.status === 429 && body) {
         const resets = typeof e.detail?.resets_at === "string" ? e.detail.resets_at : body.run.resetsAt;
-        await put({ ...body, run: { ...body.run, remaining: 0, resetsAt: resets } });
+        await put({ ...body, run: { ...body.run, remaining: 0, resetsAt: resets } }, gen);
       } else if (e instanceof ApiError && e.code === "analysis_unavailable") {
         const now = queryClient.getQueryData<AnalysisSnapshot>(analysisKey(account));
-        if (now && liveAccountId(queryClient) === account) queryClient.setQueryData<AnalysisSnapshot>(analysisKey(account), { ...now, run: { ...now.run, available: false } });
+        if (now && liveAccountId(queryClient) === account && analysisGeneration(account) === gen) queryClient.setQueryData<AnalysisSnapshot>(analysisKey(account), { ...now, run: { ...now.run, available: false } });
       } else if (e instanceof ApiError && e.code === "analysis_busy") {
         setNotice("busy");
       } else {
@@ -228,6 +231,7 @@ export function ProfileAnalysisPage() {
     }
     // back from "Add a project" / "Edit projects": the requirement row or note it started from (the heading when it is gone)
     if (entry.focus) setFocusStep(entry.focus);
+    else if (entry.focusGiven) setFocusHeading(true); // empty or malformed: the tray heading
     dropParams(["step", "made", "edited", "focus"]);
   }, [entry, query.isError, query.isFetchedAfterMount, view, accountId, dropParams]);
   const edited = useMemo(

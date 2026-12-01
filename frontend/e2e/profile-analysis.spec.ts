@@ -1301,6 +1301,34 @@ test.describe("a save that makes the profile incomplete (stale snapshot)", () =>
   });
 });
 
+test.describe("a delayed answer after a save (generation)", () => {
+  test("a Hide answer held across a save that makes the profile incomplete never brings the old analysis back", async ({ page }) => {
+    const { server, profile } = await open(page, withAnalysis(), { profile: ONE_PROJECT });
+    const reads = await holdAnalysisReads(page);
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+    const releaseHide = server.holdHiddenAnswer();
+    await page.getByRole("button", { name: "Hide suggestion: Docker isn't listed in your skills" }).click();
+    await expect.poll(() => server.puts.length).toBe(1);
+    await page.getByRole("button", { name: "Edit projects" }).click();
+    await page.getByRole("button", { name: "Remove project 1" }).click();
+    server.elsewhere({ complete: false, projects_count: 0 });
+    reads.hold();
+    await saveEdit(page);
+    await expect(page).toHaveURL(/\/app\/profile\/analysis(\?.*)?$/);
+    expect(profile.puts[0].projects).toEqual([]);
+    await expect(page.getByTestId("analysis-loading")).toBeVisible();
+    releaseHide(); // the old answer (complete = true) arrives while the return read is in flight
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
+    reads.release();
+    await expect(req(page, "project")).toHaveAttribute("data-state", "open");
+    await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
+    await expect(page.getByTestId("analysis-steps")).toHaveCount(0);
+    await expect(actions(page)).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+});
+
 test.describe("focus on return", () => {
   test("Add skills returns with focus=req-skills and the row takes the focus", async ({ page }) => {
     await open(page, { complete: false, skills_count: 2, projects_count: 0, analysis: null }, { skills: { skills: ["Python", "SQL"] } });
@@ -1325,4 +1353,12 @@ test.describe("focus on return", () => {
     await open(page, withAnalysis(), { path: `${ANALYSIS}?focus=notes` });
     await expect(tray(page)).toBeFocused();
   });
+
+  for (const [name, query] of [["empty", "?focus="], ["malformed", "?focus=garbage"], ["valid but absent", "?focus=req-project"]] as const) {
+    test(`a ${name} focus target: the tray heading takes the focus and the param is dropped`, async ({ page }) => {
+      await open(page, withAnalysis(), { path: `${ANALYSIS}${query}` });
+      await expect(tray(page)).toBeFocused();
+      await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    });
+  }
 });

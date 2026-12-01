@@ -39,10 +39,18 @@ export type AnalysisSnapshot = AnalysisData & { accountId: number };
 export const analysisKey = (accountId: number | undefined) => ["me", accountId ?? null, "profile-analysis"] as const;
 
 /**
+ * Generation of the account's analysis cache: `dropAnalysis` raises it. A write (run, hidden set, read) captures it when it is
+ * sent; if it changed by the time the answer arrives, the answer describes a profile that was since saved and is ignored.
+ */
+const generations = new Map<number | null, number>();
+export const analysisGeneration = (accountId: number | undefined): number => generations.get(accountId ?? null) ?? 0;
+
+/**
  * A save that can change completeness (profile, skills) must not leave the old snapshot to be drawn ahead of the next read:
  * the snapshot is dropped, so the analysis page shows its loading state until a fresh GET succeeds (or its load error).
  */
 export function dropAnalysis(queryClient: { removeQueries: (f: { queryKey: readonly unknown[]; exact: boolean }) => void }, accountId: number | undefined) {
+  generations.set(accountId ?? null, analysisGeneration(accountId) + 1);
   queryClient.removeQueries({ queryKey: analysisKey(accountId), exact: true });
 }
 

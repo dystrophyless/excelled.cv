@@ -140,6 +140,8 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
     startFailures: [] as StartFailure[],
     hiddenFailures: [] as ("server" | "network" | "changed")[],
     gate: null as Promise<void> | null,
+    /** Holds the hidden-steps answer AFTER the server computed it (the body is the state of that moment). */
+    answerGate: null as Promise<void> | null,
     nextRun: 1,
     nextMade: 1,
     /** The next 202 answers with the state of another account (a late answer of a previous session). */
@@ -233,7 +235,9 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
       if (body.ids.some((id) => !known.includes(id))) return err(route, 422, "malformed");
       state.analysis.hidden = [...body.ids];
       tick();
-      return json(route, 200, snapshot());
+      const answer = snapshot();
+      if (control.answerGate) await control.answerGate;
+      return json(route, 200, answer);
     }
 
     return route.fallback();
@@ -253,6 +257,12 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
       let release!: () => void;
       control.gate = new Promise<void>((r) => { release = r; });
       return () => { control.gate = null; release(); };
+    },
+    /** The hidden-steps PUT is applied at once but its answer (as it was then) is held until `release()`. */
+    holdHiddenAnswer: () => {
+      let release!: () => void;
+      control.answerGate = new Promise<void>((r) => { release = r; });
+      return () => { control.answerGate = null; release(); };
     },
     /** The run has left the server for the AI service (the second phase). */
     markSent: () => {
