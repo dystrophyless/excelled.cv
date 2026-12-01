@@ -5,7 +5,7 @@
 1. Back up the database, then run `uv run python -m src.scripts.create_tables`. On a database already at 0.8.0 the 008
    change is additive (two tables, one enum, their indexes); the command also reruns its earlier idempotent upgrades, which
    change nothing on such a database. An older database gets those upgrades too (see the 0.8.0 notes).
-2. Set `NEURALDEEP_API_KEY` in `.env` to enable NeuralDeep profile analysis. Without it, the existing `SCALEDOWN_API_KEY` is used for profile analysis as well as CV skill extraction.
+2. Optionally set `NEURALDEEP_API_KEY` in `.env` to use NeuralDeep for profile analysis (`NEURALDEEP_MODEL` defaults to `qwen3.6-fp8-noreason`; `NEURALDEEP_BASE_URL` defaults to `https://api.neuraldeep.tech/v1`). Use only allowlisted NeuralDeep models hosted in Russia on its own GPUs. Without the key, profile analysis uses ScaleDown when `SCALEDOWN_API_KEY` is set. CV skill extraction always uses ScaleDown; its prompt specifies what counts as a skill.
 3. Start the backend (`uv run uvicorn src.main:app --reload`) and the frontend (`cd frontend && npm run dev`).
 
 Use invented profiles only.
@@ -28,7 +28,7 @@ cd frontend; npx playwright test e2e/profile-analysis.spec.ts --workers=2; cd ..
 | 2 | Student with 5 saved skills and no projects opens the analysis page | The same checklist shows "At least 1 project" as unmet, with Add a project; no start action; no error |
 | 3 | Add a 5th skill and a project, return to My profile | "Profile analysis" button beside Edit profile; nothing sent yet |
 | 4 | Select "Profile analysis" | The page opens and runs at once; `start` is gone from the URL; reload mid-run → progress continues, no second run |
-| 5 | Wait for the result | Per field a "shows" line, a "missing" line, either or both; an empty note says "No feedback for this field yet. If you've done a project in this area, describe what you built." and offers Edit projects (one shared action for 2+ blank fields); 1–5 steps each with an action; 1–5 strengths; no date, summary or score |
+| 5 | Wait for the result | Per field a "shows" line, a "missing" line, either or both; an empty note says "No feedback for this field yet. If you've done a project in this area, describe what you built." and offers Edit projects (one shared action for 2+ blank fields); 1–5 step cards with an exact sentence of evidence from the student's own text, issue, reason and action; profile steps also include an example rewrite with placeholders; 1–5 strengths with evidence; no date, summary or score |
 | 6 | Open `/app/profile/analysis?start=1` again, then reload, sign out and in | The same analysis, no new run (remaining count unchanged) |
 | 7 | On a skill step, select "Review Docker in Skills" | Skills with Docker in the list, unsaved, CV suggestions still there, back link "Profile analysis" |
 | 8 | Save there | Back at the step, focused, toast "Saved", row "Docker added to Skills", analysis "Out of date"; CV suggestions still waiting |
@@ -47,8 +47,10 @@ cd frontend; npx playwright test e2e/profile-analysis.spec.ts --workers=2; cd ..
 | 20 | Keyboard only, screen reader | Start, progress, result, steps, Hide, out-of-date and errors are reachable and announced |
 | 21 | As HR, and as another student, call the API (GET, POST, PUT hidden) | 403 / only their own state |
 | 22 | Copy `/app/profile/analysis?start=1` from row 3 into a new tab before any analysis exists | The ready state with Analyze profile; nothing sent |
-| 23 | Put an email, a phone number and a GitHub link in About, update | The request log of the stand-in (or the SC-003 test) shows `[email]`, `[phone]`, `[link]`; the analysis does not call them gaps |
+| 23 | Put an email, a phone number, a GitHub link and a bare domain in About, update | The request log of the stand-in (or the SC-003 test) shows `[email]`, `[phone]`, `[link]` placeholders for all contacts; the analysis does not call them gaps. Contact-like demanded skill labels are dropped |
 | 24 | Open the analysis in two tabs; update in tab A; then select Update in stale tab B | Tab B shows the new analysis; no second run |
+| 25 | Use maximum-length analysis text and save About (2,000 characters) and a project description (1,500 characters) with paragraphs, line breaks, a `- ` list and a project link | Analysis limits: notes 120, titles 80, evidence/issue/reason 220, action 260, example 360; profile text saves at the stated limits, formatting is shown, and the project link appears as host + path on its own line |
+| 26 | Press Enter in an unchanged profile edit form | Nothing is submitted |
 
 Rows 6–8 need a step of that kind; the invented profile "backend-no-docker" in the SC-002 fixtures reliably produces a skill
 step (Docker) and a projects step. If a run produces neither, update once more or use another fixture.

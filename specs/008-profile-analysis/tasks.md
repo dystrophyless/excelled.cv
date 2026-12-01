@@ -237,7 +237,7 @@ without fields see "No fields chosen."
   frontend counters), line breaks kept end to end and shown; AI request size still bounded; tests
 - [X] T036 (sol review → ui-builder) Sol High design review of the project rows on My profile (description and link
   spacing, line breaks); fixes; e2e
-- [ ] T037 Full check run, code review, docs sync
+- [ ] T037 Full check run, code review; docs sync complete (quickstart updated, manual rows added)
 
 - [ ] T025 The owner follows the quickstart upgrade order, checks manual rows 1–24 with invented profiles and records SC-002
   with `src/scripts/profile_analysis_check.py`

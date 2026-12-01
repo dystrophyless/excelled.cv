@@ -35,8 +35,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 | **0.2.0** | Sign up, sign in and password reset for students and employers |
 | **0.1.0** | Design system, reference page templates and the design workflow |
 
-Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): the profile analysis, then
-matching. See [CHANGELOG.md](CHANGELOG.md).
+Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): editing the student profile by section, then matching. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -65,9 +64,10 @@ matching. See [CHANGELOG.md](CHANGELOG.md).
 - Replacing or removing the CV clears its suggestions; saved skills stay.
 
 **Profile analysis** (`specs/008-profile-analysis`)
-- AI feedback per profile field, guided steps to edit a profile section or add a skill, and strengths. At least 5 saved skills and 1 project are required; the page lists missing requirements, and an analysis is hidden while either requirement is unmet.
-- Fields without feedback prompt the student to describe a relevant project. Typed contacts and links are masked; names, contacts, links, city and CV are never sent.
-- Uses the existing `SCALEDOWN_API_KEY`; limited to 5 analyses per rolling 24 hours.
+- Analysis uses NeuralDeep when configured (`qwen3.6-fp8-noreason` by default); otherwise it uses ScaleDown. NeuralDeep is limited to models hosted in Russia on its own GPUs. CV skill extraction remains on ScaleDown.
+- Feedback includes evidence quoted from the student's own text, issues, reasons and actions; profile steps also include an example rewrite with placeholders. Strengths cite evidence. Old analyses continue to show their title and reason. The advice never asks for work experience, and internal ids and keys are not shown.
+- At least 5 saved skills and 1 project are required; the page lists missing requirements, and an analysis is hidden while either requirement is unmet. Typed contacts, including bare domains, are masked and contact-like demanded skill labels are dropped; names, contacts, links, city and CV are never sent.
+- Limits: notes 120 characters; titles 80; evidence, issues and reasons 220; actions 260; examples 360. Limited to 5 analyses per rolling 24 hours.
 
 **Student opportunities** (`specs/004-student-opportunities`)
 - One list of active internships, vacancies and research opportunities, with a details page for each.
@@ -140,7 +140,7 @@ Open <http://localhost:5173/sign-up>, choose a role and register. The verificati
 | `ENVIRONMENT` | `development` allows the session cookie over plain HTTP on localhost; default is `production` |
 | `FRONTEND_ORIGIN` | origin allowed to make state-changing requests (default `http://localhost:5173`) |
 | `SCALEDOWN_API_KEY` | optional; key for ScaleDown CV skill extraction, and for profile analysis only if no NeuralDeep key is set. CV skills can still be edited by hand without this key |
-| `NEURALDEEP_API_KEY` | optional; enables NeuralDeep Hub for profile analysis. Without either provider key, profile analysis is unavailable |
+| `NEURALDEEP_API_KEY` | optional; enables NeuralDeep for profile analysis. Without either provider key, profile analysis is unavailable |
 | `NEURALDEEP_MODEL` | profile analysis model (default `qwen3.6-fp8-noreason`). Only use models served in Russia on NeuralDeep's own GPUs; do not configure models marked “abroad” |
 | `NEURALDEEP_BASE_URL` | NeuralDeep OpenAI-compatible HTTPS API base URL (default `https://api.neuraldeep.tech/v1`) |
 
