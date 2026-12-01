@@ -459,6 +459,140 @@ test.describe("S2 My profile", () => {
   });
 });
 
+/* ── Short texts: line breaks, paragraphs, "- " lists, project rows (2026-12-01) ── */
+
+const LONG_URL = "https://github.com/maya-akh/campus-timetable-bot/tree/main/docs/architecture/overview?ref=portfolio#deployment";
+const ABOUT_TEXT = "First line.\nSecond line.\n\n\n\nWhat I want:\n- a backend internship\n- a team that reviews code\n\nClosing paragraph.";
+const DESCRIPTION_TEXT = "Bot for timetables.\nFastAPI + PostgreSQL.\n\nBuilt:\n- a parser\n- daily digests";
+const TEXTS = studentProfileFixture({
+  university: "Suleyman Demirel University", about: ABOUT_TEXT,
+  projects: [
+    { title: "Campus timetable bot", description: DESCRIPTION_TEXT, url: LONG_URL },
+    { title: "Description only", description: "Just a description.", url: null },
+    { title: "Link only", description: null, url: "https://github.com/maya-akh/notes?tab=readme#top" },
+    { title: "Title only", description: null, url: null },
+  ],
+});
+
+test.describe("S2 short texts", () => {
+  test.beforeEach(async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+    await mockCv.none(page);
+  });
+
+  test("About: a line break stays, a blank-line run is one paragraph, '- ' lines are a list", async ({ page }) => {
+    await mockStudentProfile.ok(page, TEXTS);
+    await page.goto("/app/profile");
+    const about = page.getByTestId("profile-about");
+    await expect(about.locator("p")).toHaveCount(3);
+    await expect(about.locator("p").first().locator("br")).toHaveCount(1);
+    await expect(about.getByRole("list").getByRole("listitem")).toHaveText(["a backend internship", "a team that reviews code"]);
+    await expect(about.locator("p").nth(1)).toHaveText("What I want:");
+    const p1 = (await about.locator("p").nth(0).boundingBox())!;
+    const p2 = (await about.locator("p").nth(1).boundingBox())!;
+    expect(Math.round(p2.y - (p1.y + p1.height))).toBe(12);
+    await expectNoA11yViolations(page);
+  });
+
+  test("projects: native list, h3 titles, rhythm title 8, description 12, link, rows 24 apart", async ({ page, isMobile }) => {
+    await mockStudentProfile.ok(page, TEXTS);
+    await page.goto("/app/profile");
+    const list = page.getByTestId("profile-projects");
+    await expect(list.getByRole("heading", { level: 3 })).toHaveCount(4);
+    const first = list.locator("> li").first();
+    await expect(first.getByRole("heading", { level: 3, name: "Campus timetable bot" })).toBeVisible();
+    await expect(first.getByRole("list").getByRole("listitem")).toHaveText(["a parser", "daily digests"]);
+    // on phones the header row is the 40px tile (the title is centred on it); on desktop it is the title itself
+    const bottomOf = async (li: typeof first) => {
+      const box = (await (isMobile ? li.locator("span").first() : li.getByRole("heading", { level: 3 })).boundingBox())!;
+      return box.y + box.height;
+    };
+    const titleBottom = await bottomOf(first);
+    const text = (await first.locator("p").first().boundingBox())!;
+    const link = (await first.getByRole("link").boundingBox())!;
+    const lastBlock = (await first.locator("ul").last().boundingBox())!;
+    expect(Math.round(text.y - titleBottom)).toBe(8);
+    expect(Math.round(link.y - (lastBlock.y + lastBlock.height))).toBe(12);
+    const second = (await list.locator("> li").nth(1).boundingBox())!;
+    const firstBox = (await first.boundingBox())!;
+    expect(Math.round(second.y - (firstBox.y + firstBox.height))).toBe(24);
+    // link only: 8 below the title; description only and title only: no link; title only: no more than the tile
+    const linkOnly = list.locator("> li").nth(2);
+    const ll = (await linkOnly.getByRole("link").boundingBox())!;
+    expect(Math.round(ll.y - (await bottomOf(linkOnly)))).toBe(8);
+    await expect(list.locator("> li").nth(1).getByRole("link")).toHaveCount(0);
+    await expect(list.locator("> li").nth(3).getByRole("link")).toHaveCount(0);
+    expect((await list.locator("> li").nth(3).boundingBox())!.height).toBeLessThanOrEqual(40);
+    await expectNoA11yViolations(page);
+  });
+
+  test("project link: label is host + path, href is untouched, name carries the project, focus is visible", async ({ page }) => {
+    await mockStudentProfile.ok(page, TEXTS);
+    await page.goto("/app/profile");
+    const link = page.getByRole("link", { name: /Campus timetable bot/ });
+    await expect(link).toHaveAttribute("href", LONG_URL);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toContainText("github.com/maya-akh/campus-timetable-bot/tree/main/docs/architecture/overview");
+    await expect(link).not.toContainText("portfolio");
+    await expect(link).not.toContainText("https://");
+    await expect(link).toHaveAccessibleName(/github\.com\/maya-akh\/campus-timetable-bot.*Campus timetable bot.*opens in a new tab/);
+    const notes = page.getByRole("link", { name: /Link only/ });
+    await expect(notes).toHaveAttribute("href", "https://github.com/maya-akh/notes?tab=readme#top");
+    await expect(notes).toContainText("github.com/maya-akh/notes");
+    await expect(notes).not.toContainText("readme");
+    await link.focus();
+    await expect(link).toBeFocused();
+    expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+  });
+
+  test("390 px: description and link start at the content edge, the title stays by its tile, no sideways scroll", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockStudentProfile.ok(page, TEXTS);
+    await page.goto("/app/profile");
+    const first = page.getByTestId("profile-projects").locator("> li").first();
+    const row = (await first.boundingBox())!;
+    const tile = (await first.locator("span").first().boundingBox())!;
+    const title = (await first.getByRole("heading", { level: 3 }).boundingBox())!;
+    const text = (await first.locator("p").first().boundingBox())!;
+    const link = (await first.getByRole("link").boundingBox())!;
+    expect(Math.round(tile.x)).toBe(Math.round(row.x));
+    expect(title.x).toBeGreaterThan(tile.x + tile.width);
+    expect(Math.abs(title.y - tile.y)).toBeLessThanOrEqual(20);
+    expect(Math.round(text.x)).toBe(Math.round(row.x));
+    expect(Math.round(link.x)).toBe(Math.round(row.x));
+    expect(link.height).toBeGreaterThanOrEqual(40);
+    expect(link.x + link.width).toBeLessThanOrEqual(row.x + row.width + 1);
+    await expectNoHorizontalScroll(page);
+    await expectNoA11yViolations(page);
+  });
+
+  test("authored breaks survive Save and a reload, and the counters count to 2000 and 1500", async ({ page }) => {
+    const server = await startEdit(page);
+    await page.getByLabel(/^About me/).fill(ABOUT_TEXT);
+    const description = page.getByTestId("project-row").first().getByLabel(/^What it does/);
+    await expect(description).toHaveAttribute("rows", "4");
+    await description.fill(DESCRIPTION_TEXT);
+    await barSave(page).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(server.puts[0]).toMatchObject({ about: ABOUT_TEXT, projects: [{ description: DESCRIPTION_TEXT }] });
+    await page.reload();
+    await expect(page.getByTestId("profile-about").locator("p")).toHaveCount(3);
+    await expect(page.getByTestId("profile-about").getByRole("listitem")).toHaveCount(2);
+    await expect(page.getByTestId("profile-projects").locator("> li").filter({ hasText: "daily digests" })).toHaveCount(1);
+
+    await page.goto(EDIT);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await page.getByLabel(/^About me/).fill("a".repeat(2000));
+    await expect(page.getByText("2000 of 2000 characters")).toBeVisible();
+    await page.getByLabel(/^About me/).pressSequentially("b");
+    await expect(page.getByLabel(/^About me/)).toHaveValue("a".repeat(2000));
+    await page.getByTestId("project-row").first().getByLabel(/^What it does/).fill("c".repeat(1500));
+    await expect(page.getByText("1500 of 1500 characters")).toBeVisible();
+    await expectNoA11yViolations(page);
+  });
+});
+
 /* ── US2 company profile ─────────────────────────────────────────────────── */
 
 const companyStep = (page: Page) => page.getByTestId("company-onboarding-step");

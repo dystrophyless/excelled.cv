@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { Stack } from "@/components/layout";
 import { BrandIcon, Icon } from "@/components/icons";
 import { Button, ExternalLink, Skeleton } from "@/components/ui";
-import { contactRows, displayWebsite, formatGpa, optionLabel, type Option, type StudentContacts, type StudentProfile } from "../model";
+import { contactRows, formatGpa, optionLabel, projectLinkLabel, type Option, type StudentContacts, type StudentProfile } from "../model";
 import { findUniversity } from "../universities";
 import styles from "./profiles.module.css";
 
@@ -55,27 +55,72 @@ export function LookingForEntry({ profile: pr, fields, types }: { profile: Stude
   );
 }
 
-/** Projects: one entry per project — title, what it does, link (shown without the scheme). */
+type ProseBlock = { kind: "p"; lines: string[] } | { kind: "ul"; items: string[] };
+
+/**
+ * Plain text → display blocks (display only, the stored text is never changed). CRLF is normalised, a run of blank lines
+ * is one paragraph break, a run of lines starting with "- " is a list, every other newline is a line break.
+ * No Markdown or HTML: the result is rendered as React text.
+ */
+export function parseProse(text: string): ProseBlock[] {
+  const blocks: ProseBlock[] = [];
+  let cur: ProseBlock | null = null;
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trimEnd();
+    if (line.trim() === "") { cur = null; continue; }
+    const item = line.startsWith("- ") ? line.slice(2).trim() : null;
+    if (item) {
+      if (cur?.kind !== "ul") { cur = { kind: "ul", items: [] }; blocks.push(cur); }
+      cur.items.push(item);
+    } else {
+      if (cur?.kind !== "p") { cur = { kind: "p", lines: [] }; blocks.push(cur); }
+      cur.lines.push(line);
+    }
+  }
+  return blocks;
+}
+
+/** The shared reader for short free texts (About, project descriptions): paragraphs, line breaks and "- " lists. */
+export function Prose({ text, className, ...rest }: { text: string; className?: string; "data-testid"?: string }) {
+  return (
+    <div className={[styles.prose, className].filter(Boolean).join(" ")} {...rest}>
+      {parseProse(text).map((b, i) =>
+        b.kind === "ul" ? (
+          <ul key={i} className={styles.proseList}>
+            {b.items.map((it, j) => <li key={j}>{it}</li>)}
+          </ul>
+        ) : (
+          <p key={i} className={styles.proseParagraph}>
+            {b.lines.map((l, j) => (j === 0 ? l : <Fragment key={j}><br />{l}</Fragment>))}
+          </p>
+        ),
+      )}
+    </div>
+  );
+}
+
+/**
+ * Projects: a native list, one block per project — title (h3), what it does (Prose), link. The tile sits beside the title;
+ * on phones the description and the link start at the card's content edge. A missing field takes no space.
+ */
 export function ProjectList({ profile: pr }: { profile: StudentProfile }) {
   return (
-    <Stack gap={16} data-testid="profile-projects">
+    <ul className={styles.projects} data-testid="profile-projects">
       {pr.projects.map((p, i) => (
-        <div key={i} className={styles.entry}>
-          <span className={styles.iconTile} aria-hidden="true"><Icon name="project" size={20} /></span>
-          <span className={styles.entryText}>
-            <span className={styles.entryTitle}>{p.title}</span>
-            {p.description && <p className={styles.entryBody}>{p.description}</p>}
-            {p.url && (
-              <ExternalLink className={`${styles.contactLink} ${styles.entryLink}`} href={p.url}>
-                <span className={styles.contactValue}>{displayWebsite(p.url)}</span>
-                <Icon name="external" size={14} className={styles.contactIcon} />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </ExternalLink>
-            )}
-          </span>
-        </div>
+        <li key={i} className={styles.project}>
+          <span className={styles.projectTile} aria-hidden="true"><Icon name="project" size={20} /></span>
+          <h3 className={styles.projectTitle}>{p.title}</h3>
+          {p.description && <Prose className={styles.projectText} text={p.description} />}
+          {p.url && (
+            <ExternalLink className={styles.projectLink} href={p.url}>
+              <span className={styles.projectLinkLabel}>{projectLinkLabel(p.url)}</span>
+              <Icon name="external" size={14} className={styles.projectLinkIcon} />
+              <span className="sr-only"> — {p.title} (opens in a new tab)</span>
+            </ExternalLink>
+          )}
+        </li>
       ))}
-    </Stack>
+    </ul>
   );
 }
 
@@ -144,7 +189,7 @@ export const hasContacts = (pr: StudentProfile) => contactRows(pr.contacts).leng
 /** About me, or a prompt that reads as an invitation, not as a hole. */
 export function AboutBlock({ profile: pr, editTo }: ProfileBlockProps) {
   const navigate = useNavigate();
-  if (pr.about) return <p className={styles.about} data-testid="profile-about">{pr.about}</p>;
+  if (pr.about) return <Prose className={styles.about} text={pr.about} data-testid="profile-about" />;
   return (
     <div className={styles.emptyPrompt} data-testid="profile-about-empty">
       <p className={styles.emptyText}>Say what you study, what you enjoy and what you're looking for. Two or three sentences are enough.</p>

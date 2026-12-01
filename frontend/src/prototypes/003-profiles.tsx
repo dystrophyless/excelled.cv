@@ -3,7 +3,7 @@ import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-rou
 import { StateSwitcher, useViewState } from "@/components/dev";
 import { toast } from "@/components/ui";
 import {
-  CATALOG, COMPANY, COMPANY_NEWER, MOCK_EMAIL, ROUTES, STUDENT, STUDENT_MINIMAL, STUDENT_NEWER, STUDENT_PARTIAL,
+  CATALOG, COMPANY, COMPANY_NEWER, MOCK_EMAIL, ROUTES, STUDENT, STUDENT_MINIMAL, STUDENT_NEWER, STUDENT_LONG_TEXT, STUDENT_PARTIAL,
 } from "@/features/profiles/mocks";
 import {
   COMPANY_STEPS, EMPTY_COMPANY, EMPTY_STUDENT, PROFILE_TOASTS, STUDENT_STEPS, emptyLanguage, firstStepWithError, sameValues, stepErrors,
@@ -29,7 +29,7 @@ export const STUDENT_ONBOARDING_STATES = [
 export const COMPANY_ONBOARDING_STATES = [
   "name", "name-error", "industry", "industry-error", "size", "details", "website-error", "description", "saving", "save-error", "loading", "error",
 ] as const;
-export const PROFILE_STATES = ["default", "partial", "minimal", "loading", "error"] as const;
+export const PROFILE_STATES = ["default", "partial", "minimal", "long-text", "loading", "error"] as const;
 export const EDIT_STATES = ["default", "dirty", "validation", "saving", "save-error", "conflict", "leave-confirm", "loading", "error"] as const;
 
 type StudentOnboardingState = (typeof STUDENT_ONBOARDING_STATES)[number];
@@ -257,7 +257,7 @@ export function StudentProfilePrototype() {
     <>
       <StudentProfileView
         state={loadState(state)}
-        profile={state === "minimal" ? STUDENT_MINIMAL : state === "partial" ? STUDENT_PARTIAL : STUDENT}
+        profile={state === "minimal" ? STUDENT_MINIMAL : state === "partial" ? STUDENT_PARTIAL : state === "long-text" ? STUDENT_LONG_TEXT : STUDENT}
         email={MOCK_EMAIL}
         catalog={CATALOG}
         routes={{ edit: ROUTES.edit }}
