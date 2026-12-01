@@ -68,6 +68,18 @@ The design rationale is in [ux-rationale.md](./ux-rationale.md); screens and cop
 - Q: After filtering, only strengths or only steps are left. → A: The analysis fails ("Analysis failed." with Try again): a
   result needs at least one strength and at least one step.
 
+### Session 2026-12-01 (owner's second manual check)
+
+- Q: The feedback is raw: plus lines just list the stack, steps are generic ("learn Kubernetes, Terraform, GraphQL,
+  Next.js"), a minus line contradicts a strength, and nothing teaches how to present the work. → A: Rewrite the AI
+  instructions after the owner's requirements (achievement-based writing, XYZ, result first, technical specificity,
+  ownership, evidence, relevance): each step has a priority, the evidence it is based on (a quote from the profile), the
+  issue, why it matters for the student's fields, a concrete action and, where it helps, an example rewrite in the
+  student's language. Skills are suggested only when tied to the student's fields and existing stack; missing evidence,
+  missing skill and weak presentation are told apart; a line never contradicts another. The step layout changes to show
+  this (ui-spec revision 14, owner's approval).
+- Q: Text limits? → A: Project description up to 1500 characters, About up to 2000; line breaks are kept and shown.
+
 ### Session 2026-11-30 (owner's manual check)
 
 - Q: A profile with skills but no project gives the AI almost nothing to say. → A: An analysis needs at least 5 confirmed

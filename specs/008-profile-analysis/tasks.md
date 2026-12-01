@@ -224,6 +224,21 @@ without fields see "No fields chosen."
   hint with Edit projects and return to the analysis; e2e in `frontend/e2e/profile-analysis.spec.ts` and the mocks
 - [ ] T030 Full check run (pytest, build, lints, the e2e suites one at a time), code review of the change, docs sync
 
+### Changes from the owner's second manual check (2026-12-01)
+
+- [ ] T031 (sol) AI instructions rewrite: new system prompt and tool schema after the owner's requirements (spec
+  Clarifications 2026-12-01): steps with `priority`, `evidence`, `issue`, `reason`, `action`, `example`; notes and strengths
+  that cite evidence instead of listing the stack; skill steps tied to the student's fields and stack; no contradictions.
+  Live checks on the invented SC-002 profiles, raw output before/after; tests; research R4–R6 updated
+- [ ] T032 (sol review) Sol High rates T031's live outputs against the owner's requirements; findings fixed in the prompt
+- [ ] T033 (ui-designer) Step layout for the new fields (ui-spec revision 14), prototype states, screenshots, owner approval
+- [ ] T034 (ui-builder) Client for T031/T033; e2e
+- [ ] T035 (sol) Profile texts: project description ≤ 1500 and About ≤ 2000 (schema, DB column upgrade in create_tables,
+  frontend counters), line breaks kept end to end and shown; AI request size still bounded; tests
+- [ ] T036 (sol review → ui-builder) Sol High design review of the project rows on My profile (description and link
+  spacing, line breaks); fixes; e2e
+- [ ] T037 Full check run, code review, docs sync
+
 - [ ] T025 The owner follows the quickstart upgrade order, checks manual rows 1–24 with invented profiles and records SC-002
   with `src/scripts/profile_analysis_check.py`
 - [ ] T026 After the owner's confirmation: push and open the PR. After the merge and the owner's confirmation: annotated tag
