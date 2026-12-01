@@ -13,15 +13,16 @@ The latest successful analysis; at most one per profile (FR-012).
 | `profile_id` | integer | PK |
 | `made_at` | timestamptz | not null; when the run finished |
 | `fingerprint` | char(64) | not null; SHA-256 hex of the analysed student data (research R3) |
-| `notes` | jsonb | not null; 0..3 of `{"field": VacancyField, "shown": str \| null, "missing": str \| null}` (each ≤ 80), in the order of the fields looked for at the time |
-| `strengths` | jsonb | not null; 1..5 of `{"title" ≤ 60, "reason" ≤ 160}` |
-| `improvements` | jsonb | not null; 1..5 of `{"id", "kind": "skill" \| "profile", "title" ≤ 60, "reason" ≤ 160, "section": AnalysisSection \| null, "skill": str ≤ 40 \| null}` |
+| `notes` | jsonb | not null; 0..3 of `{"field": VacancyField, "shown": str \| null, "missing": str \| null}` (each ≤ 80 for new results), in the order of the fields looked for at the time |
+| `strengths` | jsonb | not null; 1..5 of `{"title" ≤ 60, "evidence" ≤ 160}` |
+| `improvements` | jsonb | not null; 1..5 of `{"id", "kind": "skill" \| "profile", "section": AnalysisSection \| null, "skill": str ≤ 40 \| null, "priority": "high" \| "medium" \| "low", "title" ≤ 60, "evidence": str ≤ 160 \| null, "issue" ≤ 160, "reason" ≤ 160, "action" ≤ 200, "example": str ≤ 240 \| null}` |
 | `hidden` | jsonb | not null, default `[]`; ids from `improvements` the student hid (research R11) |
 
 `AnalysisSection` = `about | projects | languages | studies | looking_for`. `id` is `s1`…`s5` (research R6).
 Checks: `jsonb_array_length(strengths) BETWEEN 1 AND 5`, same for `improvements`, `jsonb_array_length(notes) <= 3`,
 `jsonb_array_length(hidden) <= 5`. Element rules are enforced by the application (research R6). No input data, no summary and
-no raw answer are stored.
+no raw answer are stored. New steps are stored in descending priority order. Legacy rows are projected on read
+without rewriting stored JSON (research R6).
 
 ## `profile_analysis_runs`
 | Column | Type | Rules |

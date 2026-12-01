@@ -3,13 +3,13 @@ from sqlalchemy import delete
 
 from src.student_skills.models import StudentSkill
 from tests.profile_analysis.conftest import BASE, error, reply, run_once
-from tests.profile_analysis.test_client import ARGUMENTS
+from tests.profile_analysis.test_client import ARGUMENTS, PROFILE_STEP
 
 
 async def test_hide_unhide_last_write_wins_and_update_resets(analyst, runner):
     runner.handler = lambda _: reply(ARGUMENTS | {'improvements': [
         *ARGUMENTS['improvements'],
-        {'kind': 'profile', 'title': 'Describe your work', 'reason': 'Your About is empty.', 'section': 'about'},
+        PROFILE_STEP | {'title': 'Describe your work', 'issue': 'Your About is empty.', 'section': 'about'},
     ]})
     _, state = await run_once(analyst, runner)
     first = state['analysis']['made_at']

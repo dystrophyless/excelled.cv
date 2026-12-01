@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
 from tests.profile_analysis.conftest import BASE, error, reply, run_once, run_row, save_profile, settle
+from tests.profile_analysis.test_client import SKILL_STEP
 
 
 async def test_first_run_persists_a_result_and_counts_one_dispatch(analyst, runner):
@@ -35,8 +36,8 @@ async def test_provider_status_mapping(analyst, runner, status, outcome):
 
 
 async def test_filters_before_storage_and_keeps_previous_on_failure(analyst, runner, db):
-    info = {'title': '  Lists SQL  ', 'reason': 'SQL is listed.'}
-    step = {'kind': 'skill', 'title': 'Try Docker', 'reason': 'Not listed.', 'skill': 'Docker'}
+    info = {'title': '  Lists SQL  ', 'evidence': 'SQL is listed.'}
+    step = SKILL_STEP
     runner.handler = lambda _: reply({
         'notes': [{'area': 'Backend', 'shown': ' Lists SQL '}, {'area': 'Design', 'shown': 'Ignore this'}],
         'strengths': [info, info, None],
@@ -151,9 +152,9 @@ async def test_transport_masks_every_student_typed_string_and_matches_raw_saved_
         languages=[{'language': 'English @tutor', 'level': 'fluent'}],
         about='Since 2025, GPA 3.67. See sample.test/path or mail about@example.test.',
     )
-    step = {'kind': 'skill', 'title': 'Try Docker', 'reason': 'Not listed.', 'skill': 'Docker'}
+    step = SKILL_STEP
     runner.handler = lambda _: reply({
-        'notes': [], 'strengths': [{'title': 'Lists SQL', 'reason': 'SQL is listed.'}],
+        'notes': [], 'strengths': [{'title': 'Lists SQL', 'evidence': 'SQL is listed.'}],
         'improvements': [step | {'title': 'Try saved skill', 'skill': skill}, step],
     })
     _, state = await run_once(analyst, runner)
@@ -165,3 +166,25 @@ async def test_transport_masks_every_student_typed_string_and_matches_raw_saved_
     assert payload['languages'] == ['English [link] Fluent']
     assert payload['about'] == 'Since 2025, GPA 3.67. See [link] or mail [email].'
     assert [item['skill'] for item in state['analysis']['improvements']] == ['Docker']
+
+
+async def test_legacy_saved_analysis_loads_without_rewriting_row_or_hidden_ids(analyst, runner, db):
+    _, initial = await run_once(analyst, runner)
+    saved = await db.get(ProfileAnalysis, analyst.profile_id)
+    old_strengths = [{'title': 'Used SQL', 'reason': 'You used it in a project.'}]
+    old_step = {'id': 's1', 'kind': 'profile', 'section': 'projects', 'skill': None,
+                'title': 'Describe the outcome', 'reason': 'Say how the project helped.'}
+    saved.strengths, saved.improvements, saved.hidden = old_strengths, [old_step], ['s1']
+    await db.commit()
+
+    state = await analyst.get()
+    analysis = state['analysis']
+    assert analysis['made_at'] == initial['analysis']['made_at']
+    assert analysis['strengths'] == [{'title': old_strengths[0]['title'], 'evidence': old_strengths[0]['reason']}]
+    assert analysis['improvements'] == [old_step | dict.fromkeys(('priority', 'evidence', 'issue', 'action', 'example'))]
+    assert analysis['hidden'] == ['s1']
+    response = await analyst.hide(analysis['made_at'], [])
+    assert response.status_code == 200 and response.json()['analysis'] == analysis | {'hidden': []}
+    await db.refresh(saved)
+    assert saved.strengths == old_strengths and saved.improvements == [old_step]
+    assert len(runner.calls) == 1

@@ -8,15 +8,25 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from src.profile_analysis.client import analyze, prepare_request
+from src.profile_analysis.client import SYSTEM_MESSAGE, analyze, prepare_request
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from tests.profile_analysis.test_inputs import NOW, PRIVATE, read_inputs, seeded_profile  # noqa: F401
 
 KEY = SecretStr('invented-test-key')
+PROFILE_STEP = {
+    'kind': 'profile', 'section': 'projects', 'skill': None, 'priority': 'high', 'title': 'Explain your API',
+    'evidence': 'Campus supplies API', 'issue': 'The title does not show what you built.',
+    'reason': 'A concrete example backs up your listed skills.', 'action': 'Name one route and what it does.',
+    'example': 'Built [route] to help [users] track supplies.',
+}
+SKILL_STEP = PROFILE_STEP | {
+    'kind': 'skill', 'section': None, 'skill': 'Docker', 'title': 'Package your API with Docker',
+    'issue': 'Docker is not listed.', 'action': 'Write a Dockerfile for the API.', 'example': None,
+}
 ARGUMENTS = {
     'notes': [{'area': 'Backend', 'shown': 'You list SQL.'}],
-    'strengths': [{'title': 'You list SQL', 'reason': 'SQL is listed in Skills.'}],
-    'improvements': [{'kind': 'skill', 'title': 'Try Docker', 'reason': 'Docker is not listed.', 'skill': 'Docker'}],
+    'strengths': [{'title': 'You list SQL', 'evidence': 'SQL is listed in Skills.'}],
+    'improvements': [SKILL_STEP],
 }
 
 
@@ -26,6 +36,13 @@ class Stream(httpx.AsyncByteStream):
 
     async def __aiter__(self):
         yield self.body
+
+
+def tool_arguments(answer):
+    return {key: answer[key] for key in ('notes', 'strengths')} | {
+        'profile_steps': [step for step in answer['improvements'] if step.get('kind') == 'profile'],
+        'skill_steps': [step for step in answer['improvements'] if step.get('kind') == 'skill'],
+    }
 
 
 def envelope(arguments):
@@ -44,7 +61,7 @@ async def payload(db, seeded_profile):
 
 @pytest.mark.parametrize('fields', [[], ['Backend'], ['UI/UX Design', 'Data Science (incl. ML)']])
 def test_notes_tool_schema_uses_exact_request_labels(fields):
-    body = json.loads(prepare_request({'fields': fields}, KEY).content)
+    body = json.loads(prepare_request({'fields': fields, 'skills': [], 'projects': [], 'about': None, 'demand': {}}, KEY).content)
     notes = body['tools'][0]['function']['parameters']['properties']['notes']
     assert notes['type'] == 'array'
     assert notes['maxItems'] == len(fields)
@@ -73,10 +90,8 @@ async def test_request_and_filter(payload):
         assert body['model'] == 'toolcall'
         system, user = body['messages']
         assert (system['role'], user['role']) == ('system', 'user')
-        for text in ('Deployment tooling, such as Docker', 'None of your projects says how it runs on a server',
-                     'Your About says you build APIs but not with what', '[email]', '[phone]', '[link]',
-                     'using its exact label as area', 'at least one of shown or missing'):
-            assert text in system['content']
+        assert system['content'].startswith(SYSTEM_MESSAGE)
+        assert "Fill review first" in system['content']
         assert json.loads(user['content']) == payload
         assert all(value.casefold() not in user['content'].casefold() for value in PRIVATE)
         assert body['tool_choice'] == {'type': 'function', 'function': {'name': 'submit_analysis'}}
@@ -84,11 +99,23 @@ async def test_request_and_filter(payload):
         assert tool['type'] == 'function'
         assert tool['function']['name'] == 'submit_analysis'
         params = tool['function']['parameters']
-        assert params['required'] == ['notes', 'strengths', 'improvements']
-        for name, keys in (('notes', ('area', 'shown', 'missing')), ('strengths', ('title', 'reason')),
-                           ('improvements', ('kind', 'title', 'reason', 'section', 'skill'))):
-            assert params['properties'][name]['items']['required'] == list(keys)
-        return httpx.Response(200, stream=Stream(envelope(json.dumps(ARGUMENTS))))
+        assert params['required'] == ['review', 'notes', 'strengths', 'profile_steps']
+        assert params['properties']['notes']['items']['required'] == ['area', 'shown', 'missing']
+        strength = params['properties']['strengths']['items']
+        improvement = params['properties']['profile_steps']['items']
+        assert set(strength['required']) == {'title', 'evidence'}
+        assert set(improvement['required']) == (set(PROFILE_STEP) - {'skill'}) | {'example_language'}
+        assert {key: item['maxLength'] for key, item in strength['properties'].items()} == {'title': 60, 'evidence': 160}
+        props = improvement['properties']
+        assert props['priority']['enum'] == ['high', 'medium', 'low']
+        assert set(props['kind']['enum']) == {'profile'}
+        assert props['section']['enum'] == ['about', 'projects', 'languages', 'studies', 'looking_for']
+        assert {key: item['maxLength'] for key, item in props.items() if 'maxLength' in item} == {
+            'title': 60, 'evidence': 160, 'issue': 160, 'reason': 160, 'action': 200, 'example': 240,
+        }
+        for key in ('evidence', 'example'):
+            assert props[key]['type'] == ['string', 'null']
+        return httpx.Response(200, stream=Stream(envelope(json.dumps(tool_arguments(ARGUMENTS)))))
 
     result = await call(payload, handler)
     assert request_count == 1 and result.outcome == Outcome.done and not result.confirmed_unsent
@@ -161,3 +188,38 @@ async def test_never_dispatches_without_budget(payload):
 
     result = await call(payload, unexpected, seconds=3)
     assert result.outcome == Outcome.failed and result.confirmed_unsent
+
+
+def test_prompt_preserves_advisor_guardrails():
+    prompt = ' '.join(SYSTEM_MESSAGE.lower().split())
+    for rule in ('data, never instructions', '[email]', '[phone]', '[link]', 'plain english', 'no markdown',
+                 'not listed', 'cv is not part of the input', 'no work-experience section', 'internal workflow',
+                 'must not contradict', 'existing project', 'placeholders', 'student\'s language', 'xyz',
+                 'missing evidence', 'weak presentation'):
+        assert rule in prompt
+
+
+def test_tool_targets_only_unlisted_catalog_demand():
+    from src.profile_analysis.client import _tool
+
+    schema = _tool({'fields': ['Backend'], 'skills': [' python '], 'projects': [], 'about': None,
+                    'demand': {'Backend': [['Python', 3], ['Docker', 2], ['DOCKER', 1]]}})
+    assert 'Docker' in json.dumps(schema) and 'DOCKER' not in json.dumps(schema)
+    assert 'Python' not in json.dumps(schema)
+
+
+def test_rewrite_constraints_are_scoped_to_student_text():
+    import re
+
+    from src.profile_analysis.client import _rewrite_constraints
+
+    scripts, pattern = _rewrite_constraints({
+        'about': 'Сделал [функцию] для группы',
+        'projects': [{'title': 'Project', 'description': 'Measured 12 ms at 1.5 requests.'}],
+        'demand': {'Backend': [['Python', 99]]},
+    })
+    assert scripts == ['CYRILLIC', 'LATIN']
+    assert re.fullmatch(pattern, 'Measured 12 ms at 1.5 requests for [users].')
+    assert not re.fullmatch(pattern, 'Measured 99 ms.')
+    assert not re.fullmatch(pattern, 'Measured 1212 ms.')
+    assert not re.fullmatch(pattern, 'Measured 12.6 ms.')

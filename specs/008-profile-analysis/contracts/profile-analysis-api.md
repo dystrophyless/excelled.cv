@@ -16,9 +16,10 @@ State = {
     "made_at": datetime,               # identifies the analysis; not displayed
     "out_of_date": bool,
     "notes": [{"field": VacancyField, "shown": str | null, "missing": str | null}],
-    "strengths": [{"title": str, "reason": str}],
-    "improvements": [{"id": str, "kind": "skill" | "profile", "title": str, "reason": str,
-                      "section": Section | null, "skill": str | null}],
+    "strengths": [{"title": str, "evidence": str}],
+    "improvements": [{"id": str, "kind": "skill" | "profile", "section": Section | null, "skill": str | null,
+                      "priority": Priority | null, "title": str, "evidence": str | null, "issue": str | null,
+                      "reason": str, "action": str | null, "example": str | null}],
     "hidden": [str]                    # ids from `improvements`
   } | null,                            # always null when `complete` is false
   "run": {
@@ -32,6 +33,7 @@ State = {
   "now": datetime
 }
 Outcome = "done" | "incomplete" | "unavailable" | "failed"
+Priority = "high" | "medium" | "low"
 Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 ```
 
@@ -42,6 +44,11 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
   analysis).
 - `notes` may name a field the student no longer looks for; the page shows them as they were (the analysis is then out of
   date anyway). Limits and filtering of every list: research R6.
+
+- Notes are at most 80 characters per line for new results. Titles ≤ 60, evidence/issue/reason ≤ 160, action ≤ 200, example ≤ 240,
+  skill ≤ 40. New steps are sorted by priority and always have priority, issue and action; evidence/example may be null.
+  For legacy analyses, priority/evidence/issue/action/example are null on steps; show their `reason` as the original
+  explanation. Legacy strengths expose their old `reason` as `evidence`. No change to step IDs or hidden state. Early T031 results with 100-character notes remain readable.
 
 | Method | Path | Body | Success |
 |---|---|---|---|

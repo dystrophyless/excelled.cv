@@ -412,5 +412,373 @@
         ]
       ]
     }
+  },
+  {
+    "id": "web-bot-feature-list",
+    "university": "Example Valley Technical College",
+    "degree": "bachelor",
+    "major": "Software Engineering",
+    "study_year": 2,
+    "gpa": null,
+    "fields": [
+      "backend",
+      "frontend"
+    ],
+    "position_types": [
+      "internship"
+    ],
+    "skills": [
+      "Python",
+      "FastAPI",
+      "PostgreSQL",
+      "React",
+      "TypeScript"
+    ],
+    "projects": [
+      {
+        "title": "Campus club bot",
+        "description": "Сделал Telegram-бота: регистрация на встречи, напоминания, сохранение записей в PostgreSQL, API на FastAPI. Добавил панель на React и TypeScript для просмотра записей."
+      }
+    ],
+    "languages": [
+      [
+        "Russian",
+        "fluent"
+      ]
+    ],
+    "about": "Учусь на втором курсе. Пишу на Python и TypeScript.",
+    "graduated": false,
+    "demand": {
+      "backend": [
+        [
+          "Python",
+          8
+        ],
+        [
+          "Docker",
+          6
+        ],
+        [
+          "pytest",
+          5
+        ],
+        [
+          "Kubernetes",
+          3
+        ],
+        [
+          "Terraform",
+          2
+        ]
+      ],
+      "frontend": [
+        [
+          "React",
+          7
+        ],
+        [
+          "TypeScript",
+          6
+        ],
+        [
+          "Accessibility",
+          4
+        ],
+        [
+          "Frontend testing",
+          3
+        ]
+      ]
+    }
+  },
+  {
+    "id": "opus-fullstack-bot",
+    "university": "Example State University",
+    "degree": "bachelor",
+    "major": "Computer Science",
+    "study_year": 3,
+    "gpa": null,
+    "graduated": false,
+    "fields": [
+      "backend",
+      "frontend"
+    ],
+    "position_types": [
+      "internship"
+    ],
+    "skills": [
+      "Python",
+      "FastAPI",
+      "PostgreSQL",
+      "React",
+      "TypeScript"
+    ],
+    "projects": [
+      {
+        "title": "Telegram-бот для записи в спортзал",
+        "description": "Функции: регистрация пользователей, запись на тренировки, напоминания, отмена записи, админ-панель на React и TypeScript, хранение данных в PostgreSQL, API на FastAPI."
+      }
+    ],
+    "languages": [
+      [
+        "Russian",
+        "native"
+      ],
+      [
+        "English",
+        "intermediate"
+      ]
+    ],
+    "about": "Backend and frontend developer.",
+    "demand": {
+      "backend": [
+        [
+          "Python",
+          9
+        ],
+        [
+          "PostgreSQL",
+          7
+        ],
+        [
+          "Docker",
+          6
+        ],
+        [
+          "REST APIs",
+          6
+        ],
+        [
+          "Git",
+          5
+        ],
+        [
+          "pytest",
+          4
+        ],
+        [
+          "Redis",
+          3
+        ],
+        [
+          "Kubernetes",
+          3
+        ],
+        [
+          "Terraform",
+          2
+        ]
+      ],
+      "frontend": [
+        [
+          "JavaScript",
+          8
+        ],
+        [
+          "React",
+          8
+        ],
+        [
+          "TypeScript",
+          7
+        ],
+        [
+          "HTML",
+          6
+        ],
+        [
+          "CSS",
+          6
+        ],
+        [
+          "Jest",
+          3
+        ],
+        [
+          "Next.js",
+          3
+        ],
+        [
+          "GraphQL",
+          2
+        ]
+      ]
+    }
+  },
+  {
+    "id": "opus-research-ru",
+    "university": "Example Tech Institute",
+    "degree": "master",
+    "major": "Applied Mathematics",
+    "study_year": 1,
+    "gpa": "3.70",
+    "graduated": false,
+    "fields": [
+      "data_science"
+    ],
+    "position_types": [
+      "research",
+      "internship"
+    ],
+    "skills": [
+      "Python",
+      "PyTorch",
+      "Hugging Face",
+      "pandas",
+      "Git"
+    ],
+    "projects": [
+      {
+        "title": "Классификация отзывов",
+        "description": "Дообучил BERT на отзывах о курсах, сделал предобработку текста и подбор гиперпараметров. Выступил на студенческой конференции."
+      }
+    ],
+    "languages": [
+      [
+        "Russian",
+        "native"
+      ],
+      [
+        "English",
+        "intermediate"
+      ]
+    ],
+    "about": "Магистрант, интересуюсь NLP.",
+    "demand": {
+      "data_science": [
+        [
+          "Python",
+          7
+        ],
+        [
+          "Machine learning",
+          6
+        ],
+        [
+          "PyTorch",
+          5
+        ],
+        [
+          "SQL",
+          4
+        ],
+        [
+          "Statistics",
+          3
+        ],
+        [
+          "MLOps",
+          2
+        ]
+      ]
+    }
+  },
+  {
+    "id": "max-text-part-time",
+    "university": "Astana IT University",
+    "degree": "bachelor",
+    "major": "Software Engineering",
+    "study_year": 3,
+    "gpa": "3.60",
+    "fields": [
+      "backend"
+    ],
+    "position_types": [
+      "part_time"
+    ],
+    "skills": [
+      "Python",
+      "FastAPI",
+      "PostgreSQL",
+      "Git",
+      "REST APIs",
+      "SQL"
+    ],
+    "projects": [
+      {
+        "title": "Invented lab project 0",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 1",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 2",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 3",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 4",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 5",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 6",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 7",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 8",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      },
+      {
+        "title": "Invented lab project 9",
+        "description": "Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requests. PostgreSQL stores records. Team notes cover internship practice and classroom workflows. Built a FastAPI endpoint for classroom supply requ"
+      }
+    ],
+    "languages": [
+      [
+        "English",
+        "intermediate"
+      ],
+      [
+        "Kazakh",
+        "fluent"
+      ],
+      [
+        "Russian",
+        "fluent"
+      ]
+    ],
+    "about": "I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student seeking part-time backend work. I build small classroom tools and want to explain the value of what I build. I am a student s",
+    "graduated": false,
+    "demand": {
+      "backend": [
+        [
+          "Python",
+          9
+        ],
+        [
+          "SQL",
+          8
+        ],
+        [
+          "Docker",
+          6
+        ],
+        [
+          "Git",
+          6
+        ],
+        [
+          "Kubernetes",
+          3
+        ],
+        [
+          "Redis",
+          3
+        ]
+      ]
+    }
   }
 ]

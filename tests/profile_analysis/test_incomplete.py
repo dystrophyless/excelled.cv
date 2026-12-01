@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
 from tests.profile_analysis.conftest import BASE, PROJECT, SKILLS, error, reply, run_once, save_profile, save_skills
-from tests.profile_analysis.test_client import ARGUMENTS
+from tests.profile_analysis.test_client import ARGUMENTS, PROFILE_STEP
 
 
 @pytest.mark.parametrize('has_saved', [False, True])
@@ -75,8 +75,7 @@ async def test_removing_last_project_withholds_saved_analysis_until_restored(ana
 
 async def test_no_fields_drops_notes_and_looking_for_step_but_keeps_usable_answer(analyst, runner):
     await save_profile(analyst, looking_for_fields=[])
-    profile_step = {'kind': 'profile', 'title': 'Choose fields', 'reason': 'No fields are listed.',
-                    'section': 'looking_for', 'skill': None}
+    profile_step = PROFILE_STEP | {'title': 'Choose fields', 'issue': 'No fields are listed.', 'section': 'looking_for'}
     arguments = ARGUMENTS | {'improvements': [profile_step, *ARGUMENTS['improvements']]}
     runner.handler = lambda _: reply(arguments)
 

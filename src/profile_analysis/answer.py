@@ -11,7 +11,10 @@ SECTIONS = ('about', 'projects', 'languages', 'studies', 'looking_for')
 _FIELD_KEYS = {LABELS[field]: field.value for field in ACCEPTED_FIELDS}
 _FIELD_RAW_LIMIT = 4 * max(len(name) for pair in _FIELD_KEYS.items() for name in pair)
 _KINDS = ('skill', 'profile')
-_LISTS = ('notes', 'strengths', 'improvements')
+PRIORITIES = ('high', 'medium', 'low')
+_REQUIRED_STEP_TEXT = {'title': 60, 'issue': 160, 'reason': 160, 'action': 200}
+_OPTIONAL_STEP_TEXT = {'evidence': 160, 'example': 240}
+_LISTS = ('notes', 'strengths', 'profile_steps')
 
 
 class InvalidAnswer(ValueError):
@@ -46,12 +49,22 @@ def _text(value: object, limit: int, *, shorten: bool = True) -> str | None:
     return cleaned[:boundary if boundary != -1 else limit - 1] + '…'
 
 
-def _title_reason(item: object) -> dict[str, str] | None:
-    if isinstance(item, dict):
-        title, reason = _text(item.get('title'), 60), _text(item.get('reason'), 160)
-        if title is not None and reason is not None:
-            return {'title': title, 'reason': reason}
-    return None
+def _step_text(item: dict) -> dict[str, str | None] | None:
+    cleaned: dict[str, str | None] = {}
+    for name, limit in _REQUIRED_STEP_TEXT.items():
+        value = _text(item.get(name), limit)
+        if value is None:
+            return None
+        cleaned[name] = value
+    for name, limit in _OPTIONAL_STEP_TEXT.items():
+        if name not in item and not (name == 'example' and item.get('kind') == 'skill'):
+            return None
+        raw = item.get(name)
+        value = _text(raw, limit)
+        if raw is not None and value is None:
+            return None
+        cleaned[name] = value
+    return cleaned
 
 
 def _notes(items: list, fields: Sequence[str]) -> tuple[list[dict[str, str | None]], int]:
@@ -79,11 +92,13 @@ def _strengths(items: list) -> list[dict[str, str]]:
     result = []
     titles: set[str] = set()
     for item in items:
-        cleaned = _title_reason(item)
-        if cleaned is None or (title := cleaned['title'].casefold()) in titles:
+        if not isinstance(item, dict):
             continue
-        titles.add(title)
-        result.append(cleaned)
+        title, evidence = _text(item.get('title'), 60), _text(item.get('evidence'), 160)
+        if title is None or evidence is None or title.casefold() in titles:
+            continue
+        titles.add(title.casefold())
+        result.append({'title': title, 'evidence': evidence})
         if len(result) == 5:
             break
     return result
@@ -94,37 +109,42 @@ def _improvements(items: list, fields: Sequence[str], skills: Sequence[str]) -> 
     saved = {skill_key(normalize(skill)) for skill in skills}
     titles: set[str] = set()
     targets: set[tuple[str, str]] = set()
-    for item in items:
-        cleaned = _title_reason(item)
+    # Visit priorities in order before deduping and capping, preserving provider order within a priority.
+    ordered = ((priority, item) for priority in PRIORITIES for item in items
+               if isinstance(item, dict) and item.get('priority') == priority)
+    for priority, item in ordered:
+        cleaned = _step_text(item)
         if cleaned is None:
             continue
         kind, raw_section, raw_skill = item.get('kind'), item.get('section'), item.get('skill')
         # Enum tokens use exact string comparisons, never normalization or case-folding.
         if not isinstance(kind, str) or kind not in _KINDS:
             continue
-        if raw_section is not None and not isinstance(raw_section, str):
+        if raw_section is not None and (not isinstance(raw_section, str) or raw_section not in SECTIONS):
             continue
         skill = _text(raw_skill, 40, shorten=False)
         if raw_skill is not None and skill is None:
             continue
-        if kind == 'skill' and skill is not None:
+        if kind == 'skill' and skill is not None and raw_section is None and cleaned['example'] is None:
             section = None
             target = (kind, skill_key(skill))
             if target[1] in saved:
                 continue
-        elif kind == 'profile' and raw_section in SECTIONS:
+        elif kind == 'profile' and raw_section in SECTIONS and raw_skill is None:
             section, skill = raw_section, None
             if section == 'looking_for' and not fields:
                 continue
             target = (kind, section)
         else:
             continue
-        title = cleaned['title'].casefold()
-        if title in titles or target in targets:
+        title = cleaned['title']
+        assert title is not None  # Required by _step_text.
+        if title.casefold() in titles or target in targets:
             continue
-        titles.add(title)
+        titles.add(title.casefold())
         targets.add(target)
-        result.append({'id': f's{len(result) + 1}', 'kind': kind, **cleaned, 'section': section, 'skill': skill})
+        result.append({'id': f's{len(result) + 1}', 'kind': kind, 'section': section, 'skill': skill,
+                       'priority': priority, **cleaned})
         if len(result) == 5:
             break
     return result
@@ -145,8 +165,15 @@ def parse_answer(arguments: str, *, fields: Sequence[str], skills: Sequence[str]
         raise InvalidAnswer('invalid arguments envelope')
     notes, dropped_notes = _notes(data['notes'], fields)
     strengths = _strengths(data['strengths'])
-    improvements = _improvements(data['improvements'], fields, skills)
+    skill_steps = data.get('skill_steps', [])
+    if not isinstance(skill_steps, list):
+        raise InvalidAnswer('invalid arguments envelope')
+    profile_steps = data['profile_steps']
+    steps = [item for kind, bucket in (('profile', profile_steps), ('skill', skill_steps))
+             for item in bucket if isinstance(item, dict) and item.get('kind') == kind]
+    improvements = _improvements(steps, fields, skills)
     if not strengths or not improvements:
         raise InvalidAnswer('no usable analysis')
-    dropped = (dropped_notes, len(data['strengths']) - len(strengths), len(data['improvements']) - len(improvements))
+    dropped = (dropped_notes, len(data['strengths']) - len(strengths),
+               len(profile_steps) + len(skill_steps) - len(improvements))
     return AnalysisAnswer(notes, strengths, improvements, dropped)

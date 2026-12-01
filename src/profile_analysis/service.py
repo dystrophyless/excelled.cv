@@ -182,7 +182,7 @@ class ProfileAnalysisService:
                 inputs = await read_inputs(db, job.profile_id, now)
                 if inputs is not None:
                     try:
-                        request = client.prepare_request(inputs.payload, key)
+                        request = client.prepare_request(inputs.payload, key, saved_skills=inputs.raw_skills)
                     except (ValueError, TypeError) as exc:
                         _LOG.warning('Profile analysis %s request rejected: %s', job.id, type(exc).__name__)
                 # Allowance excludes this unclaimed run. Its dispatch would consume one slot.

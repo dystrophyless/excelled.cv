@@ -34,7 +34,7 @@ async def main() -> int:
         )
         deadline = datetime.now(UTC) + timedelta(seconds=60)
         result = await analyze(
-            prepare_request(inputs.payload, key), deadline, fields=inputs.payload['fields'], skills=inputs.raw_skills,
+            prepare_request(inputs.payload, key, saved_skills=inputs.raw_skills), deadline, fields=inputs.payload['fields'], skills=inputs.raw_skills,
         )
         print(f"\n{profile['id']}: {result.outcome}", flush=True)
         if result.outcome is not ProfileAnalysisOutcome.done:
@@ -42,12 +42,9 @@ async def main() -> int:
         answer = result.answer
         if answer is None:
             continue
-        for note in answer.notes:
-            print(f"  {note['field']}: shown={note['shown']!r}, missing={note['missing']!r}")
-        for strength in answer.strengths:
-            print(f"  Strength: {strength['title']} — {strength['reason']}")
-        for step in answer.improvements:
-            print(f"  {step['id']} ({step['skill'] or step['section']}): {step['title']} — {step['reason']}")
+        print(json.dumps({'notes': answer.notes, 'strengths': answer.strengths,
+                          'improvements': answer.improvements, 'dropped': answer.dropped},
+                         indent=2, ensure_ascii=False))
     return 0 if all_done else 1
 
 

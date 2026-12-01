@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, field_serializer
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, field_serializer, model_validator
 
 from src.catalog.enums import VacancyField
 from src.profile_analysis.models import ProfileAnalysisOutcome
@@ -38,20 +38,42 @@ class HiddenIn(MutationIn):
 
 class NoteOut(BaseModel):
     field: VacancyField
-    shown: str | None
-    missing: str | None
+    shown: str | None = Field(max_length=100, json_schema_extra={'maxLength': 80})
+    missing: str | None = Field(max_length=100, json_schema_extra={'maxLength': 80})
 
 
 class StrengthOut(BaseModel):
-    title: str
-    reason: str
+    title: str = Field(max_length=60)
+    evidence: str = Field(max_length=160)
+
+    @model_validator(mode='before')
+    @classmethod
+    def read_legacy_strength(cls, value: object) -> object:
+        if isinstance(value, dict) and 'evidence' not in value and 'reason' in value:
+            return value | {'evidence': value['reason']}
+        return value
 
 
-class ImprovementOut(StrengthOut):
+class ImprovementOut(BaseModel):
     id: str
     kind: Literal['skill', 'profile']
     section: Literal['about', 'projects', 'languages', 'studies', 'looking_for'] | None
-    skill: str | None
+    skill: str | None = Field(max_length=40)
+    priority: Literal['high', 'medium', 'low'] | None
+    title: str = Field(max_length=60)
+    evidence: str | None = Field(max_length=160)
+    issue: str | None = Field(max_length=160)
+    reason: str = Field(max_length=160)
+    action: str | None = Field(max_length=200)
+    example: str | None = Field(max_length=240)
+
+    @model_validator(mode='before')
+    @classmethod
+    def read_legacy_step(cls, value: object) -> object:
+        new_fields = ('priority', 'evidence', 'issue', 'action', 'example')
+        if isinstance(value, dict) and 'reason' in value and all(key not in value for key in new_fields):
+            return value | dict.fromkeys(new_fields)
+        return value
 
 
 class AnalysisOut(BaseModel):

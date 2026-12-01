@@ -5,12 +5,15 @@ import pytest
 from src.profile_analysis import answer as module
 from src.profile_analysis.answer import InvalidAnswer, parse_answer
 
-STRENGTH = {'title': 'You built a bot', 'reason': 'Your project used Python.'}
-STEP = {'title': 'Describe the result', 'reason': 'Say how many people used it.', 'kind': 'profile', 'section': 'projects'}
+STRENGTH = {'title': 'You built a bot', 'evidence': 'Your project used Python.'}
+STEP = {'title': 'Describe the result', 'reason': 'It shows the result.', 'kind': 'profile',
+        'section': 'projects', 'skill': None, 'priority': 'high', 'evidence': None,
+        'issue': 'No outcome is described.', 'action': 'Say what changed.', 'example': None}
 
 
 def parse(*, notes=(), strengths=(STRENGTH,), improvements=(STEP,), fields=(), skills=()):
-    return parse_answer(json.dumps({'notes': list(notes), 'strengths': list(strengths), 'improvements': list(improvements)}),
+    return parse_answer(json.dumps({'notes': list(notes), 'strengths': list(strengths), 'profile_steps': [i for i in improvements if not isinstance(i, dict) or i.get('kind') != 'skill'],
+                                    'skill_steps': [i for i in improvements if isinstance(i, dict) and i.get('kind') == 'skill']}),
                         fields=fields, skills=skills)
 
 
@@ -30,18 +33,18 @@ def test_both_strength_and_step_required(strengths, steps):
 
 
 def skill(name, title):
-    return {'kind': 'skill', 'skill': name, 'title': title, 'reason': 'Try it in a project.'}
+    return STEP | {'kind': 'skill', 'section': None, 'skill': name, 'title': title}
 
 
 def test_limits_and_types():
-    strength = {'title': 'a' * 60, 'reason': 'b' * 160}
+    strength = {'title': 'a' * 60, 'evidence': 'b' * 160}
     step = skill('c' * 40, 'd' * 60) | {'reason': 'e' * 160, 'section': None}
     answer = parse(
         fields=['Backend', 'Frontend', 'Mobile'],
         notes=[{'area': 'Backend', 'shown': 'f' * 80, 'missing': 'g' * 321},
                {'area': 'Frontend', 'shown': 2, 'missing': ' \t​'}],
         strengths=[0, strength | {'title': 1}, strength | {'title': ' '}, strength | {'title': 'x' * 241},
-                   strength | {'reason': 'x' * 641}, strength],
+                   strength | {'evidence': 'x' * 641}, strength],
         improvements=[False, step | {'kind': 1}, step | {'section': []}, step | {'skill': 'c' * 41},
                       step | {'reason': 'x' * 641}, step | {'title': 'x' * 241}, step | {'reason': ' '}, step],
     )
@@ -59,10 +62,10 @@ def test_filter_normalize_dedupe_and_cap():
     second = skill(' Docker   Compose ', 'Learn Docker Compose')
     later = [skill(f'Tool {i}', f'Learn tool {i}') for i in range(6)]
     answer = parse(
-        strengths=[STRENGTH, STRENGTH | {'title': 'YOU BUILT A BOT', 'reason': 'Duplicate'},
+        strengths=[STRENGTH, STRENGTH | {'title': 'YOU BUILT A BOT', 'evidence': 'Duplicate'},
                    *(STRENGTH | {'title': f'Other {i}'} for i in range(6))],
         skills=['NODE.JS'],
-        improvements=[{'kind': 'skill', 'title': 'No target', 'reason': 'No target'},
+        improvements=[{'kind': 'skill', 'title': 'No target', 'evidence': 'No target'},
                       STEP | {'section': None}, STEP | {'section': 'looking_for'},
                       skill(' node.js ', 'Already listed'), first, second,
                       STEP | {'title': 'Duplicate section'}, skill('docker compose', 'Duplicate skill'),
@@ -71,7 +74,7 @@ def test_filter_normalize_dedupe_and_cap():
     assert answer.notes == []
     assert answer.strengths == [STRENGTH, *(STRENGTH | {'title': f'Other {i}'} for i in range(4))]
     assert answer.improvements == [
-        {'id': 's1', 'kind': 'profile', 'title': 'Café result', 'reason': STEP['reason'], 'skill': None, 'section': 'projects'},
+        STEP | {'id': 's1', 'title': 'Café result'},
         second | {'id': 's2', 'skill': 'Docker Compose', 'section': None},
         *(item | {'id': f's{i}', 'section': None} for i, item in enumerate(later[:3], 3)),
     ]
@@ -116,7 +119,7 @@ def test_overlong_raw_values_are_dropped_before_normalization(monkeypatch):
         notes=[{'area': oversized}, {'area': 'Backend', 'shown': oversized, 'missing': padded},
                {'area': 'Frontend', 'shown': padded, 'missing': oversized}],
         fields=['Backend', 'Frontend'],
-        strengths=[STRENGTH | {'title': oversized}, STRENGTH | {'reason': oversized}, STRENGTH],
+        strengths=[STRENGTH | {'title': oversized}, STRENGTH | {'evidence': oversized}, STRENGTH],
         improvements=[STEP | {'kind': oversized}, STEP | {'section': oversized},
                       STEP | {'title': oversized}, STEP | {'reason': oversized},
                       skill(oversized, 'Try another skill'), STEP],
@@ -172,19 +175,19 @@ def test_over_limit_text_is_shortened_at_word_boundaries(multiple):
     reason, short_reason = lines(160)
     line, short_line = lines(80)
     result = parse(fields=['Backend'], notes=[{'area': 'Backend', 'shown': line}],
-                   strengths=[{'title': title, 'reason': reason}],
+                   strengths=[{'title': title, 'evidence': reason}],
                    improvements=[STEP | {'title': title, 'reason': reason}])
     assert result.notes == [{'field': 'backend', 'shown': short_line, 'missing': None}]
-    assert result.strengths == [{'title': short_title, 'reason': short_reason}]
+    assert result.strengths == [{'title': short_title, 'evidence': short_reason}]
     assert result.improvements[0]['title'] == short_title and result.improvements[0]['reason'] == short_reason
     assert (len(short_title), len(short_reason), len(short_line)) == (60, 160, 80)
 
 
 def test_overlong_first_word_is_cut_to_make_room_for_ellipsis():
     result = parse(fields=['Backend'], notes=[{'area': 'Backend', 'missing': 'c' * 81}],
-                   strengths=[{'title': 'a' * 61 + ' next', 'reason': 'b' * 161}])
+                   strengths=[{'title': 'a' * 61 + ' next', 'evidence': 'b' * 161}])
     assert result.notes[0]['missing'] == 'c' * 79 + '…'
-    assert result.strengths == [{'title': 'a' * 59 + '…', 'reason': 'b' * 159 + '…'}]
+    assert result.strengths == [{'title': 'a' * 59 + '…', 'evidence': 'b' * 159 + '…'}]
 
 
 def test_titles_are_deduplicated_after_shortening_in_both_lists():
@@ -196,3 +199,50 @@ def test_titles_are_deduplicated_after_shortening_in_both_lists():
     assert [item['title'] for item in result.strengths] == [prefix.rstrip() + '…']
     assert [item['title'] for item in result.improvements] == [prefix.rstrip() + '…']
     assert result.dropped == (0, 1, 1)
+
+
+def test_new_advisor_steps_are_ordered_and_keep_evidence():
+    strength = {'title': 'Built a bot', 'evidence': 'Your bot stores registrations in PostgreSQL.'}
+    step = {'kind': 'profile', 'section': 'projects', 'skill': None, 'priority': 'high', 'title': 'Explain your bot',
+            'evidence': 'Stores registrations', 'issue': 'No outcome is described.', 'reason': 'It shows impact.',
+            'action': 'Say who used it to register.', 'example': 'Helped [users] register for [events].'}
+    low = step | {'title': 'Explain what you build', 'section': 'about', 'priority': 'low',
+                  'evidence': None, 'example': None}
+    result = parse(fields=['Backend'], notes=[{'area': 'Backend', 'shown': 'a' * 80}],
+                   strengths=[strength], improvements=[low, step])
+    assert result.notes[0]['shown'] == 'a' * 80
+    assert result.strengths == [strength]
+    assert result.improvements == [step | {'id': 's1'}, low | {'id': 's2'}]
+
+
+@pytest.mark.parametrize('key, value', [
+    ('priority', 'HIGH'), ('priority', {}), ('issue', None), ('action', []), ('evidence', 123), ('example', False),
+    ('action', 'x' * 801), ('example', 'x' * 961),
+])
+def test_malformed_new_step_is_not_stored(key, value):
+    result = parse(improvements=[STEP | {key: value}, STEP])
+    assert result.improvements == [STEP | {'id': 's1'}]
+    assert result.dropped == (0, 0, 1)
+
+
+@pytest.mark.parametrize('key', ['priority', 'issue', 'action', 'evidence', 'example'])
+def test_missing_new_step_keys_are_not_accepted_from_the_tool(key):
+    with pytest.raises(InvalidAnswer):
+        parse(improvements=[{name: value for name, value in STEP.items() if name != key}])
+
+
+def test_priority_order_is_stable_and_applied_before_cap_and_ids():
+    result = parse(improvements=[
+        *(skill(f'Tool {i}', f'Try tool {i}') | {'priority': 'low'} for i in range(5)),
+        STEP | {'priority': 'medium'}, skill('Docker', 'Package your API'), skill('pytest', 'Test your API'),
+    ])
+    assert [(item['id'], item['priority'], item['title']) for item in result.improvements] == [
+        ('s1', 'high', 'Package your API'), ('s2', 'high', 'Test your API'), ('s3', 'medium', STEP['title']),
+        ('s4', 'low', 'Try tool 0'), ('s5', 'low', 'Try tool 1'),
+    ]
+
+
+def test_new_text_fields_are_cleaned_and_shortened():
+    limits = {'evidence': 160, 'issue': 160, 'reason': 160, 'action': 200, 'example': 240}
+    result = parse(improvements=[STEP | {key: '  Word  ' + 'x' * limit for key, limit in limits.items()}])
+    assert {key: result.improvements[0][key] for key in limits} == dict.fromkeys(limits, 'Word…')

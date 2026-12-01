@@ -17,7 +17,7 @@ from src.profiles.models import StudentProject
 from src.skills.normalize import skill_key
 from src.student_skills.models import StudentSkill
 from tests.conftest import cookie as cookie_header
-from tests.profile_analysis.test_client import ARGUMENTS, Stream, envelope
+from tests.profile_analysis.test_client import ARGUMENTS, Stream, envelope, tool_arguments
 
 BASE = '/api/student/profile-analysis'
 SKILLS = ['Python', 'SQL', 'Git', 'FastAPI', 'PostgreSQL']
@@ -36,7 +36,7 @@ class Clock:
 
 
 def reply(arguments=ARGUMENTS):
-    return httpx.Response(200, stream=Stream(envelope(json.dumps(arguments))))
+    return httpx.Response(200, stream=Stream(envelope(json.dumps(tool_arguments(arguments)))))
 
 
 def run_row(profile_id, started_at, *, sent_at=None, finished_at=None):
