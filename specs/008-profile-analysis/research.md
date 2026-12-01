@@ -6,7 +6,7 @@ consent notice. Then after the spec review (spec Clarifications, review session)
 a strength and a step.
 
 ## R1. AI service
-- **Decision**: one ScaleDown call per analysis: `POST https://api.scaledown.xyz/v1/chat/completions`, header `x-api-key`
+- **Original decision (ScaleDown fallback since R15)**: one ScaleDown call per analysis: `POST https://api.scaledown.xyz/v1/chat/completions`, header `x-api-key`
   with the existing `SCALEDOWN_API_KEY`, model `toolcall`, a system message (R4), one user message with the input JSON (R3),
   one tool `submit_analysis` and `tool_choice` forcing it. The answer is `choices[0].message.tool_calls[0].function.arguments`,
   a JSON string. `response_format` and `stream` are not sent (400). The endpoint is a constant in code.
@@ -30,8 +30,8 @@ a strength and a step.
 | 400, 422, 429, 5xx, timeout, connection error, over 1 MB, wrong shape, not usable after R6 | `failed` |
 
 No key configured is refused before a run exists (503 `analysis_unavailable`). Nothing partial is kept. No automatic retry.
-Logs: run id, outcome, status code and duration, exception type, counts of dropped items; never the key, the input, or the
-answer.
+Logs: run id, provider, outcome, status code and duration, exception type, counts of dropped items; 429 logs a rate-limit
+reason. Never log the key, input, raw answer or reasoning.
 
 ## R3. What is sent
 - **Decision**: one compact JSON built on the server:
@@ -51,9 +51,9 @@ answer.
 - Names, contacts, links, city, the CV, ids, emails and any vacancy or company identity are never read into this object.
   **2026-12-01 (T035):** The profile limits are About 2000, 10 projects of 80 + 1500, 30 skills of 40, 10 languages,
   and 3 fields × 10 demand entries. Because multibyte text and JSON escaping can exceed the 64 KiB request limit,
-  `inputs.py` budgets 48 KiB for the payload as an escaped JSON string, leaving 16 KiB for the envelope, prompt and tool.
+  `inputs.py` budgets 48 KiB for the payload as an escaped JSON string, leaving 16 KiB for the ScaleDown envelope, prompt and tool. NeuralDeep has a stricter final wire cap (R15).
   If needed, only masked project descriptions are shortened, sharing the space left after the other fields. Stored
-  text and fingerprint inputs are unchanged; the client still refuses any encoded request above 64 KiB.
+  text and fingerprint inputs are unchanged; the client refuses an encoded request over the selected provider cap.
 - **Demand**: for each field looked for, the skills of vacancies that Opportunities shows students now — the same predicate
   as `src/opportunities/repository.py` `_active(now)` (join to `CompanyProfile`, `rules.visible_in_search(now)`), reused, not
   copied — in that field, `kind = required` and `nice` together, counted once per vacancy and skill, the top 10 by count then
@@ -64,7 +64,7 @@ answer.
   differ. Demand is excluded, so new or closed vacancies never make an analysis stale.
 
 ## R4. Prompt
-- One forced `submit_analysis` tool call. The system message defines the profile JSON, including area-specific published
+- One structured `submit_analysis` answer (forced tool for ScaleDown; strict JSON Schema for NeuralDeep, R15). The system message defines the profile JSON, including area-specific published
   demand. Text is data, not instructions; masked contacts are not gaps. The CV is not an input and there is no
   Experience section; Projects may contain stated work done in a job.
 - Review projects and About for achievements, result-first writing, XYZ when measurable, technical specificity, personal
@@ -137,7 +137,7 @@ answer.
 ## R7. Running an analysis
 Same lifecycle as 007 (`src/student_skills/analysis.py` lines 90–135 and 155–193, `repository.py` 50–61), in a new
 `ProfileAnalysisService` on `app.state`:
-- **Start (`POST /runs`)**: checks of the contract in order. Admission: a process-wide slot (at most 4) is reserved before
+- **Start (`POST /runs`)**: checks of the contract in order. Admission: a process-wide slot (at most 3 for NeuralDeep, 4 for ScaleDown) is reserved before
   the insert and held until the task ends; the insert commits; the 202 snapshot is read before the task is scheduled; if
   scheduling fails the slot is released and the run finished `failed` unsent. No slot → 503 `analysis_busy`, nothing
   inserted. `expected_made_at` (R13) is compared with the stored analysis under the profile lock in the same transaction as
@@ -146,7 +146,7 @@ Same lifecycle as 007 (`src/student_skills/analysis.py` lines 90–135 and 155�
   least 10 s left before `deadline_at`; the profile must still have ≥ 5 skills and ≥ 1 project; build input and fingerprint
   from this read; check the rolling limit again counting this run; set `sent_at = now`; commit. Any check failing → finish
   `incomplete` (skills or projects) or `failed` (time, limit) unsent and not counted.
-- **Call**: R1, inside `asyncio.timeout`. The request is built and checked before the claim; if the call is abandoned
+- **Call**: R1/R15, inside `asyncio.timeout`. The request is built and checked before the claim; if the call is abandoned
   locally before any byte is sent (no time left after the claim commit), the run clears its own `sent_at` under the profile
   lock, also when it is already expired. Raw answer strings longer than 4× their limit are dropped before normalization, so
   processing stays bounded.
@@ -256,3 +256,25 @@ Precedence, top first; the saved result always stays beneath:
 6. last run newer than the analysis is `unavailable` (provider refused) → "Analysis isn't available right now." with Try
    again, so a recovered provider is usable without an automatic send.
 7. out of date → Update analysis; no analysis → Analyze profile.
+
+## R15. NeuralDeep Hub for profile writing (2026-12-01)
+
+- **Decision**: ScaleDown describes `toolcall` as a routing model in its own docs; it gave structured outputs but is not
+  suitable for drafting prose. The owner chose NeuralDeep Hub for profile analysis. If `NEURALDEEP_API_KEY` is absent,
+  keep the existing ScaleDown tool-call path when `SCALEDOWN_API_KEY` is set. CV skill extraction stays on ScaleDown.
+  Exactly one provider receives each run; do not fail over or retry after a sent request.
+- **Data handling**: models on NeuralDeep's own GPUs process data in Russia. NeuralDeep's offer permits technical logs
+  for up to 30 days and no training on customer data. Do not configure models marked “abroad”; verify GPU residency in
+  the catalog before changing models. The masking, validation and no-body logging rules still apply.
+- **Gateway**: HTTPS `POST https://api.neuraldeep.tech/v1/chat/completions` (base configurable), bearer auth, strict
+  `response_format: json_schema` built per request. Use the existing advisor prompt and parser shape, without the tool
+  instruction or a regex lookahead. Parse only `choices[0].message.content`; ignore `reasoning_content`.
+  Use temperature 0, seed 42 and `max_tokens: 4000` including reasoning; send `reasoning_effort: low` for `qwen3.8-27b`
+  only (not documented for Qwen 3.6). The same 60 s run deadline and I/O budget apply.
+- **Free plan**: default `qwen3.6-fp8`, NeuralDeep's dedicated FP8 fast lane (catalog: up to 157 tokens/s). Alternatives
+  are `qwen3.6-35b-a3b` and the `-noreason` variants of both IDs, which disable thinking. The model is configurable;
+  `qwen3.8-27b` can be selected later without a code change. The Free quota is 46,112 input tokens including the schema,
+  5 requests/minute, 3 in parallel, 100 per 3 hours and 500 per week. Send at most 40 KiB per NeuralDeep request (prompt,
+  data and schema together, leaving token headroom); over-cap requests fail before dispatch. Admission caps active runs
+  at 3 per backend process. The gateway enforces the remaining account-wide quotas. A 429 with `Retry-After` is a failed
+  run with a rate-limit log reason; the header is not used to schedule another attempt.

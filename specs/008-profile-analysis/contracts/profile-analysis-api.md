@@ -23,7 +23,7 @@ State = {
     "hidden": [str]                    # ids from `improvements`
   } | null,                            # always null when `complete` is false
   "run": {
-    "available": bool,                 # the service key is configured
+    "available": bool,                 # the active provider key is configured
     "running": {"id": uuid, "started_at": datetime, "sent_at": datetime | null} | null,
     "last": {"id": uuid, "outcome": Outcome, "finished_at": datetime} | null,
     "remaining": int,
@@ -65,7 +65,7 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 | 409 | `analysis_changed` | POST: `expected_made_at` is not the stored analysis's `made_at` (null = none stored), or `auto` is true and a run failed or was unavailable after it (research R13); PUT: no analysis, or `made_at` is not the stored one; `state`; nothing changed or counted |
 | 422 | `malformed` | body not as above (wrong types, extra size, non-strict booleans), or PUT names an id that is not a step of the analysis; the body is `{"detail": {"code": "malformed", "message"}}` only, never FastAPI's default echo of the input |
 | 429 | `analysis_limit` | 5 counted analyses in 24 hours; `resets_at`; `state` |
-| 503 | `analysis_unavailable` | no key configured |
+| 503 | `analysis_unavailable` | neither NeuralDeep nor ScaleDown has a key configured for profile analysis |
 | 503 | `analysis_busy` | too many analyses running on the server; not counted |
 
 POST checks in this order: access, account, key, completeness, running (after retiring an expired one), `expected_made_at`, limit,

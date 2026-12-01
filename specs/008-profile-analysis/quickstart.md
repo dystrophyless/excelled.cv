@@ -5,7 +5,7 @@
 1. Back up the database, then run `uv run python -m src.scripts.create_tables`. On a database already at 0.8.0 the 008
    change is additive (two tables, one enum, their indexes); the command also reruns its earlier idempotent upgrades, which
    change nothing on such a database. An older database gets those upgrades too (see the 0.8.0 notes).
-2. `SCALEDOWN_API_KEY` is already set since 0.8.0; nothing new in `.env`.
+2. Set `NEURALDEEP_API_KEY` in `.env` to enable NeuralDeep profile analysis. Without it, the existing `SCALEDOWN_API_KEY` is used for profile analysis as well as CV skill extraction.
 3. Start the backend (`uv run uvicorn src.main:app --reload`) and the frontend (`cd frontend && npm run dev`).
 
 Use invented profiles only.
@@ -55,9 +55,17 @@ step (Docker) and a projects step. If a run produces neither, update once more o
 
 ## SC-002 (with the owner's key)
 
-Run `uv run python -m src.scripts.profile_analysis_check` (reads the 6 invented profiles in
-`tests/profile_analysis/fixtures/sc002_profiles.json`, calls the real service once per profile through the production code
-path, prints every line). Count and record the table in the PR:
+Run the owner-only check with the default provider, or select a provider and model explicitly:
+
+```bash
+uv run python -m src.scripts.profile_analysis_check --provider neuraldeep --model qwen3.6-fp8
+uv run python -m src.scripts.profile_analysis_check --provider scaledown --model toolcall
+```
+
+These commands call the real services, once per checked-in invented profile in
+`tests/profile_analysis/fixtures/sc002_profiles.json`, and print parsed feedback and run outcomes. NeuralDeep
+fixture calls are spaced to stay within the Free request rate when no other requests are using the key. Count and record
+the table in the PR:
 
 | Measure | Numerator / denominator | Target |
 |---|---|---|

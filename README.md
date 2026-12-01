@@ -139,7 +139,15 @@ Open <http://localhost:5173/sign-up>, choose a role and register. The verificati
 | `RESEND_FROM_EMAIL` | sender address (default: Resend's test sender) |
 | `ENVIRONMENT` | `development` allows the session cookie over plain HTTP on localhost; default is `production` |
 | `FRONTEND_ORIGIN` | origin allowed to make state-changing requests (default `http://localhost:5173`) |
-| `SCALEDOWN_API_KEY` | optional; key for the ScaleDown Extract service. Without it, CV analysis is unavailable and skills can still be edited by hand |
+| `SCALEDOWN_API_KEY` | optional; key for ScaleDown CV skill extraction, and for profile analysis only if no NeuralDeep key is set. CV skills can still be edited by hand without this key |
+| `NEURALDEEP_API_KEY` | optional; enables NeuralDeep Hub for profile analysis. Without either provider key, profile analysis is unavailable |
+| `NEURALDEEP_MODEL` | profile analysis model (default `qwen3.6-fp8`). Only use models served in Russia on NeuralDeep's own GPUs; do not configure models marked “abroad” |
+| `NEURALDEEP_BASE_URL` | NeuralDeep OpenAI-compatible HTTPS API base URL (default `https://api.neuraldeep.tech/v1`) |
+
+NeuralDeep Free supports `qwen3.6-fp8`, `qwen3.6-fp8-noreason`, `qwen3.6-35b-a3b` and `qwen3.6-35b-a3b-noreason`.
+Its limits are 46,112 input tokens per request including the schema, 5 requests/minute, 3 in parallel, 100 per 3 hours
+and 500 per week. Profile analysis caps NeuralDeep requests at 40 KiB and admits at most 3 concurrent runs per process.
+If a provider limit is reached, the run fails without automatic retry or provider failover.
 
 Upgrading from an older checkout: `uv run python -m src.scripts.create_tables` adds new tables and migrates data
 (0.8.0: four skills tables, and **stored DOCX CVs are deleted** because CVs are PDF only — back up first and follow the upgrade order in the [changelog](CHANGELOG.md); 0.7.0: the `student_cvs` table; 0.4.0: profile tables; vacancies with the old "Data" field move to "Data Analytics"; 0.5.0: the "Research" opportunity type; vacancy salaries become monthly amounts with a currency, and an old text salary that is a plain number such as "200 000 ₸" becomes that amount in tenge, other texts stay in the old column and are listed in the output); it is safe to run again. Add

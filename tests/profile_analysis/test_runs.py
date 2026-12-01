@@ -1,14 +1,15 @@
 import json
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 
 import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import func, select
 
+from src.config import settings
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
 from tests.profile_analysis.conftest import BASE, error, reply, run_once, run_row, save_profile, settle
-from tests.profile_analysis.test_client import SKILL_STEP
+from tests.profile_analysis.test_client import SKILL_STEP, Stream, content_envelope, tool_arguments
 
 
 async def test_first_run_persists_a_result_and_counts_one_dispatch(analyst, runner):
@@ -108,7 +109,7 @@ async def test_post_malformed_is_sanitized(analyst, runner, body):
 
 async def test_no_key_before_completeness(make_analyst, runner, db, monkeypatch):
     analyst = await make_analyst(names=[])
-    monkeypatch.setattr('src.profile_analysis.router.settings', SimpleNamespace(scaledown_api_key=None))
+    monkeypatch.setattr(settings, 'scaledown_api_key', None)
     error(await analyst.start(), 503, 'analysis_unavailable')
     state = await analyst.get()
     assert not state['run']['available'] and not state['complete'] and state['run']['remaining'] == 5
@@ -188,3 +189,29 @@ async def test_legacy_saved_analysis_loads_without_rewriting_row_or_hidden_ids(a
     await db.refresh(saved)
     assert saved.strengths == old_strengths and saved.improvements == [old_step]
     assert len(runner.calls) == 1
+
+
+@pytest.mark.parametrize(('neuraldeep_key', 'scaledown_key', 'hostname'), [
+    (None, 'invented-scaledown-key', 'api.scaledown.xyz'),
+    ('invented-neuraldeep-key', None, 'api.neuraldeep.tech'),
+    ('invented-neuraldeep-key', 'invented-scaledown-key', 'api.neuraldeep.tech'),
+])
+async def test_availability_and_provider_selection(analyst, runner, monkeypatch, neuraldeep_key, scaledown_key, hostname):
+    from tests.profile_analysis.test_client import ARGUMENTS
+
+    monkeypatch.setattr(settings, 'neuraldeep_api_key', SecretStr(neuraldeep_key) if neuraldeep_key else None)
+    monkeypatch.setattr(settings, 'scaledown_api_key', SecretStr(scaledown_key) if scaledown_key else None)
+    monkeypatch.setattr(settings, 'neuraldeep_base_url', 'https://api.neuraldeep.tech/v1/')
+    monkeypatch.setattr(settings, 'neuraldeep_model', 'qwen3.6-35b-a3b')
+    if neuraldeep_key:
+        runner.handler = lambda _: httpx.Response(200, stream=Stream(content_envelope(json.dumps(tool_arguments(ARGUMENTS)))))
+
+    assert (await analyst.get())['run']['available'] is True
+    started, state = await run_once(analyst, runner)
+    assert started['run']['available'] is state['run']['available'] is True
+    assert state['run']['last']['outcome'] == 'done'
+    (request,) = runner.calls
+    assert request.url.host == hostname and request.url.path == '/v1/chat/completions'
+    if neuraldeep_key:
+        assert json.loads(request.content)['model'] == 'qwen3.6-35b-a3b'
+        assert request.headers['authorization'] == f'Bearer {neuraldeep_key}'

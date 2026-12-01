@@ -12,6 +12,7 @@ from src.config import settings
 from src.cv import receive
 from src.database import get_session
 from src.profile_analysis import repository
+from src.profile_analysis.client import select_provider
 from src.profile_analysis.schemas import HiddenIn, MutationIn, StartIn, StateOut
 from src.profile_analysis.service import ProfileAnalysisService, Refused
 from src.profiles.dependencies import profile_required, require_student_profile
@@ -39,9 +40,8 @@ def _service(request: Request) -> ProfileAnalysisService:
 
 
 async def _state(request: Request, profile_id: int, account_id: int) -> StateOut:
-    key = settings.scaledown_api_key
     snapshot = await repository.read_state(profile_id, account_id=account_id,
-                                           available=bool(key and key.get_secret_value()), clock=_service(request).clock)
+                                           available=select_provider(settings) is not None, clock=_service(request).clock)
     if snapshot is None:
         raise profile_required(PROFILE_MESSAGE)
     return StateOut.model_validate(snapshot)
@@ -91,11 +91,11 @@ async def start_analysis(request: Request, account: Student, profile_id: Profile
     try:
         if body.account_id != account_id:
             raise Refused('account_changed')
-        key = settings.scaledown_api_key
-        if not key or not key.get_secret_value():
+        provider = select_provider(settings)
+        if provider is None:
             raise Refused('analysis_unavailable')
         snapshot = await _service(request).start(
-            db, profile_id, account_id, body.expected_made_at, key, auto=body.auto,
+            db, profile_id, account_id, body.expected_made_at, provider, auto=body.auto,
         )
         if snapshot is None:
             raise Refused('student_profile_required')

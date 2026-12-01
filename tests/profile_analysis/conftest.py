@@ -46,7 +46,7 @@ def run_row(profile_id, started_at, *, sent_at=None, finished_at=None):
 
 
 @pytest.fixture
-async def runner():
+async def runner(monkeypatch):
     clock, calls = Clock(), []
     runner = SimpleNamespace(clock=clock, calls=calls, handler=lambda _: reply())
 
@@ -56,15 +56,14 @@ async def runner():
         return await response if asyncio.iscoroutine(response) else response
 
     runner.service = ProfileAnalysisService(clock=clock, transport=httpx.MockTransport(mock))
-    previous_service, previous_key = app.state.profile_analysis, settings.scaledown_api_key
+    previous_service = app.state.profile_analysis
     app.state.profile_analysis = runner.service
-    settings.scaledown_api_key = SecretStr('invented-test-key')
+    monkeypatch.setattr(settings, 'scaledown_api_key', SecretStr('invented-test-key'))
     try:
         yield runner
     finally:
         await runner.service.shutdown()
         app.state.profile_analysis = previous_service
-        settings.scaledown_api_key = previous_key
 
 
 class StudentAPI:

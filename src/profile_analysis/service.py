@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import httpx
-from pydantic import SecretStr
 from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,6 +21,7 @@ from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 _LOG = logging.getLogger(__name__)
 _DEADLINE = timedelta(seconds=60)
 _CLAIM_MARGIN = timedelta(seconds=10)
+_NEURALDEEP_CAPACITY = 3
 
 
 class Refused(Exception):
@@ -70,8 +70,8 @@ class ProfileAnalysisService:
             raise Refused(code)
 
     async def start(
-        self, db: AsyncSession, profile_id: int, account_id: int, expected_made_at: datetime | None, key: SecretStr,
-        *, auto: bool = False,
+        self, db: AsyncSession, profile_id: int, account_id: int, expected_made_at: datetime | None,
+        provider: client.Provider, *, auto: bool = False,
     ) -> dict | None:
         await self._check_complete(db, profile_id)
         now = self.clock()
@@ -104,7 +104,8 @@ class ProfileAnalysisService:
         remaining, resets_at = await repository.allowance(db, profile_id, now)
         if remaining == 0:
             await refuse('analysis_limit', resets_at=resets_at)
-        if len(self.tasks) + self._reserved >= self.capacity:
+        capacity = min(self.capacity, _NEURALDEEP_CAPACITY) if provider.name == 'neuraldeep' else self.capacity
+        if len(self.tasks) + self._reserved >= capacity:
             await refuse('analysis_busy')
 
         # Keep the slot through commit and the 202 snapshot; no await between checking and reserving it.
@@ -121,7 +122,7 @@ class ProfileAnalysisService:
             try:
                 return await repository.read_state(profile_id, account_id=account_id, available=True, clock=self.clock)
             finally:
-                worker = self._run(job, key)
+                worker = self._run(job, provider)
                 try:
                     task = asyncio.create_task(worker)
                 except Exception:
@@ -145,11 +146,11 @@ class ProfileAnalysisService:
         saved.hidden = list(dict.fromkeys(ids))
         await db.commit()
 
-    async def _run(self, job: Job, key: SecretStr) -> None:
+    async def _run(self, job: Job, provider: client.Provider) -> None:
         inputs = None
         result = client.AnalysisResult(Outcome.failed)
         try:
-            claim = await self._claim(job, key)
+            claim = await self._claim(job, provider)
             if claim is None:
                 return
             inputs, request = claim
@@ -164,7 +165,7 @@ class ProfileAnalysisService:
         except Exception as exc:
             _LOG.warning('Profile analysis %s could not finish: %s', job.id, type(exc).__name__)
 
-    async def _claim(self, job: Job, key: SecretStr) -> tuple[AnalysisInputs, httpx.Request] | None:
+    async def _claim(self, job: Job, provider: client.Provider) -> tuple[AnalysisInputs, httpx.Request] | None:
         async with SessionMaker.begin() as db:
             if not await repository.lock_profile(db, job.profile_id):
                 return None
@@ -182,7 +183,7 @@ class ProfileAnalysisService:
                 inputs = await read_inputs(db, job.profile_id, now)
                 if inputs is not None:
                     try:
-                        request = client.prepare_request(inputs.payload, key, saved_skills=inputs.raw_skills)
+                        request = client.prepare_request(inputs.payload, provider, saved_skills=inputs.raw_skills)
                     except (ValueError, TypeError) as exc:
                         _LOG.warning('Profile analysis %s request rejected: %s', job.id, type(exc).__name__)
                 # Allowance excludes this unclaimed run. Its dispatch would consume one slot.

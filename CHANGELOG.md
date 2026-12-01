@@ -12,7 +12,7 @@ Feature `008-profile-analysis`.
 ### Upgrade order
 1. Back up the database.
 2. Run `uv run python -m src.scripts.create_tables`. This adds two tables, an enum and their indexes; on a 0.8.0 database nothing else changes.
-3. No new settings are required; `SCALEDOWN_API_KEY` is already used by 0.8.0.
+3. Set `NEURALDEEP_API_KEY` to enable NeuralDeep for profile analysis. It is optional; without it, profile analysis uses ScaleDown if `SCALEDOWN_API_KEY` is set.
 
 ### Added
 - Profile analysis page at `/app/profile/analysis` and a Profile analysis entry on My profile. It provides per-field feedback, strengths and steps that lead to Edit profile or Skills and back; students can hide a step.
@@ -21,6 +21,7 @@ Feature `008-profile-analysis`.
 - Empty field notes give a prompt to describe a relevant project, with a shared Edit projects action when multiple fields need feedback. AI lines slightly over their limit are shortened at a word boundary with an ellipsis; field notes match labels and keys without regard to case.
 
 ### Changed
+- Profile analysis uses NeuralDeep Hub with strict JSON Schema output when configured. ScaleDown still extracts CV skills and is the profile-analysis fallback only when no NeuralDeep key is set.
 - Skills save accepts optional `keep_suggestions`.
 - Skills aside is denser: no CV file line, compact waiting state, one action row and more room for suggestions.
 - The stored CV panel omits format and size; CV dialogs omit the date, and the selected file is shown by name only. On phones, CV buttons are 40 px and the shortcut reads Manage CV or Add CV. Try again restores focus and remains available offline.

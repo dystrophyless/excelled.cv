@@ -17,7 +17,7 @@ Decided by the owner:
 
 - Q: How is the analysis made? → A: By AI, not by fixed rules.
 - Q: Which AI? → A: ScaleDown, with the key already used for CV skills (007). Its tool-call model writes the analysis in a
-  fixed structure. (Its Decisions model for scores was dropped on 2026-11-30.)
+  fixed structure. (Superseded for profile analysis on 2026-12-01; see research R15. Its Decisions model for scores was dropped on 2026-11-30.)
 - Q: When does it run? → A: When the student asks for it. The result is kept. After the profile or the skills change, it is
   shown as out of date and the student can update it. A daily limit applies, as for CV skills.
 
@@ -206,8 +206,10 @@ is missing; add it and see that the analysis can start.
 - **FR-006**: Name, contacts, links, city, the CV, account data, and any employer or opportunity identity
   MUST NOT be sent. Email addresses, phone numbers, links and @handles written inside sent texts MUST be replaced before
   sending.
-- **FR-007**: Data MUST be sent only to the one configured AI service, over an encrypted connection. The AI's raw answer MUST
-  NOT be stored or logged; logs carry only ids, outcomes, durations and error types.
+- **FR-007**: Each feature MUST send data only to one configured AI service over an encrypted connection: NeuralDeep Hub
+  for profile analysis (ScaleDown only if the NeuralDeep key is absent), and ScaleDown for CV skill extraction. A failed
+  call MUST NOT trigger a call to the other provider. The AI's raw answer MUST NOT be stored or logged; logs carry only
+  operational metadata such as ids, outcomes, status codes, durations and error types.
 - **FR-008**: Handling of the AI's answer MUST be bounded in time and size.
 
 **The result**
@@ -270,7 +272,7 @@ is missing; add it and see that the analysis can start.
 - The academic part of a profile is always present, because a student profile cannot be saved without university, degree
   and major; "incomplete" therefore means fewer than 5 confirmed skills or no project.
 - The analysis is in English, like the rest of the platform.
-- ScaleDown's tool-call model is in alpha. The check of 2026-11-29 is recorded in Clarifications.
+- The owner selects a NeuralDeep model hosted in Russia on NeuralDeep's own GPUs; models marked ‘abroad’ are not allowed (research R15).
 - Coaching the student to rewrite weak texts (projects, About, work experience) with AI questions and suggested texts is
   feature 009, together with a new Work experience section. In 008, areas for improvement may only say that a text is weak.
 - The owner provides the key in the server's `.env`; it never reaches the browser, the repository or the logs.

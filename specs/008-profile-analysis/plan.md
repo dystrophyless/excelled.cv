@@ -7,7 +7,7 @@
 ## Summary
 
 A student with at least 5 saved skills gets AI feedback on their profile. The server builds a compact input (studies,
-fields, skills, projects, languages, About, and skill demand of visible vacancies), sends it to ScaleDown `toolcall`,
+fields, skills, projects, languages, About, and skill demand of visible vacancies), sends it to NeuralDeep Hub (ScaleDown `toolcall` only if no NeuralDeep key is configured),
 validates and filters the answer and keeps the latest result with a fingerprint of the data it came from. The result has,
 per field looked for, what the profile shows and what it is missing; 1–5 steps, each leading to an Edit profile section or
 one skill in Skills and back; and 1–5 strengths. Steps can be hidden. The first analysis starts when the student opens it
@@ -30,7 +30,7 @@ from My profile; updates are manual, and the analysis is marked out of date when
 
 **Project Type**: Web application
 
-**Performance Goals**: an analysis ends within 60 s (about 4 s observed); reading the state makes no AI call
+**Performance Goals**: an analysis ends within 60 s; reading the state makes no AI call
 
 **Constraints**: owner-only; only FR-005 data leaves the server; the raw answer is never stored or logged; no database
 connection held during a call; the key stays on the server; English UI; output shown as plain text

@@ -6,9 +6,11 @@ from uuid import UUID
 
 import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.config import settings
 from src.main import app, lifespan
 from src.profile_analysis import client, service
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
@@ -183,19 +185,23 @@ async def test_simultaneous_starts_for_same_profile(analyst, runner, gate_claim,
     assert (await db.scalar(select(func.count()).select_from(ProfileAnalysisRun))) == len(runner.calls) == 1
 
 
-async def test_capacity_is_reserved_across_concurrent_inserts(make_analyst, runner, gate_claim, db):
-    analysts = [await make_analyst(i) for i in range(5)]
+@pytest.mark.parametrize('capacity', [4, 3])
+async def test_capacity_is_reserved_across_concurrent_inserts(make_analyst, runner, gate_claim, db, monkeypatch, capacity):
+    if capacity == 3:
+        monkeypatch.setattr(settings, 'neuraldeep_api_key', SecretStr('invented-key'))
+        runner.handler = lambda _: httpx.Response(429)
+    analysts = [await make_analyst(i) for i in range(capacity + 1)]
     responses = await asyncio.gather(*(a.start() for a in analysts))
-    assert sorted(r.status_code for r in responses) == [202, 202, 202, 202, 503]
+    assert sorted(r.status_code for r in responses) == [202] * capacity + [503]
     refused = next(a for a, r in zip(analysts, responses) if r.status_code == 503)
     error(next(r for r in responses if r.status_code == 503), 503, 'analysis_busy')
     assert not runner.calls
-    assert await db.scalar(select(func.count()).select_from(ProfileAnalysisRun)) == 4
+    assert await db.scalar(select(func.count()).select_from(ProfileAnalysisRun)) == capacity
     assert await db.scalar(select(ProfileAnalysisRun.id).where(ProfileAnalysisRun.profile_id == refused.profile_id)) is None
     await db.rollback()
     gate_claim()
     await settle(runner)
-    assert len(runner.calls) == 4
+    assert len(runner.calls) == capacity
     await run_once(refused, runner)
 
 

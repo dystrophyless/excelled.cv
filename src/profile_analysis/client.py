@@ -1,4 +1,4 @@
-"""One bounded ScaleDown tool call, with no retries and no service data in logs (R1–R4, R7)."""
+"""One bounded provider call, with no retries and no service data in logs (R1–R4, R7, R15)."""
 
 import asyncio
 import json
@@ -9,12 +9,15 @@ import zlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from time import monotonic
+from typing import Literal
 from uuid import UUID
 
 import httpx
 from pydantic import SecretStr
 
+from src.config import Settings
 from src.profile_analysis.answer import PRIORITIES, AnalysisAnswer, parse_answer
 from src.profile_analysis.inputs import AnalysisPayload, compact_json
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
@@ -23,6 +26,8 @@ from src.student_skills.names import normalize, skill_key
 
 ENDPOINT = 'https://api.scaledown.xyz/v1/chat/completions'
 _REQUEST_LIMIT = 64 * 1024
+# Byte cap covers prompt, input and schema together, with room below the 46,112-token input limit.
+_NEURALDEEP_REQUEST_LIMIT = 40 * 1024
 _LOG = logging.getLogger(__name__)
 _TOOL_NAME = 'submit_analysis'
 
@@ -42,12 +47,36 @@ Edits: most useful first within priority. High proves fit, medium supports it, l
 Preserve every result's original work, value, unit, comparison and qualifier, including its direction. Do not invent any fact, including inside brackets. A placeholder names the missing fact, e.g. [how you measured it] or [baseline before the change], never a guessed value, method or technology. Do not state an unknown outcome as achieved. Check that quotes are exact, all claims and metrics are attributable, and notes, strengths and edits agree."""
 
 
+ProviderName = Literal['neuraldeep', 'scaledown']
+
+
+@dataclass(frozen=True)
+class Provider:
+    name: ProviderName
+    key: SecretStr
+    model: str
+    endpoint: str
+
+
+def select_provider(settings: Settings, *, name: ProviderName | None = None, model: str | None = None) -> Provider | None:
+    # An explicit name is used only for owner comparisons; it never falls back to the other provider.
+    if name != 'scaledown' and (key := settings.neuraldeep_api_key) and key.get_secret_value():
+        return Provider('neuraldeep', key, model or settings.neuraldeep_model,
+                        settings.neuraldeep_base_url.rstrip('/') + '/chat/completions')
+    if name != 'neuraldeep' and (key := settings.scaledown_api_key) and key.get_secret_value():
+        return Provider('scaledown', key, model or 'toolcall', ENDPOINT)
+    return None
+
+
 def _string(limit: int, *, nullable: bool = False) -> dict:
     return {'type': ['string', 'null'] if nullable else 'string', 'maxLength': limit}
 
 
-def _object(properties: dict) -> dict:
-    return {'type': 'object', 'properties': properties, 'required': list(properties)}
+def _object(properties: dict, *, strict: bool = False) -> dict:
+    schema = {'type': 'object', 'properties': properties, 'required': list(properties)}
+    if strict:
+        schema['additionalProperties'] = False
+    return schema
 
 
 def _skill_candidates(payload: AnalysisPayload, saved_skills: Sequence[str]) -> list[str]:
@@ -77,7 +106,10 @@ def _rewrite_constraints(payload: AnalysisPayload) -> tuple[list[str], str]:
     return sorted(scripts) or ['OTHER'], rf'^(?:[^0-9]|(?:{alternatives})(?![0-9]|[.,][0-9]))*$'
 
 
-def _tool(payload: AnalysisPayload, saved_skills: Sequence[str] | None = None, *, worksheet: bool = True) -> dict:
+def _tool(
+    payload: AnalysisPayload, saved_skills: Sequence[str] | None = None, *, worksheet: bool = True, strict: bool = False,
+) -> dict:
+    object_schema = partial(_object, strict=strict)
     fields = payload['fields']
     project_count = len(payload['projects'])
     project_index = {'type': 'integer', 'enum': list(range(1, project_count + 1))}
@@ -85,7 +117,7 @@ def _tool(payload: AnalysisPayload, saved_skills: Sequence[str] | None = None, *
     candidates = _skill_candidates(payload, payload['skills'] if saved_skills is None else saved_skills)
     notes: dict = {'type': 'array', 'minItems': len(fields), 'maxItems': len(fields)}
     if fields:
-        notes['items'] = _object({
+        notes['items'] = object_schema({
             'area': {'type': 'string', 'enum': fields, 'description': 'An exact area label from fields.'},
             'shown': {**_string(80, nullable=True),
                       'description': 'Your delivered behavior or result and what it shows for this area, or null.'},
@@ -102,8 +134,12 @@ def _tool(payload: AnalysisPayload, saved_skills: Sequence[str] | None = None, *
     }
     example_language = {'type': ['string', 'null'], 'enum': sorted(set(scripts) | {'LATIN'}) + [None],
                         'description': 'Script of the actual source prose, not tool names; null if no rewrite.'}
-    example = {**_string(240, nullable=True), 'pattern': pattern,
+    # Avoid regex lookahead in the strict constrained-decoding schema. Keep the simple
+    # zero-digit pattern when applicable and the prompt's fidelity rules in both paths.
+    example = {**_string(240, nullable=True),
                'description': 'Keep original facts and metric associations. Name unknowns in brackets without guessing values.'}
+    if not strict or '(?!' not in pattern:
+        example['pattern'] = pattern
     about_example = {**example, 'description': 'Positioning only; no project narrative, outcomes, or metrics. '
                      'Use the language of the student’s About prose, else most meaningful project prose, else English.'}
     # Use separate blocks: ScaleDown's anyOf renderer omitted the shared step fields.
@@ -115,35 +151,36 @@ def _tool(payload: AnalysisPayload, saved_skills: Sequence[str] | None = None, *
                      'description': 'Short exact substring of the named project title or description; never paraphrase.'}
     properties = {
         'notes': notes,
-        'strengths': {'type': 'array', 'minItems': 1, 'maxItems': 5, 'items': _object({
+        'strengths': {'type': 'array', 'minItems': 1, 'maxItems': 5, 'items': object_schema({
             'title': _string(60), 'evidence': _string(160),
         })},
-        'about_edit': {'type': 'array', 'minItems': 0, 'maxItems': 1, 'items': _object(about_edit)},
+        'about_edit': {'type': 'array', 'minItems': 0, 'maxItems': 1, 'items': object_schema(about_edit)},
     }
     if project_count:
-        properties['project_edits'] = {'type': 'array', 'minItems': 0, 'maxItems': 2, 'items': _object({
+        properties['project_edits'] = {'type': 'array', 'minItems': 0, 'maxItems': 2, 'items': object_schema({
             'project': project_index,
             'kind': {'type': 'string', 'enum': ['retitle', 'metric_context', 'add_purpose', 'add_result', 'tighten']},
             'evidence': quote_project, **common, 'example_language': example_language, 'example': example,
         })}
     if candidates and project_count:
-        properties['practice'] = {'type': 'array', 'minItems': 0, 'maxItems': 2, 'items': _object({
+        properties['practice'] = {'type': 'array', 'minItems': 0, 'maxItems': 2, 'items': object_schema({
             'skill': {'type': 'string', 'enum': candidates}, 'project': project_index, 'evidence': quote_project,
             **common, 'action': {**_string(200), 'description': 'Assign a bounded future exercise on this named project. '
                                  'Never tell them to list the skill or say they used it.'},
         })}
     if worksheet:
-        properties = {'review': _object({
+        properties = {'review': object_schema({
             'project_checks': {'type': 'array', 'minItems': project_count, 'maxItems': project_count,
-                               'description': 'One check per project in input order.', 'items': _object({
+                               'description': 'One check per project in input order.', 'items': object_schema({
                 'result_quote': {**_string(80, nullable=True),
                                  'description': 'Shortest exact substring stating this project’s result, or null.'},
             })},
             'about_state': {'type': 'string', 'enum': ['empty'] if about_blank else ['unfocused', 'focused']},
             'delivery_stage': {'type': 'string', 'enum': ['not_demonstrated', 'applied_foundations', 'substantial_delivery']},
         }), **properties}
-    parameters = _object(properties)
-    parameters['required'] = [key for key in properties if key != 'practice']
+    parameters = object_schema(properties)
+    if not strict:
+        parameters['required'] = [key for key in properties if key != 'practice']
     return {'type': 'function', 'function': {
         'name': _TOOL_NAME,
         'description': 'Submit grounded feedback: one useful profile step first; no filler.',
@@ -159,20 +196,45 @@ class AnalysisResult:
 
 
 def prepare_request(
-    payload: AnalysisPayload, key: SecretStr, *, saved_skills: Sequence[str] | None = None,
+    payload: AnalysisPayload, provider: Provider, *, saved_skills: Sequence[str] | None = None,
 ) -> httpx.Request:
-    body = compact_json({
-        'model': 'toolcall',
-        'messages': [{'role': 'system', 'content': SYSTEM_MESSAGE}, {'role': 'user', 'content': compact_json(payload)}],
-        'tools': [_tool(payload, saved_skills)], 'tool_choice': {'type': 'function', 'function': {'name': _TOOL_NAME}},
-    }).encode('utf-8')
-    if len(body) > _REQUEST_LIMIT:
+    try:
+        endpoint = httpx.URL(provider.endpoint)
+    except httpx.InvalidURL:
+        raise ValueError('invalid provider endpoint') from None
+    if endpoint.scheme != 'https' or not endpoint.host or endpoint.userinfo or endpoint.query or endpoint.fragment:
+        raise ValueError('invalid provider endpoint')
+
+    neuraldeep = provider.name == 'neuraldeep'
+    system = SYSTEM_MESSAGE
+    if neuraldeep:
+        system = system.replace('Use submit_analysis only.', 'Return only JSON matching the response schema.', 1)
+    tool = _tool(payload, saved_skills, strict=neuraldeep)
+    body = {
+        'model': provider.model,
+        'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': compact_json(payload)}],
+    }
+    headers = {'content-type': 'application/json', 'accept-encoding': 'gzip, deflate'}
+    if neuraldeep:
+        body.update(
+            response_format={'type': 'json_schema', 'json_schema': {
+                'name': _TOOL_NAME, 'strict': True, 'schema': tool['function']['parameters'],
+            }},
+            temperature=0, seed=42, max_tokens=4000,
+        )
+        if provider.model == 'qwen3.8-27b':
+            body['reasoning_effort'] = 'low'
+        headers['authorization'] = f'Bearer {provider.key.get_secret_value()}'
+    else:
+        body.update(tools=[tool], tool_choice={'type': 'function', 'function': {'name': _TOOL_NAME}})
+        headers['x-api-key'] = provider.key.get_secret_value()
+
+    encoded = compact_json(body).encode('utf-8')
+    limit = _NEURALDEEP_REQUEST_LIMIT if neuraldeep else _REQUEST_LIMIT
+    if len(encoded) > limit:
         raise ValueError('request too large')
-    return httpx.Request(
-        'POST', ENDPOINT, content=body,
-        headers={'x-api-key': key.get_secret_value(), 'content-type': 'application/json',
-                 'accept-encoding': 'gzip, deflate'},
-    )
+    return httpx.Request('POST', endpoint, content=encoded, headers=headers,
+                         extensions={'profile_analysis_provider': provider.name})
 
 
 async def analyze(
@@ -180,6 +242,7 @@ async def analyze(
     now: Callable[[], datetime] = lambda: datetime.now(UTC), run_id: UUID | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> AnalysisResult:
+    provider = request.extensions['profile_analysis_provider']
     started = monotonic()
     status = None
     sending = False
@@ -192,7 +255,7 @@ async def analyze(
 
     budget = (deadline_at - now()).total_seconds() - 3
     if budget <= 0:
-        _LOG.warning('ScaleDown failure: no time left before dispatch')
+        _LOG.warning('Profile analysis provider=%s failure: no time left before dispatch', provider)
         return AnalysisResult(Outcome.failed, confirmed_unsent=True)
 
     request.extensions['trace'] = trace
@@ -205,21 +268,27 @@ async def analyze(
                     status = response.status_code
                     if status in (401, 402, 403, 404):
                         result = AnalysisResult(Outcome.unavailable)
+                    elif status == 429:
+                        _LOG.warning('Profile analysis provider=%s failure: rate limited (HTTP 429)', provider)
                     elif status == 200:
                         raw = await read(response)
                 finally:
                     await response.aclose()
         if status == 200:
-            arguments = json.loads(raw)['choices'][0]['message']['tool_calls'][0]['function']['arguments']
+            message = json.loads(raw)['choices'][0]['message']
+            if provider == 'neuraldeep':
+                arguments = message['content']  # reasoning_content is never used or logged.
+            else:
+                arguments = message['tool_calls'][0]['function']['arguments']
             answer = parse_answer(arguments, fields=fields, skills=skills)
             result = AnalysisResult(Outcome.done, answer)
     except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-        _LOG.warning('ScaleDown failure: %s', type(exc).__name__)
+        _LOG.warning('Profile analysis provider=%s failure: %s', provider, type(exc).__name__)
         result = AnalysisResult(Outcome.failed, confirmed_unsent=not sending)
     except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, IndexError, RecursionError, zlib.error) as exc:
-        _LOG.warning('ScaleDown failure: %s', type(exc).__name__)
+        _LOG.warning('Profile analysis provider=%s failure: %s', provider, type(exc).__name__)
         result = AnalysisResult(Outcome.failed)
-    _LOG.info('Profile analysis run=%s outcome=%s status=%s duration_ms=%d dropped=%s',
-              run_id, result.outcome, status, (monotonic() - started) * 1000,
+    _LOG.info('Profile analysis run=%s provider=%s outcome=%s status=%s duration_ms=%d dropped=%s',
+              run_id, provider, result.outcome, status, (monotonic() - started) * 1000,
               result.answer.dropped if result.answer is not None else None)
     return result

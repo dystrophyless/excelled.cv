@@ -14,10 +14,13 @@ class Settings(BaseSettings):
     database_url: str
 
     scaledown_api_key: SecretStr | None = None
+    neuraldeep_api_key: SecretStr | None = None
+    neuraldeep_model: str = "qwen3.6-fp8"
+    neuraldeep_base_url: str = "https://api.neuraldeep.tech/v1"
     gemini_api_key: SecretStr | None = None
     github_models_token: SecretStr | None = None
 
-    @field_validator("scaledown_api_key", "gemini_api_key", "github_models_token", mode="before")
+    @field_validator("scaledown_api_key", "neuraldeep_api_key", "gemini_api_key", "github_models_token", mode="before")
     @classmethod
     def empty_provider_secret_is_none(cls, value):
         return None if value == "" else value

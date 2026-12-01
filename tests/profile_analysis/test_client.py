@@ -8,11 +8,13 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from src.profile_analysis.client import SYSTEM_MESSAGE, _tool, analyze, prepare_request
+from src.profile_analysis.client import ENDPOINT, SYSTEM_MESSAGE, Provider, _tool, analyze, prepare_request
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from tests.profile_analysis.test_inputs import NOW, PRIVATE, read_inputs, seeded_profile  # noqa: F401
 
 KEY = SecretStr('invented-test-key')
+SCALEDOWN = Provider('scaledown', KEY, 'toolcall', ENDPOINT)
+NEURALDEEP = Provider('neuraldeep', KEY, 'qwen3.6-fp8', 'https://api.neuraldeep.tech/v1/chat/completions')
 PROFILE_STEP = {
     'kind': 'profile', 'section': 'projects', 'skill': None, 'priority': 'high', 'title': 'Explain your API',
     'evidence': 'Campus supplies API', 'issue': 'The title does not show what you built.',
@@ -49,8 +51,8 @@ def envelope(arguments):
     return json.dumps({'choices': [{'message': {'tool_calls': [{'function': {'arguments': arguments}}]}}]}).encode()
 
 
-async def call(payload, handler, *, seconds=60):
-    return await analyze(prepare_request(payload, KEY), NOW + timedelta(seconds=seconds), now=lambda: NOW,
+async def call(payload, handler, *, seconds=60, provider=SCALEDOWN):
+    return await analyze(prepare_request(payload, provider), NOW + timedelta(seconds=seconds), now=lambda: NOW,
                          fields=payload['fields'], skills=payload['skills'], transport=httpx.MockTransport(handler))
 
 
@@ -61,7 +63,7 @@ async def payload(db, seeded_profile):
 
 @pytest.mark.parametrize('fields', [[], ['Backend'], ['UI/UX Design', 'Data Science (incl. ML)']])
 def test_notes_tool_schema_uses_exact_request_labels(fields):
-    body = json.loads(prepare_request({'fields': fields, 'skills': [], 'projects': [], 'about': None, 'demand': {}}, KEY).content)
+    body = json.loads(prepare_request({'fields': fields, 'skills': [], 'projects': [], 'about': None, 'demand': {}}, SCALEDOWN).content)
     notes = body['tools'][0]['function']['parameters']['properties']['notes']
     assert notes['type'] == 'array'
     assert notes['maxItems'] == len(fields)
@@ -167,8 +169,9 @@ async def test_bounded_reader(payload, encoding):
     assert result.outcome == Outcome.failed and not result.confirmed_unsent
 
 
+@pytest.mark.parametrize('provider', [SCALEDOWN, NEURALDEEP], ids=['scaledown', 'neuraldeep'])
 @pytest.mark.parametrize('phase', ['connect', 'read'])
-async def test_whole_call_timeout(payload, phase):
+async def test_whole_call_timeout(payload, phase, provider):
     class BlockedStream(httpx.AsyncByteStream):
         async def __aiter__(self):
             await asyncio.Event().wait()
@@ -180,15 +183,16 @@ async def test_whole_call_timeout(payload, phase):
         return httpx.Response(200, stream=BlockedStream())
 
     async with asyncio.timeout(2):
-        result = await call(payload, handler, seconds=3.03)
+        result = await call(payload, handler, seconds=3.03, provider=provider)
     assert result.outcome == Outcome.failed and not result.confirmed_unsent
 
 
-async def test_never_dispatches_without_budget(payload):
+@pytest.mark.parametrize('provider', [SCALEDOWN, NEURALDEEP], ids=['scaledown', 'neuraldeep'])
+async def test_never_dispatches_without_budget(payload, provider):
     def unexpected(_):
         pytest.fail('must not dispatch')
 
-    result = await call(payload, unexpected, seconds=3)
+    result = await call(payload, unexpected, seconds=3, provider=provider)
     assert result.outcome == Outcome.failed and result.confirmed_unsent
 
 
@@ -257,3 +261,88 @@ def test_advisor_scopes_source_and_worksheet(about, count):
         assert edits['items']['properties']['project']['enum'] == list(range(1, count + 1))
         assert edits['items']['properties']['kind']['enum'] == ['retitle', 'metric_context', 'add_purpose',
                                                                 'add_result', 'tighten']
+
+
+def content_envelope(content):
+    return json.dumps({'choices': [{'message': {
+        'content': content, 'reasoning_content': 'private reasoning sentinel',
+        'tool_calls': [{'function': {'arguments': 'invalid tool arguments'}}],
+    }}]}).encode()
+
+
+@pytest.mark.parametrize('model', ['qwen3.6-fp8', 'qwen3.6-fp8-noreason', 'qwen3.8-27b'])
+async def test_neuraldeep_request_and_content_parser(payload, caplog, model):
+    provider = Provider('neuraldeep', KEY, model, 'https://gateway.example/v1/chat/completions')
+    request_count = 0
+
+    def handler(request):
+        nonlocal request_count
+        request_count += 1
+        assert request.method == 'POST'
+        assert request.url == 'https://gateway.example/v1/chat/completions'
+        assert request.headers['authorization'] == f'Bearer {KEY.get_secret_value()}'
+        assert 'x-api-key' not in request.headers
+        body = json.loads(request.content)
+        common = {'model', 'messages', 'response_format', 'seed', 'temperature', 'max_tokens'}
+        if model == 'qwen3.8-27b':
+            assert body.pop('reasoning_effort') == 'low'
+        assert set(body) == common
+        assert body['model'] == model
+        assert body['seed'] == 42 and body['temperature'] == 0 and body['max_tokens'] == 4000
+        assert 'Fill review first' in body['messages'][0]['content']
+        assert json.loads(body['messages'][1]['content']) == payload
+        response_format = body['response_format']
+        assert response_format['type'] == 'json_schema'
+        schema = response_format['json_schema']
+        assert schema['name'] == 'submit_analysis' and schema['strict'] is True
+        params = schema['schema']
+        assert set(params['properties']) == set(_tool(payload)['function']['parameters']['properties'])
+        assert set(params['required']) == set(params['properties'])
+        assert params['additionalProperties'] is False
+        assert params['properties']['notes']['items']['additionalProperties'] is False
+        assert params['properties']['notes']['items']['properties']['area']['enum'] == payload['fields']
+        raw = {key: ARGUMENTS[key] for key in ('notes', 'strengths')} | {
+            'about_edit': [], 'project_edits': [PROFILE_STEP | {'kind': 'add_purpose', 'project': 1}],
+        }
+        return httpx.Response(200, stream=Stream(content_envelope(json.dumps(raw))))
+
+    with caplog.at_level(logging.INFO):
+        result = await call(payload, handler, provider=provider)
+    assert request_count == 1 and result.outcome == Outcome.done and not result.confirmed_unsent
+    assert result.answer.notes[0]['shown'] == 'You list SQL.'
+    assert result.answer.improvements[0]['section'] == 'projects'
+    assert 'private reasoning sentinel' not in caplog.text
+    assert 'You list SQL.' not in caplog.text and KEY.get_secret_value() not in caplog.text
+
+
+@pytest.mark.parametrize(('status', 'expected'), [
+    (401, Outcome.unavailable), (402, Outcome.unavailable), (403, Outcome.unavailable), (404, Outcome.unavailable),
+    (429, Outcome.failed), (500, Outcome.failed), (503, Outcome.failed),
+])
+async def test_neuraldeep_status_mapping(payload, caplog, status, expected):
+    count = 0
+
+    def handler(_):
+        nonlocal count
+        count += 1
+        return httpx.Response(status, headers={'Retry-After': '60'}, content=b'private response sentinel')
+
+    with caplog.at_level(logging.INFO):
+        result = await call(payload, handler, provider=NEURALDEEP)
+    assert count == 1 and (result.outcome, result.answer, result.confirmed_unsent) == (expected, None, False)
+    assert 'private response sentinel' not in caplog.text
+    if status == 429:
+        assert 'rate limited' in caplog.text
+
+
+@pytest.mark.parametrize('content', [None, 'not JSON', ARGUMENTS])
+async def test_neuraldeep_rejects_malformed_content(payload, content):
+    result = await call(payload, lambda _: httpx.Response(200, stream=Stream(content_envelope(content))), provider=NEURALDEEP)
+    assert (result.outcome, result.answer, result.confirmed_unsent) == (Outcome.failed, None, False)
+
+
+def test_neuraldeep_request_bound_is_below_input_token_limit():
+    payload = {'fields': [], 'skills': [], 'projects': [], 'demand': {}, 'about': 'a' * 42000}
+    assert len(prepare_request(payload, SCALEDOWN).content) < 64 * 1024
+    with pytest.raises(ValueError, match='request too large'):
+        prepare_request(payload, NEURALDEEP)

@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from src.catalog.enums import City, Degree, LanguageLevel, VacancyField, VacancyType
 from src.cv.models import CvFormat, StudentCv
-from src.profile_analysis.client import prepare_request
+from src.profile_analysis.client import ENDPOINT, Provider, prepare_request
 from src.profile_analysis.inputs import build_inputs, mask_contacts, read_inputs
 from src.profiles.models import StudentLanguage, StudentProject
 from src.student_skills.models import StudentSkill
@@ -47,7 +47,8 @@ def test_maximum_profile_texts_fit_the_wire_request(fill, shortened):
         about=about, demand={field: [[f'{fill * 38}{i:02}', 123456] for i in range(10)] for field in fields},
     )
     inputs = build_inputs(projects=projects, **options)
-    request = prepare_request(inputs.payload, SecretStr('test-key'))
+    provider = Provider('scaledown', SecretStr('test-key'), 'toolcall', ENDPOINT)
+    request = prepare_request(inputs.payload, provider)
     assert len(request.content) <= 64 * 1024
     wire = json.loads(json.loads(request.content)['messages'][1]['content'])
     assert wire['about'] == about
