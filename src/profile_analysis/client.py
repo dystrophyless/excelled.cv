@@ -46,6 +46,12 @@ Edits: most useful first within priority. High proves fit, medium supports it, l
 
 Preserve every result's original work, value, unit, comparison and qualifier, including its direction. Do not invent any fact, including inside brackets. A placeholder names the missing fact, e.g. [how you measured it] or [baseline before the change], never a guessed value, method or technology. Do not state an unknown outcome as achieved. Check that quotes are exact, all claims and metrics are attributable, and notes, strengths and edits agree."""
 
+_NEURALDEEP_FIELD_GUIDE = """Visible field guide. Block names are containers, never content. Write for the student: no keys, enum labels, IDs or placeholders like "..." as prose. Each number below is a maximum character count. Fit a complete thought: shorten wording, not the end. The snippets illustrate form only; never copy facts from them.
+- Notes, shown and missing (80 characters each): what the work demonstrates ("You built a queue for scheduled jobs.") or what evidence is absent ("No example shows how failed jobs recover.").
+- Strength title (60 characters): short plain-language strength ("Reliable job handling"). Strength evidence (160 characters): the supporting profile fact ("Your queue retries failed jobs.").
+- Edit title (60 characters): an imperative ("Add how you measured the speed-up"). Evidence (160 characters): exact short source quote ("Jobs now run faster") or null. Issue (160 characters): the specific gap ("The speed-up has no baseline."). Reason (160 characters): why it matters ("A baseline lets readers judge the change."). Action (200 characters): one concrete task ("State the job duration before and after your change."). Example (240 characters): paste-ready profile wording in the source language, or null; not advice ("Job duration fell from [before] to [after].").
+Before returning, check each visible string for plain wording, complete thoughts, source facts and the character limit."""
+
 
 ProviderName = Literal['neuraldeep', 'scaledown']
 
@@ -234,7 +240,7 @@ def prepare_request(
             'Use submit_analysis only.',
             'Return one JSON object matching the response schema. Use [] for empty lists, never null. Keep strings concise.',
             1,
-        )
+        ) + '\n\n' + _NEURALDEEP_FIELD_GUIDE
     tool = _tool(payload, saved_skills, strict=neuraldeep)
     body = {
         'model': provider.model,

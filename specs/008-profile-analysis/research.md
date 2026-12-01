@@ -295,6 +295,12 @@ Precedence, top first; the saved result always stays beneath:
   shortening was still visible on some lines. The reasoning model
   was not clearly better overall; `done` measures parser acceptance, not prose quality, and does not establish SC-002.
   Keep temperature 0, seed 42 and the 60 s run deadline; send `reasoning_effort: low` only for `qwen3.8-27b`.
+- **NeuralDeep field guide**: Keep schema descriptions off the wire. A compact system-prompt guide distinguishes
+  visible prose from container names, gives examples of the expected wording, and names the exact character limits
+  without reintroducing constrained-decoding string caps. A second paced `noreason` pass accepted all 11 invented
+  fixtures (4.25–11.92 s). Visible key leaks fell from 26 strings to zero and clipped strings from 14 to two (one
+  note and one quote in the same fixture). Unsupported claims and wrong-language drafts still occurred. Stored
+  caps and the ScaleDown path did not change; this one pass does not establish SC-002.
 - **Free plan**: The model is configurable; alternatives include `qwen3.6-fp8`, `qwen3.6-35b-a3b`, and
   `qwen3.6-35b-a3b-noreason`. The Free quota is 46,112 input tokens including the schema,
   5 requests/minute, 3 in parallel, 100 per 3 hours and 500 per week. Send at most 40 KiB per NeuralDeep request (prompt,

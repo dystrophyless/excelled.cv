@@ -279,6 +279,15 @@ def test_neuraldeep_schema_uses_only_supported_constrained_decoding_shape(about)
     }
     body = json.loads(prepare_request(data, NEURALDEEP).content)
     schema = body['response_format']['json_schema']['schema']
+    prompt = body['messages'][0]['content']
+    for phrase in (
+        'Block names are containers, never content', 'a complete thought',
+        'shown and missing (80 characters each)', 'Strength title (60 characters)',
+        'Strength evidence (160 characters)', 'Edit title (60 characters)', 'Evidence (160 characters)',
+        'Issue (160 characters)', 'Reason (160 characters)', 'Action (200 characters)',
+        'Example (240 characters)', 'Add how you measured the speed-up',
+    ):
+        assert phrase in prompt
 
     def assert_shape(node):
         assert not {'pattern', 'description', '$defs', '$ref', 'maxLength', 'minLength'} & node.keys()
