@@ -268,9 +268,14 @@ Precedence, top first; the saved result always stays beneath:
   the catalog before changing models. The masking, validation and no-body logging rules still apply.
 - **Gateway**: HTTPS `POST https://api.neuraldeep.tech/v1/chat/completions` (base configurable), bearer auth, strict
   `response_format: json_schema` built per request. Close every object and require all of its properties; use nullable
-  strings/enums for absent text and `[]` for empty lists. Keep the gateway schema free of `pattern` and `description`;
-  fidelity instructions live in the system prompt. ScaleDown keeps its existing forced tool schema, including regex
-  and annotations. Parse only `choices[0].message.content`; ignore `reasoning_content`. No REST or storage change.
+  strings/enums for absent text and `[]` for empty lists. Keep `pattern`, `description`, `minLength` and `maxLength`
+  off the NeuralDeep wire: constrained decoding can stop a string at the cap mid-sentence. Array and enum constraints
+  remain. The shared prompt asks for complete notes of about 12 words and examples of at most two complete sentences.
+  It rules out demanding employment evidence or job titles and limits renaming to genuinely generic project names.
+  Use project titles in visible text and keep IDs, indices and keys internal; the ScaleDown tool annotations reinforce
+  that distinction. ScaleDown retains its forced tool schema, string lengths and regex. Parse only
+  `choices[0].message.content`; ignore `reasoning_content`. App-side structural bounds and word-boundary shortening
+  (R6) still apply; there are no new content filters or changes to REST or storage limits.
 - **Live bisect**: A tiny enum/object control constrained output. An otherwise tiny schema with `^[^0-9]*$` returned
   multiple objects interleaved with trailing text. Nullable type arrays, a null enum member, `anyOf`, and zero-length
   arrays (with and without `items`) each worked in a small probe. The nullable string's `maxLength` worked in that
@@ -280,13 +285,16 @@ Precedence, top first; the saved result always stays beneath:
   is a reproducible problem, not the sole cause. [vLLM](https://docs.vllm.ai/en/latest/features/structured_outputs/)
   supports multiple backends; [LLGuidance's schema docs](https://github.com/guidance-ai/llguidance/blob/main/docs/json_schema.md)
   cover bounds, unions and patterns without lookarounds, but upstream support does not prove enforcement at this gateway.
-- **Model and quality**: Default to `qwen3.6-fp8-noreason`: it does not spend completion tokens on hidden reasoning and
-  parsed all 11 invented fixtures in the paced run. One duplicate max-text request still exhausted 4,000 tokens in
-  28.3 s, repeating worksheet entries beyond the declared cap; the reasoning sibling completed that fixture in 17.7 s
-  with 1,819 completion tokens including reasoning. This is not evidence that the default is always faster. Strict mode
-  is not an assurance of schema conformance or grounded prose: invented outcomes, inexact quotes and wrong-language or
-  absent rewrites were observed even with `done` outcomes. SC-002 is not established. Keep temperature 0, seed 42,
-  `max_tokens: 4000` and the 60 s run deadline; send `reasoning_effort: low` only for `qwen3.8-27b`.
+- **Model and quality**: Keep `qwen3.6-fp8-noreason` and its 4,000-token budget. After the prompt and wire-schema change,
+  the paced invented-fixture check returned 11/11 usable with `noreason` (5.17–15.24 s) and 10/11 with `qwen3.6-fp8`
+  at 8,000 tokens (10.87–28.83 s, including one HTTP 200 rejected by the parser). All responses reported `finish_reason: stop`;
+  the runner can collect latency and completion tokens with `--max-tokens` as a probe-only override. Neither model
+  asked for commercial experience or suggested replacing a project name with a job title in the accepted outputs.
+  Exact internal keys appeared in 2 of the 10 accepted reasoning results and all 11 non-reasoning results. Both also
+  used internal-looking labels, invented or overclaimed facts, and missed exact quotes or source language. App-side
+  shortening was still visible on some lines. The reasoning model
+  was not clearly better overall; `done` measures parser acceptance, not prose quality, and does not establish SC-002.
+  Keep temperature 0, seed 42 and the 60 s run deadline; send `reasoning_effort: low` only for `qwen3.8-27b`.
 - **Free plan**: The model is configurable; alternatives include `qwen3.6-fp8`, `qwen3.6-35b-a3b`, and
   `qwen3.6-35b-a3b-noreason`. The Free quota is 46,112 input tokens including the schema,
   5 requests/minute, 3 in parallel, 100 per 3 hours and 500 per week. Send at most 40 KiB per NeuralDeep request (prompt,

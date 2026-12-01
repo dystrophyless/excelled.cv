@@ -3,25 +3,32 @@
 import argparse
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 from src.catalog.enums import Degree, LanguageLevel, VacancyField, VacancyType
 from src.config import settings
-from src.profile_analysis.client import ProviderName, analyze, prepare_request, select_provider
+from src.profile_analysis.client import ProbeMetrics, ProviderName, analyze, prepare_request, select_provider
 from src.profile_analysis.inputs import build_inputs
 from src.profile_analysis.models import ProfileAnalysisOutcome
 
 _FIXTURES = Path(__file__).resolve().parents[2] / 'tests' / 'profile_analysis' / 'fixtures' / 'sc002_profiles.json'
 
 
-async def main(name: ProviderName | None = None, model: str | None = None) -> int:
+async def main(name: ProviderName | None = None, model: str | None = None, max_tokens: int | None = None) -> int:
     provider = select_provider(settings, name=name, model=model)
     if provider is None:
         print(f'No key configured for {name or "profile analysis"}.')
         return 1
-    print(f'Provider: {provider.name}; model: {provider.model}', flush=True)
+    if max_tokens is not None:
+        if provider.name != 'neuraldeep' or max_tokens <= 0:
+            print('--max-tokens requires NeuralDeep and a positive integer.')
+            return 1
+        provider = replace(provider, max_tokens=max_tokens)
+    print(f'Provider: {provider.name}; model: {provider.model}; '
+          f'max_tokens: {provider.max_tokens if provider.name == "neuraldeep" else "provider default"}', flush=True)
     profiles = json.loads(_FIXTURES.read_text(encoding='utf-8'))
     all_done = True
     loop = asyncio.get_running_loop()
@@ -42,12 +49,16 @@ async def main(name: ProviderName | None = None, model: str | None = None) -> in
             about=profile['about'], demand={VacancyField(field): rows for field, rows in profile['demand'].items()},
         )
         deadline = datetime.now(UTC) + timedelta(seconds=60)
-        next_call = loop.time() + 13
+        started = loop.time()
+        next_call = started + 13
+        metrics = ProbeMetrics()
         result = await analyze(
             prepare_request(inputs.payload, provider, saved_skills=inputs.raw_skills), deadline,
-            fields=inputs.payload['fields'], skills=inputs.raw_skills,
+            fields=inputs.payload['fields'], skills=inputs.raw_skills, metrics=metrics,
         )
-        print(f"\n{profile['id']}: {result.outcome}", flush=True)
+        print(f"\n{profile['id']}: {result.outcome}; {loop.time() - started:.2f} s; "
+              f"completion_tokens={metrics.completion_tokens}; HTTP={metrics.status}; "
+              f"finish={metrics.finish_reason}; error={metrics.error_type}", flush=True)
         if result.outcome is not ProfileAnalysisOutcome.done:
             all_done = False
         answer = result.answer
@@ -65,5 +76,6 @@ if __name__ == '__main__':
                         help='Default: use the configured production provider.')
     parser.add_argument('--model',
                         help='Override the model; for NeuralDeep use only models hosted in Russia on its own GPUs.')
+    parser.add_argument('--max-tokens', type=int, help='Override the completion budget for this NeuralDeep check only.')
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(main(args.provider, args.model)))
+    raise SystemExit(asyncio.run(main(args.provider, args.model, args.max_tokens)))

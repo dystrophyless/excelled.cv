@@ -2,13 +2,14 @@ import asyncio
 import gzip
 import json
 import logging
+from dataclasses import replace
 from datetime import timedelta
 
 import httpx
 import pytest
 from pydantic import SecretStr
 
-from src.profile_analysis.client import ENDPOINT, SYSTEM_MESSAGE, Provider, _tool, analyze, prepare_request
+from src.profile_analysis.client import ENDPOINT, SYSTEM_MESSAGE, ProbeMetrics, Provider, _tool, analyze, prepare_request
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from tests.profile_analysis.test_inputs import NOW, PRIVATE, read_inputs, seeded_profile  # noqa: F401
 
@@ -51,9 +52,10 @@ def envelope(arguments):
     return json.dumps({'choices': [{'message': {'tool_calls': [{'function': {'arguments': arguments}}]}}]}).encode()
 
 
-async def call(payload, handler, *, seconds=60, provider=SCALEDOWN):
+async def call(payload, handler, *, seconds=60, provider=SCALEDOWN, metrics=None):
     return await analyze(prepare_request(payload, provider), NOW + timedelta(seconds=seconds), now=lambda: NOW,
-                         fields=payload['fields'], skills=payload['skills'], transport=httpx.MockTransport(handler))
+                         fields=payload['fields'], skills=payload['skills'], transport=httpx.MockTransport(handler),
+                         metrics=metrics)
 
 
 @pytest.fixture
@@ -75,10 +77,8 @@ def test_notes_tool_schema_uses_exact_request_labels(fields):
         for name in ('shown', 'missing'):
             assert properties[name]['type'] == ['string', 'null']
             assert properties[name]['maxLength'] == 80
-        assert properties['shown']['description'] == 'Your delivered behavior or result and what it shows for this area, or null.'
-        assert properties['missing']['description'] == (
-            'Concrete gap in evidence for this area, not in About or a profile field; null if unsupported.'
-        )
+        assert properties['shown']['description'].startswith('Your delivered behavior or result')
+        assert properties['missing']['description'].startswith('Concrete gap in evidence for this area')
 
 
 async def test_request_and_filter(payload):
@@ -202,8 +202,15 @@ def test_prompt_preserves_advisor_guardrails():
                  'plain english with no markdown', 'there is no experience section', 'you do not see the cv',
                  'fill review first and keep it hidden', 'short exact substring of the named source',
                  'keep project stories, users and outcomes in projects', 'availability or industry focus',
-                 'original work, value, unit, comparison and qualifier', '[how you measured it]'):
+                 'original work, value, unit, comparison and qualifier', '[how you measured it]',
+                 'never require or request work experience',
+                 'never expose json keys', 'refer to projects by their title', 'a title is a project name',
+                 'only for genuinely uninformative titles', 'never a job title', 'about 12 words',
+                 'at most two complete sentences'):
         assert rule in prompt
+    for internal in ('project:n', 'about_edit', 'project_edits', 'review', 'source_ref'):
+        assert internal in prompt
+    assert 'work-first title' not in prompt
 
 
 def test_tool_targets_only_unlisted_catalog_demand():
@@ -274,7 +281,7 @@ def test_neuraldeep_schema_uses_only_supported_constrained_decoding_shape(about)
     schema = body['response_format']['json_schema']['schema']
 
     def assert_shape(node):
-        assert not {'pattern', 'description', '$defs', '$ref'} & node.keys()
+        assert not {'pattern', 'description', '$defs', '$ref', 'maxLength', 'minLength'} & node.keys()
         if node.get('type') == 'object':
             assert node['additionalProperties'] is False
             assert node['required'] == list(node['properties'])
@@ -290,15 +297,23 @@ def test_neuraldeep_schema_uses_only_supported_constrained_decoding_shape(about)
     assert ('practice' in props) == bool(about)
     assert ('project_edits' in props) == bool(about)
     about_props = props['about_edit']['items']['properties']
-    assert about_props['example'] == {'type': ['string', 'null'], 'maxLength': 240}
+    assert about_props['example'] == {'type': ['string', 'null']}
     assert about_props['example_language']['enum'][-1] is None
     assert ('evidence' in about_props) == bool(about)
     scaledown = _tool(data)['function']['parameters']['properties']
     assert 'pattern' in scaledown['about_edit']['items']['properties']['example']
+    for block in ('notes', 'strengths', 'about_edit', 'project_edits', 'practice'):
+        if block not in scaledown or 'items' not in scaledown[block]:
+            continue
+        for field, schema in scaledown[block]['items']['properties'].items():
+            if field in {'project', 'example_language', 'kind'}:
+                assert 'internal' in schema['description'].lower()
+            elif 'maxLength' in schema or field in {'skill', 'area'}:
+                assert schema['description'].count('Never expose JSON keys') == 1
 
 
 def content_envelope(content):
-    return json.dumps({'choices': [{'message': {
+    return json.dumps({'usage': {'completion_tokens': 123}, 'choices': [{'finish_reason': 'stop', 'message': {
         'content': content, 'reasoning_content': 'private reasoning sentinel',
         'tool_calls': [{'function': {'arguments': 'invalid tool arguments'}}],
     }}]}).encode()
@@ -307,6 +322,9 @@ def content_envelope(content):
 @pytest.mark.parametrize('model', ['qwen3.6-fp8', 'qwen3.6-fp8-noreason', 'qwen3.8-27b'])
 async def test_neuraldeep_request_and_content_parser(payload, caplog, model):
     provider = Provider('neuraldeep', KEY, model, 'https://gateway.example/v1/chat/completions')
+    if model == 'qwen3.6-fp8':
+        provider = replace(provider, max_tokens=8000)
+    metrics = ProbeMetrics()
     request_count = 0
 
     def handler(request):
@@ -322,7 +340,8 @@ async def test_neuraldeep_request_and_content_parser(payload, caplog, model):
             assert body.pop('reasoning_effort') == 'low'
         assert set(body) == common
         assert body['model'] == model
-        assert body['seed'] == 42 and body['temperature'] == 0 and body['max_tokens'] == 4000
+        assert body['seed'] == 42 and body['temperature'] == 0
+        assert body['max_tokens'] == (8000 if model == 'qwen3.6-fp8' else 4000)
         assert 'Fill review first' in body['messages'][0]['content']
         assert json.loads(body['messages'][1]['content']) == payload
         response_format = body['response_format']
@@ -341,8 +360,9 @@ async def test_neuraldeep_request_and_content_parser(payload, caplog, model):
         return httpx.Response(200, stream=Stream(content_envelope(json.dumps(raw))))
 
     with caplog.at_level(logging.INFO):
-        result = await call(payload, handler, provider=provider)
+        result = await call(payload, handler, provider=provider, metrics=metrics)
     assert request_count == 1 and result.outcome == Outcome.done and not result.confirmed_unsent
+    assert metrics == ProbeMetrics(status=200, completion_tokens=123, finish_reason='stop')
     assert result.answer.notes[0]['shown'] == 'You list SQL.'
     assert result.answer.improvements[0]['section'] == 'projects'
     assert 'private reasoning sentinel' not in caplog.text
