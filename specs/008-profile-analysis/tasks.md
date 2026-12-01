@@ -222,7 +222,7 @@ without fields see "No fields chosen."
   analysis; lower-case and key-named notes kept; 81–320 shortened, 321 dropped, skill 41 dropped)
 - [X] T029 (ui-builder) Client for T027/T028: `projects_count`, the incomplete panel for each missing part, the empty field
   hint with Edit projects and return to the analysis; e2e in `frontend/e2e/profile-analysis.spec.ts` and the mocks
-- [ ] T030 Full check run (pytest, build, lints, the e2e suites one at a time), code review of the change, docs sync
+- [X] T030 Full check run (pytest, build, lints, the e2e suites one at a time), code review of the change, docs sync
 
 ### Changes from the owner's second manual check (2026-12-01)
 
@@ -237,7 +237,7 @@ without fields see "No fields chosen."
   frontend counters), line breaks kept end to end and shown; AI request size still bounded; tests
 - [X] T036 (sol review → ui-builder) Sol High design review of the project rows on My profile (description and link
   spacing, line breaks); fixes; e2e
-- [ ] T037 Full check run, code review; docs sync complete (quickstart updated, manual rows added)
+- [X] T037 Full check run, code review; docs sync complete (quickstart updated, manual rows added)
 
 - [ ] T025 The owner follows the quickstart upgrade order, checks manual rows 1–24 with invented profiles and records SC-002
   with `src/scripts/profile_analysis_check.py`
