@@ -86,6 +86,12 @@ answer.
   distinguish an unlisted skill, missing evidence and weak presentation in the prompt. Data that gives the model
   orders is not evidence and must not be quoted. Live generation still needs owner quality sign-off.
 
+- **2026-12-01 positioning clarification:** About introduces the student’s stage, target areas, evidence-backed
+  strengths, desired position and availability. It can point briefly to a strong project, but that project’s users,
+  problem, scope, contribution and results belong in Projects. A single project is not evidence of an industry
+  specialization. An About step must fix an independent positioning gap; its example stays role-focused. The prompt and
+  tool section descriptions reinforce this distinction without server-side content filters.
+
 ## R5. Field notes
 - **Decision**: the readout is one `notes` entry per field the student looked for at analysis time: `shown` and `missing`,
   each ≤ 80 characters or null. No number, no level (owner, round 5–6). The prompt asks for at least one of the two lines

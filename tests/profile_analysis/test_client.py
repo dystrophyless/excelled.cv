@@ -223,3 +223,16 @@ def test_rewrite_constraints_are_scoped_to_student_text():
     assert not re.fullmatch(pattern, 'Measured 99 ms.')
     assert not re.fullmatch(pattern, 'Measured 1212 ms.')
     assert not re.fullmatch(pattern, 'Measured 12.6 ms.')
+
+
+def test_advisor_separates_positioning_from_project_details():
+    from src.profile_analysis.client import _tool
+
+    prompt = ' '.join(SYSTEM_MESSAGE.split())
+    assert 'About is professional positioning' in prompt
+    assert 'never infer an industry focus from one project' in prompt
+    assert 'The project description owns its users, problem, scope, contribution and results.' in prompt
+    schema = _tool({'fields': [], 'skills': [], 'projects': [], 'about': None, 'demand': {}})
+    section = schema['function']['parameters']['properties']['profile_steps']['items']['properties']['section']
+    assert 'about = positioning only' in section['description']
+    assert 'projects = feedback about a particular project' in section['description']

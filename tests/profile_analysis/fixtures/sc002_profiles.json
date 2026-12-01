@@ -780,5 +780,77 @@
         ]
       ]
     }
+  },
+  {
+    "id": "positioning-study-helper",
+    "university": "Example Marsh Technical Institute",
+    "degree": "bachelor",
+    "major": "Information Systems",
+    "study_year": 3,
+    "gpa": null,
+    "graduated": false,
+    "fields": [
+      "backend",
+      "frontend"
+    ],
+    "position_types": [
+      "internship",
+      "part_time"
+    ],
+    "skills": [
+      "Python",
+      "FastAPI",
+      "React",
+      "TypeScript",
+      "PostgreSQL",
+      "Git"
+    ],
+    "about": "Full-stack developer focused on React and TypeScript interfaces and FastAPI and Python services.",
+    "projects": [
+      {
+        "title": "Reading-room revision helper",
+        "description": "I built a web app for exam revision that answers practice questions and cites matching passages from a demonstration textbook collection. I wrote the FastAPI search route and the React citation panel."
+      },
+      {
+        "title": "Lab supply board",
+        "description": "Built a small React page with a filter for classroom supply requests."
+      }
+    ],
+    "languages": [
+      [
+        "English",
+        "fluent"
+      ]
+    ],
+    "demand": {
+      "backend": [
+        [
+          "Python",
+          8
+        ],
+        [
+          "PostgreSQL",
+          5
+        ],
+        [
+          "pytest",
+          4
+        ]
+      ],
+      "frontend": [
+        [
+          "React",
+          7
+        ],
+        [
+          "TypeScript",
+          6
+        ],
+        [
+          "Accessibility",
+          4
+        ]
+      ]
+    }
   }
 ]

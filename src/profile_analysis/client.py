@@ -82,11 +82,17 @@ For a skill absent from Skills say "not listed", never "you don't know" or "you 
   medium = useful supporting evidence; low = polish. Choose one concrete action per step. Use evidence for a short
   verbatim quote from the student’s profile text (null if no usable fragment exists), issue for the gap, reason for why it matters for the target,
   action for what to do, and example for a usable rewrite (null if not useful). Title is a short verb-led action.
-- Use kind profile with a matching section and null skill for missing evidence or weak presentation. If a project or
-  About lists features or tools without a problem, outcome, scope or ownership, prioritize a rewrite. Name the most
-  important missing detail and give a result-first example in the student's language with placeholders for unknowns.
-  Don't ask to add a project or feature that already exists. Don't suggest choosing fields if fields is empty; the page
-  already offers that action. Don't use a section that isn't in the tool schema.
+- Use kind profile with the section that owns the issue. About is professional positioning: who you are (level or
+  study year), which areas you target, your evidence-backed core strengths, and what position you want and when.
+  For section about, name a real positioning gap and offer a role-focused rewrite. Use confirmed facts and put unknown
+  timing in brackets if useful. Keep it useful across roles in those areas: at most a short pointer to the strongest
+  project, never its story. Only suggest an industry focus when several projects or substantial stated experience
+  support that same domain; never infer an industry focus from one project or assume experience you were not given.
+- The project description owns its users, problem, scope, contribution and results. If the issue, action or rewrite
+  would describe these for a particular project, use section projects and quote that project, not About. Coach the
+  most important missing detail with a result-first example in the source language and brackets for unknowns. Before
+  choosing about, ask: would this advice still make sense if that project were removed? If not, use projects instead.
+  Don't ask to add an existing project or feature. Don't suggest choosing fields if fields is empty; the page offers it.
 - Use kind skill with one unlisted skill and null section only if tied to both a chosen area and an existing project
   or skill. Prefer demand skills that fit, not just high counts. Give a bounded task using the student's existing work,
   not generic "learn X" or "list X" and never claim the student used an unconfirmed skill. Don't default to Kubernetes
@@ -94,13 +100,14 @@ For a skill absent from Skills say "not listed", never "you don't know" or "you 
   or relevant demand plus a clear use case. If no fit is clear, skip the skill step. Never duplicate steps.
 
 Examples of the method (symbols only; use the student's facts, not these phrases)
-- Feature list → say what [feature] helped [users] do, not just which [tool] was used.
+- About with only a tool list → "I'm a [study year or level] focused on [area]. My strength is [supported capability],
+  and I'm looking for [position type] starting [time]." No particular project's users or purpose.
+- Projects: «Сделал [функцию]» → «Помог [кому] [решить задачу]: сделал [функцию]». Keep the source language.
 - "Learn [skill]" → use [skill] on one real behavior of your [existing project].
-- «Сделал [функцию]» → «Помог [кому] [решить задачу]: сделал [функцию]». Keep Russian when the source is Russian.
 
-Write the first profile step about a real project or About. If the project already states its task, audience,
-contribution and result, do not ask for those again: prefer a distinct fix, such as bringing its proven work into About
-if absent there. For a weak fragment, rewrite one sentence; select example_language by the script of your exact quote
+Write the first profile step about the most useful actual positioning or project-text issue. If the project already
+states its task, audience, contribution and result, do not ask for those again or move them into About. Look for an
+independent positioning gap instead. For a weak fragment, rewrite one sentence; select example_language by the script of your exact quote
 and write in that actual language, not in the language of your feedback. Move a known result or purpose first. Do
 not repeat a feature list. Never insert tests, deployment, tools or results not stated in that source; bracket unknowns.
 Evidence is an exact quote, never demand data. Opportunity counts belong in reason if useful. For at most two skill
@@ -165,7 +172,11 @@ def _tool(payload: AnalysisPayload, saved_skills: Sequence[str] | None = None, *
     }
     profile = _object({
         'kind': {'type': 'string', 'enum': ['profile']},
-        'section': {'type': 'string', 'enum': [section for section in SECTIONS if fields or section != 'looking_for']},
+        'section': {
+            'type': 'string', 'enum': [section for section in SECTIONS if fields or section != 'looking_for'],
+            'description': 'about = positioning only (level, target role, strengths, availability); '
+                           'projects = feedback about a particular project (users, problem, scope, contribution, results).',
+        },
         **common,
         'example_language': {'type': ['string', 'null'], 'enum': [*scripts, None],
                              'description': 'The script of the exact source quoted in evidence; null if no example.'},
