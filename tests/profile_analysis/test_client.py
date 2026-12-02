@@ -95,7 +95,7 @@ async def test_request_and_filter(payload):
         nonlocal request_count
         request_count += 1
         assert request.method == 'POST'
-        assert request.url == 'https://api.scaledown.xyz/v1/chat/completions'
+        assert request.url == 'https://api.scaledown.ai/v1/chat/completions'
         assert request.headers['x-api-key'] == KEY.get_secret_value()
         assert request.headers['content-type'] == 'application/json'
         body = json.loads(request.content)
@@ -220,6 +220,25 @@ def test_prompt_preserves_advisor_guardrails():
     for internal in ('project:n', 'about_edit', 'project_edits', 'review', 'source_ref'):
         assert internal in prompt
     assert 'work-first title' not in prompt
+
+
+@pytest.mark.parametrize('provider', [SCALEDOWN, NEURALDEEP], ids=['scaledown', 'neuraldeep'])
+def test_about_prompt_does_not_repeat_profile_sections(provider):
+    data = {'fields': ['Backend'], 'skills': [], 'projects': [], 'about': None, 'demand': {}}
+    body = json.loads(prepare_request(data, provider).content)
+    prompt = body['messages'][0]['content'].lower()
+    assert 'the student’s own introduction as a developer' in prompt
+    assert 'education (study year, degree, major, university, gpa)' in prompt
+    assert 'looking for (position types and areas)' in prompt
+    assert 'never suggest adding those facts to about or repeat them in an about example' in prompt
+    assert 'never treat missing study stage, target role or availability as an about issue' in prompt
+    assert 'if about already states a clear developer focus, skip the about step' in prompt
+    if provider == NEURALDEEP:
+        assert 'about example, only if supported: “i build apis that handle failures predictably.”' in prompt
+    else:
+        properties = body['tools'][0]['function']['parameters']['properties']
+        about = properties['about_edit']['items']['properties']
+        assert 'Do not repeat Education or Looking for facts' in about['example']['description']
 
 
 def test_tool_targets_only_unlisted_catalog_demand():

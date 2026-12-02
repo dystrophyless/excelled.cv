@@ -6,10 +6,13 @@ consent notice. Then after the spec review (spec Clarifications, review session)
 a strength and a step.
 
 ## R1. AI service
-- **Original decision (ScaleDown fallback since R15)**: one ScaleDown call per analysis: `POST https://api.scaledown.xyz/v1/chat/completions`, header `x-api-key`
+- **ScaleDown fallback (since R15)**: one ScaleDown call per analysis: `POST https://api.scaledown.ai/v1/chat/completions`, header `x-api-key`
   with the existing `SCALEDOWN_API_KEY`, model `toolcall`, a system message (R4), one user message with the input JSON (R3),
   one tool `submit_analysis` and `tool_choice` forcing it. The answer is `choices[0].message.tool_calls[0].function.arguments`,
-  a JSON string. `response_format` and `stream` are not sent (400). The endpoint is a constant in code.
+  a JSON string. `response_format` and `stream` are not sent (400). The endpoint is a constant shared with CV skill extraction.
+- **2026-12-02 host update**: The ScaleDown fallback uses the provider’s current `.ai` host after a CV extraction check found
+  that the previous host exceeded the extraction deadline ([CV skills R1](../007-cv-skills/research.md#r1-ai-service)).
+  The check measured extraction, not profile analysis. NeuralDeep selection and the ScaleDown request shape did not change.
 - **Transport**: as in 007 (`verify=True`, `follow_redirects=False`, `trust_env=False`); the bounded reader of 007 (1 MB raw
   or decoded, gzip/deflate only) moves to a shared module (`src/scaledown_http.py`) used by both features. Tests inject
   `httpx.MockTransport`. The whole call (connect, send, read) runs inside `asyncio.timeout(deadline_at − now − 3 s)`, not
@@ -93,6 +96,12 @@ reason. Never log the key, input, raw answer or reasoning.
   result quote per project in order, plus About state and applied delivery stage. About and project rewrites follow
   the student's actual prose, not tool names. Placeholders name unknowns without guesses, and practice asks for a
   bounded future exercise on a named project, not a claim of prior use. Live quality still needs owner sign-off.
+
+- **2026-12-02 About guidance**: About is a developer introduction: technical focus, project-backed strengths and how the
+  student works or what interests them. Education owns year, degree, major, university and GPA; Looking for owns position
+  types and areas. Neither the edit nor its draft should suggest adding those facts or treat missing study stage, target
+  role or availability as a gap. Skip the edit if the focus is already clear. This is prompt and schema guidance, not an
+  output filter.
 
 ## R5. Field notes
 - **Decision**: the readout is one `notes` entry per field the student looked for at analysis time: `shown` and `missing`,
@@ -313,6 +322,8 @@ Precedence, top first; the saved result always stays beneath:
   Among the nine accepted responses, no visible value was clipped and none exposed an internal key; unsupported
   claims and wrong-language rewrites persisted. The failed fixtures cannot be assessed for text quality. These checks
   do not establish SC-002.
+- **2026-12-02 About guidance**: The NeuralDeep field guide reinforces R4 with a developer-introduction example grounded in
+  demonstrated work, not Education or Looking for facts. The strict schema shape and server parsing are unchanged.
 - **Evidence-ID check:** One paced `qwen3.6-fp8-noreason` run accepted 10 of 11 invented fixtures (5.57–14.04 s).
   All 21 non-null step quotes matched the sent source, with one null step quote. The remaining fixture received HTTP 500
   and was not retried. Exact quotation does not establish that the recommendation or the other model-written prose is accurate.

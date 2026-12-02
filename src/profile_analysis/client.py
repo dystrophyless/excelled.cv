@@ -24,10 +24,9 @@ from src.profile_analysis.answer import (
 )
 from src.profile_analysis.inputs import AnalysisPayload, compact_json
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
-from src.scaledown_http import client as http_client, read
+from src.scaledown_http import CHAT_COMPLETIONS_ENDPOINT as ENDPOINT, client as http_client, read
 from src.student_skills.names import normalize, skill_key
 
-ENDPOINT = 'https://api.scaledown.xyz/v1/chat/completions'
 _REQUEST_LIMIT = 64 * 1024
 # Byte cap covers prompt, input and schema together, with room below the 46,112-token input limit.
 _NEURALDEEP_REQUEST_LIMIT = 40 * 1024
@@ -50,7 +49,7 @@ Fill review first and keep it hidden. Use the 1-based project index only in the 
 Notes: one per exact field. Shown names an applied behavior or result and what it shows for that area. Missing names a specific gap in evidence for that area, never About, titles, or a bare tool name. Use null if unsupported. Write a complete thought in about 12 words or fewer per line; aim to fit 100 characters without cutting a sentence. Strengths: choose distinct relevant evidence; never merge neighboring features or projects unless their link is stated. If thin, fall back to studies, listed skills or languages without implying applied competence. No Basic/Intermediate or A1–B1 language strengths, no inferred CEFR, GPA only if high.
 
 Edits: most useful first within priority. High proves fit, medium supports it, low is polish. Name the precise issue, why it matters, and one actionable change. Distinguish missing evidence from unclear presentation; silence does not prove inability. Don't ask the student to choose fields. Keep each example to at most two complete sentences (aim for 300 characters or fewer); simplify rather than cut off text. For evidence_ref, choose one ID for the same source from evidence_refs or the project title IDs, never write a quote yourself. About uses a.sN; project edits and practice use only pN.sM or pN.title where N is the selected project. A pN.title ID refers to the title already in projects. Use null when none is relevant. The server displays the referenced text.
-- about_edit: position the student, not a project. If blank, say it is empty and draft 1–2 sentences. Include study stage, a coherent focus, demonstrated strength and the stated target position type if given. Don't invent a preference, role, tenure, availability or industry focus. Keep project stories, users and outcomes in projects. Write the draft in the predominant language of the student's own About prose; if empty or unclear, use the predominant language of meaningful project prose; otherwise English. Ignore technology names when deciding the language.
+- about_edit: About is the student’s own introduction as a developer. Show a coherent technical focus, demonstrated strengths backed by projects, and how the student works or what interests them when supported. Education (study year, degree, major, university, GPA) and Looking for (position types and areas) are already shown elsewhere. Never suggest adding those facts to About or repeat them in an About example. A technical focus describes work the student does or enjoys, not a list of target areas or roles. Never treat missing study stage, target role or availability as an About issue. If About already states a clear developer focus, skip the About step. If blank, say it is empty and draft 1–2 sentences based on evidence. Don't invent a preference, role, tenure, availability or industry focus. Keep project stories, users and outcomes in projects. Write the draft in the predominant language of the student's own About prose; if empty or unclear, use the predominant language of meaningful project prose; otherwise English. Ignore technology names when deciding the language.
 - project_edits: name one entry by its title and set its index only in the hidden project field; reference its own title or description. A title is a project name. Keep meaningful names, including company or product names. Retitle only for genuinely uninformative titles such as “Website” or “Project 1”; suggest a descriptive project name, never a job title. For metric_context, identify the exact metric and ask for the missing baseline, denominator, comparison or method. Never request a new result where one is already stated. For add_purpose or add_result, name what is absent in that entry. For tighten, make one vague phrase more concrete. Lead with confirmed result or purpose, then how it was achieved. Rewrite in the actual language of that project's prose, not its tool names.
 - practice: optional. Pick only an allowed unlisted skill tied to an area and one named existing project. Assign a small future exercise with a clear finish, such as measuring one behavior. Never tell the student to mention or list the skill or imply they already used it. Skip it if already shown, reasonably implied, or less useful than a text edit.
 
@@ -60,6 +59,7 @@ _NEURALDEEP_FIELD_GUIDE = f"""Visible field guide. Block names are containers, n
 - Notes, shown and missing ({NOTE_LIMIT} characters each): what the work demonstrates ("You built a queue for scheduled jobs.") or what evidence is absent ("No example shows how failed jobs recover.").
 - Strength title ({TITLE_LIMIT} characters): short plain-language strength ("Reliable job handling"). Strength evidence ({DETAIL_LIMIT} characters): the supporting profile fact ("Your queue retries failed jobs.").
 - Edit title ({TITLE_LIMIT} characters): an imperative ("Add how you measured the speed-up"). Evidence reference: exact ID for the selected source (see evidence_refs and project title IDs), or null; never return quote text. Issue ({DETAIL_LIMIT} characters): the specific gap ("The speed-up has no baseline."). Reason ({DETAIL_LIMIT} characters): why it matters ("A baseline lets readers judge the change."). Action ({ACTION_LIMIT} characters): one concrete task ("State the job duration before and after your change."). Example ({EXAMPLE_LIMIT} characters): paste-ready profile wording in the source language, or null; not advice ("Job duration fell from [before] to [after].").
+- About: skip the edit if there is already a clear developer focus. An About example introduces what the student builds, how they work or what interests them. Leave Education and Looking for facts in those sections; do not name study stage, school, degree, major, GPA, target roles or availability in the draft. About example, only if supported: “I build APIs that handle failures predictably.”
 Before returning, check each visible string for plain wording, complete thoughts, source facts and the character limit."""
 
 
@@ -213,7 +213,8 @@ def _tool(
                         'description': 'Internal script of the actual source prose, not tool names; null if no rewrite.'}
     example = {**_string(EXAMPLE_LIMIT, nullable=True), 'pattern': pattern,
                'description': 'Keep original facts and metric associations. Name unknowns in brackets without guessing values.'}
-    about_example = {**example, 'description': 'Positioning only; no project narrative, outcomes, or metrics. '
+    about_example = {**example, 'description': 'A developer introduction grounded in their work or interests. '
+                     'Do not repeat Education or Looking for facts. No project narrative, outcomes, or metrics. '
                      'Use the language of the student’s About prose, else most meaningful project prose, else English.'}
     # Use separate blocks: ScaleDown's anyOf renderer omitted the shared step fields.
     about_edit = {**common, 'example_language': example_language, 'example': about_example}

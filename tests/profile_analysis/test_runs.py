@@ -192,7 +192,7 @@ async def test_legacy_saved_analysis_loads_without_rewriting_row_or_hidden_ids(a
 
 
 @pytest.mark.parametrize(('neuraldeep_key', 'scaledown_key', 'hostname'), [
-    (None, 'invented-scaledown-key', 'api.scaledown.xyz'),
+    (None, 'invented-scaledown-key', 'api.scaledown.ai'),
     ('invented-neuraldeep-key', None, 'api.neuraldeep.tech'),
     ('invented-neuraldeep-key', 'invented-scaledown-key', 'api.neuraldeep.tech'),
 ])
