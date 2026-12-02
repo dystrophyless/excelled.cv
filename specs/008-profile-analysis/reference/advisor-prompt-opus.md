@@ -86,7 +86,8 @@ model does reasonably well.
 
 ## 3. Live evaluation
 
-Model `toolcall` at `https://api.scaledown.xyz/v1/chat/completions`, with `tool_choice` forcing `submit_analysis`. 7 invented
+Model `toolcall` on the ScaleDown host in use at the time (see [R1](../research.md#r1-ai-service) for the current endpoint),
+with `tool_choice` forcing `submit_analysis`. 7 invented
 profiles per round. The checks are mechanical (scratch `check()` in the script). Columns: suggested a listed skill /
 a skill outside demand / Kubernetes, Terraform, Next.js, GraphQL or Redis / an example number not in the data / duplicate
 section / note over 80 / an action that only says "add X to your skills list" with no "if not" branch / the Russian

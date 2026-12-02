@@ -4,6 +4,7 @@ import zlib
 
 import httpx
 
+CHAT_COMPLETIONS_ENDPOINT = 'https://api.scaledown.ai/v1/chat/completions'
 _LIMIT = 1_000_000
 
 

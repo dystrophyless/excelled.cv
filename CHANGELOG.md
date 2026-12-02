@@ -30,6 +30,7 @@ Feature `008-profile-analysis`.
 
 ### Fixed
 - CV skill extraction now asks the provider to return only named skills written in the CV, excluding contact links, achievements, and inferred skills.
+- CV skill extraction and the ScaleDown fallback use ScaleDown's current API host; the old host had become slow enough to time out.
 
 ## [0.8.0] - 2026-11-29
 

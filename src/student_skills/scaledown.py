@@ -9,10 +9,9 @@ from dataclasses import dataclass, field
 import httpx
 from pydantic import SecretStr
 
-from src.scaledown_http import client as http_client, read as _read
+from src.scaledown_http import CHAT_COMPLETIONS_ENDPOINT as ENDPOINT, client as http_client, read as _read
 from src.student_skills.models import CvAnalysisOutcome as Outcome
 
-ENDPOINT = 'https://api.scaledown.xyz/v1/chat/completions'
 _LOG = logging.getLogger(__name__)
 
 _SKILL_RULES = (

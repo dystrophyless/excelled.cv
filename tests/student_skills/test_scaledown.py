@@ -8,7 +8,7 @@ import pytest
 from pydantic import SecretStr
 
 from src.student_skills.models import CvAnalysisOutcome as Outcome
-from src.student_skills.scaledown import ENDPOINT, extract
+from src.student_skills.scaledown import extract
 
 
 class Stream(httpx.AsyncByteStream):
@@ -27,7 +27,7 @@ def response(status, body):
 async def test_request_and_answer():
     pdf = b'%PDF-1.4 invented'
     def handler(request):
-        assert str(request.url) == ENDPOINT
+        assert request.url == 'https://api.scaledown.ai/v1/chat/completions'
         body = json.loads(request.content)
         assert base64.b64decode(body['document']) == pdf
         assert set(body) == {'model', 'messages', 'response_format', 'document', 'document_mime_type'}

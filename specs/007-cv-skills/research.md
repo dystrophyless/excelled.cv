@@ -1,7 +1,7 @@
 # Research: CV Skills
 
 ## R1. AI service
-- **Decision**: `POST https://api.scaledown.xyz/v1/chat/completions`, a constant in code (not a setting), with `x-api-key`,
+- **Decision**: `POST https://api.scaledown.ai/v1/chat/completions`, shared with profile analysis, with `x-api-key`,
   model `extract`, the PDF as base64 in `document`, `document_mime_type: application/pdf`, a constant user message with
   extraction instructions (R12), and a flat `response_format` JSON schema with four string fields: `technology`, `tool`,
   `method`, `soft_skill`, each with a plain-English description. The student never sees the four types.
@@ -13,6 +13,9 @@
   one entity per name, in reading order; `start` = `end` = 0, `context` is the placeholder, `ocr_text` empty; a blank page gave
   `entities: []`; a scan was read; a wrong password gave 422 `{"detail": "could not open PDF: ... Incorrect password ..."}`.
   A sanitized copy of these shapes is the test fixture (`tests/student_skills/fixtures/`).
+- **2026-12-02 host update**: ScaleDown’s documentation names the `.ai` host as the default. A check with an invented CV
+  returned the same extraction result in 8.7 s on the current host versus 90.2 s on the previous host, beyond the app’s
+  60 s deadline. Both clients now use the shared constant in `src/scaledown_http.py`; the API key and request shape did not change.
 - **Alternatives**: OpenRouter (paid balance for files); own dictionary; cleaned text (owner chose the file).
 
 ## R2. Key and availability

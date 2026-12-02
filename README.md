@@ -139,7 +139,7 @@ Open <http://localhost:5173/sign-up>, choose a role and register. The verificati
 | `RESEND_FROM_EMAIL` | sender address (default: Resend's test sender) |
 | `ENVIRONMENT` | `development` allows the session cookie over plain HTTP on localhost; default is `production` |
 | `FRONTEND_ORIGIN` | origin allowed to make state-changing requests (default `http://localhost:5173`) |
-| `SCALEDOWN_API_KEY` | optional; key for ScaleDown CV skill extraction, and for profile analysis only if no NeuralDeep key is set. CV skills can still be edited by hand without this key |
+| `SCALEDOWN_API_KEY` | optional; key for ScaleDown CV skill extraction, and for profile analysis only if no NeuralDeep key is set. Both features use `https://api.scaledown.ai/v1`. CV skills can still be edited by hand without this key |
 | `NEURALDEEP_API_KEY` | optional; enables NeuralDeep for profile analysis. Without either provider key, profile analysis is unavailable |
 | `NEURALDEEP_MODEL` | profile analysis model (default `qwen3.6-fp8-noreason`). Only use models served in Russia on NeuralDeep's own GPUs; do not configure models marked “abroad” |
 | `NEURALDEEP_BASE_URL` | NeuralDeep OpenAI-compatible HTTPS API base URL (default `https://api.neuraldeep.tech/v1`) |
