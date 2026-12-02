@@ -102,6 +102,12 @@ reason. Never log the key, input, raw answer or reasoning.
   types and areas. Neither the edit nor its draft should suggest adding those facts or treat missing study stage, target
   role or availability as a gap. Skip the edit if the focus is already clear. This is prompt and schema guidance, not an
   output filter.
+- **2026-12-02 Project claim types**: Both providers distinguish a claimed change (missing baseline or measurement
+  method may be useful) from a design or engineering capability (no comparison; explain a knowable benefit or scale
+  only when genuinely missing), and from a feature list (presentation advice). Skip strong, specific bullets.
+  Before/after placeholders require an explicit claim of change. For a worker queue designed to keep uploads from
+  waiting, leave the bullet alone if it already says so; don't ask for a baseline. This is prompt guidance, reinforced
+  by ScaleDown tool annotations; no answer filter or per-bullet worksheet fields.
 
 ## R5. Field notes
 - **Decision**: the readout is one `notes` entry per field the student looked for at analysis time: `shown` and `missing`,
@@ -122,17 +128,22 @@ reason. Never log the key, input, raw answer or reasoning.
 - **2026-12-01:** The producer asks for delivered behavior/results and what they show for the exact area.
   A missing line must name a gap in evidence for that area, never a deficit in About or profile structure. Either
   line can be null when unsupported. Area matching, storage shape and the empty state are unchanged. Notes and strengths remain model-written observations, not source quotes.
+- **2026-12-02:** A design choice is evidence of applied work even without a baseline. Project edit guidance (R4)
+  distinguishes that from an actual change claim; field note matching and output shape stay unchanged.
 
 ## R6. Validation and filtering of the answer
 - Validate project indices and practice skills against the final request's project list and exact eligible skill enum
   before mapping steps to the existing stored shape. Ignore the worksheet, edit type and language cue; no legacy
   fresh-tool fallback. Legacy **stored** rows are still readable.
-- Offer up to 24 quoteable numbered sentences per About or project description (each ≤ 220 characters), plus
-  each project title. Only complete sentence segments within the sent prefix are quoteable. Both providers get
-  nullable evidence ID enums; About may use only `a.sN`, and project/practice steps may use only `pN.sM` or
-  `pN.title` for the selected project. Resolve valid IDs to exact masked source text without normalizing or
-  shortening it. Missing, invalid or cross-source IDs yield null; ignore model-written quote text. No new content
-  filters, retries or calls. The IDs and source lookup are not stored, logged or exposed.
+- Offer up to 24 numbered quote units per About or project description (each ≤ 220 characters), plus
+  each project title. Only complete units within the sent prefix are quoteable. Both providers get nullable evidence
+  ID enums; About may use only `a.sN`, and project/practice steps may use only `pN.sM` or `pN.title` for the selected
+  project. Missing, invalid or cross-source IDs yield null; ignore model-written quote text. No new content filters,
+  retries or calls. The IDs and source lookup are not stored, logged or exposed.
+- **2026-12-02 Evidence layout**: Split masked text at sentence-final punctuation, list markers at line starts, or
+  blank lines. Join PDF-style soft wraps with one space and omit leading bullet markers in quotes; otherwise preserve
+  the masked wording and internal spacing. Determine completeness against the original source spans before formatting,
+  so a request-size cut inside a wrapped item cannot offer a partial quote.
 - Missing/malformed list envelope or unusable JSON → `failed`. Extra keys are ignored. Text keeps the 007 `normalize`
   rules. Nonempty text slightly over its bound is shortened at the last word boundary with room for `…` (or cut in the
   first word). Raw strings over 4× the bound are rejected before normalization. The bounds for stored
@@ -324,6 +335,13 @@ Precedence, top first; the saved result always stays beneath:
   do not establish SC-002.
 - **2026-12-02 About guidance**: The NeuralDeep field guide reinforces R4 with a developer-introduction example grounded in
   demonstrated work, not Education or Looking for facts. The strict schema shape and server parsing are unchanged.
+- **2026-12-02 Project claim guidance**: The field guide uses a non-comparative example instead of modeling a
+  before/after rewrite in every request. The shared prompt makes baseline advice conditional on an actual claim of
+  change. Strict schema shape, string constraints and answer parsing are unchanged. A paced run accepted 12/12
+  invented fixtures, with 24/24 non-null quotes matching the sent refs and one null quote. The PDF-wrap fixture
+  offered three complete design bullets. The only project edit asked for the middleware's benefit and quoted its
+  complete bullet with wraps joined; no step asked for a baseline or before/after. The queue and CI bullets were
+  not selected for edits. The model still suggested an About edit despite a clear focus; this run is not SC-002 sign-off.
 - **Evidence-ID check:** One paced `qwen3.6-fp8-noreason` run accepted 10 of 11 invented fixtures (5.57–14.04 s).
   All 21 non-null step quotes matched the sent source, with one null step quote. The remaining fixture received HTTP 500
   and was not retried. Exact quotation does not establish that the recommendation or the other model-written prose is accurate.

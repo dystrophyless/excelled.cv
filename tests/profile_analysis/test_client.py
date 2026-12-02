@@ -10,7 +10,9 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from src.profile_analysis.client import ENDPOINT, SYSTEM_MESSAGE, ProbeMetrics, Provider, _tool, analyze, prepare_request, select_provider
+from src.profile_analysis.client import (
+    ENDPOINT, SYSTEM_MESSAGE, ProbeMetrics, Provider, _sentences, _tool, analyze, prepare_request, select_provider,
+)
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from tests.profile_analysis.test_inputs import NOW, PRIVATE, read_inputs, seeded_profile  # noqa: F401
 
@@ -241,6 +243,52 @@ def test_about_prompt_does_not_repeat_profile_sections(provider):
         assert 'Do not repeat Education or Looking for facts' in about['example']['description']
 
 
+@pytest.mark.parametrize('provider', [SCALEDOWN, NEURALDEEP], ids=['scaledown', 'neuraldeep'])
+def test_project_prompt_distinguishes_change_from_design(provider):
+    data = {'fields': ['Backend'], 'skills': [], 'projects': [{'title': 'Queue demo', 'description': 'Built a queue.'}],
+            'about': None, 'demand': {}}
+    body = json.loads(prepare_request(data, provider).content)
+    prompt = body['messages'][0]['content'].lower()
+    for rule in ('classify each project bullet', 'change or improvement', 'design or engineering capability',
+                 'never ask for before/after', 'feature list', 'presentation advice', 'skip strong, specific bullets',
+                 'only for an explicitly claimed change', 'bad: add the baseline', 'good: leave it alone'):
+        assert rule in prompt
+    if provider == SCALEDOWN:
+        fields = body['tools'][0]['function']['parameters']['properties']['project_edits']['items']['properties']
+        assert 'metric_context never applies to design-only claims' in fields['kind']['description']
+        assert 'Before/after placeholders only for an explicitly claimed change' in fields['example']['description']
+
+
+@pytest.mark.parametrize(('text', 'expected'), [
+    ('• Built a drawing-export queue with Redis-backed\nprogress updates so web requests return while\nworkers render large diagrams.',
+     ['Built a drawing-export queue with Redis-backed progress updates so web requests return while workers render large diagrams.']),
+    ('  - Runs checks, e.g. lint and tests, in Node.js v2.1.\r\n'
+     '  – Rejects invalid requests\r\n    before routing\r\n* Saves drafts\r\n\r\n1. Groups files\r\n2. Indexes files',
+     ['Runs checks, e.g. lint and tests, in Node.js v2.1.', 'Rejects invalid requests before routing',
+      'Saves drafts', 'Groups files', 'Indexes files']),
+    ('Сервис отправляет\n  отчёты. Очередь повторяет задачи!\nГотово?\n \t\nДругая строка',
+     ['Сервис отправляет отчёты.', 'Очередь повторяет задачи!', 'Готово?', 'Другая строка']),
+    ('Built a tool. It preserves  spacing! Next question?',
+     ['Built a tool.', 'It preserves  spacing!', 'Next question?']),
+    ('「集計しました。」次の処理です！結果です？', ['「集計しました。」', '次の処理です！', '結果です？']),
+])
+def test_request_quotes_complete_sentences_and_list_items(text, expected):
+    data = {'fields': [], 'skills': [], 'projects': [{'title': 'Example', 'description': text}],
+            'about': None, 'demand': {}}
+    request = prepare_request(data, NEURALDEEP)
+    sent = json.loads(json.loads(request.content)['messages'][1]['content'])
+    assert sent['projects'][0]['description'] == text
+    assert sent['evidence_refs'] == {f'p1.s{i}': quote for i, quote in enumerate(expected, 1)}
+
+
+def test_prefix_cannot_turn_wrapped_bullet_into_partial_quote():
+    first = '• Backed up drawings.\n'
+    wrapped = '• Rendered drawings\n  with a worker queue.'
+    assert _sentences(first + wrapped, 'p1', len(first) + len('• Rendered drawings\n')) == {
+        'p1.s1': 'Backed up drawings.',
+    }
+
+
 def test_tool_targets_only_unlisted_catalog_demand():
     schema = _tool({'fields': ['Backend'], 'skills': [' python '], 'projects': [{'title': 'API', 'description': None}], 'about': None,
                     'demand': {'Backend': [['Python', 3], ['Docker', 2], ['DOCKER', 1]]}})
@@ -313,7 +361,7 @@ def test_neuraldeep_schema_uses_only_supported_constrained_decoding_shape(about)
         'shown and missing (120 characters each)', 'Strength title (80 characters)',
         'Strength evidence (220 characters)', 'Edit title (80 characters)', 'Evidence reference: exact ID',
         'Issue (220 characters)', 'Reason (220 characters)', 'Action (260 characters)',
-        'Example (360 characters)', 'Add how you measured the speed-up',
+        'Example (360 characters)', 'Explain what the checks block',
     ):
         assert phrase in prompt
 
@@ -446,7 +494,7 @@ def test_neuraldeep_request_bound_is_below_input_token_limit():
 async def test_wire_targets_and_evidence_must_match_exact_request(provider, bad):
     data = {
         'fields': ['Backend'], 'skills': ['SQL'], 'about': 'First sentence. Second sentence!',
-        'projects': [{'title': 'A tool', 'description': 'It works. It  preserves spaces.'},
+        'projects': [{'title': 'A tool', 'description': '• It\n  works. It  preserves spaces.'},
                      {'title': 'Other tool', 'description': 'Another project.'}],
         'demand': {'Backend': [['Docker', 1], ['SQL', 2]]},
     }

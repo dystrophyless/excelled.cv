@@ -782,6 +782,27 @@
     }
   },
   {
+    "id": "pdf-wrapped-design",
+    "university": "Example Polytechnic",
+    "degree": "bachelor",
+    "major": "Software Engineering",
+    "study_year": 3,
+    "graduated": false,
+    "gpa": null,
+    "fields": ["backend"],
+    "position_types": ["internship"],
+    "skills": ["Python", "FastAPI", "Redis", "pytest"],
+    "about": "I build Python services with explicit job lifecycles and testable request handlers.",
+    "projects": [
+      {
+        "title": "Archive Preview Service",
+        "description": "• Queued PDF preview rendering with Redis-backed workers\n  so uploads return a job ID without waiting for rendering\n  and the status route reports progress.\n• Built an ordered middleware pipeline with request IDs,\n  schema validation and an error handler.\n• Set up CI gates that run lint and integration tests\n  and block merges when either check fails."
+      }
+    ],
+    "languages": [["English", "fluent"]],
+    "demand": {"backend": [["Python", 8], ["FastAPI", 6]]}
+  },
+  {
     "id": "positioning-study-helper",
     "university": "Example Marsh Technical Institute",
     "degree": "bachelor",
