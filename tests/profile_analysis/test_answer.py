@@ -32,6 +32,18 @@ def parse(*, notes=(), strengths=(STRENGTH,), improvements=(STEP,), fields=(),
     return parse_answer(json.dumps(raw), sources=sources)
 
 
+def test_private_worksheet_does_not_change_parsed_output():
+    raw = {'notes': [], 'strengths': [STRENGTH], 'about_edit': [],
+           'project_edits': [STEP | {'project': 1, 'evidence_ref': 'p1.s1'}]}
+    sources = AnswerSources(projects=({'p1.s1': 'Set up a library demo.'},))
+    baseline = parse_answer(json.dumps(raw), sources=sources)
+    raw['review'] = {'about_contains': ['states_values_or_approach'], 'evidence_checks': [
+        {'evidence_ref': 'p1.s1', 'contains': ['states_effect_or_benefit']},
+    ]}
+    assert parse_answer(json.dumps(raw), sources=sources) == baseline
+    assert baseline.improvements[0]['evidence'] == 'Set up a library demo.'
+
+
 @pytest.mark.parametrize('bad', [
     'bad', 'null', '[]', '{}', '{"notes":[],"strengths":[]}', '{"notes":{},"strengths":[],"improvements":[]}',
     '{"notes":[],"strengths":null,"improvements":[]}', '{"notes":[],"strengths":[],"improvements":0}',

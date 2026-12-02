@@ -873,5 +873,62 @@
         ]
       ]
     }
+  },
+  {
+    "id": "evidence-about-engineering-values",
+    "university": "Example Finch College",
+    "degree": "bachelor",
+    "major": "Computing",
+    "study_year": 2,
+    "graduated": false,
+    "gpa": null,
+    "fields": ["backend"],
+    "position_types": ["internship"],
+    "skills": ["Python", "FastAPI", "PostgreSQL", "pytest", "Git"],
+    "about": "I keep validation separate from business logic, use explicit types, and write tests for error paths.",
+    "projects": [
+      {"title": "Practice room booking", "description": "Built a FastAPI booking service with PostgreSQL and wrote pytest tests for invalid reservations."},
+      {"title": "Project 1", "description": "Built a lost-property API and added a GitHub Actions pipeline."}
+    ],
+    "languages": [],
+    "demand": {"backend": [["Python", 9], ["PostgreSQL", 7], ["Docker", 5]]}
+  },
+  {
+    "id": "evidence-project-stated-effect",
+    "university": "Example Finch College",
+    "degree": "bachelor",
+    "major": "Computing",
+    "study_year": 3,
+    "graduated": false,
+    "gpa": null,
+    "fields": ["frontend"],
+    "position_types": ["full_time"],
+    "skills": ["React", "TypeScript", "CSS", "HTML", "Git"],
+    "about": "Frontend developer.",
+    "projects": [
+      {"title": "Workshop registration console", "description": "• Built an atomic React design system with TypeScript so registration and admin screens share reusable components and builds reject type errors.\n• Added attendee filters and CSV export."},
+      {"title": "Project 1", "description": "Built a sign-up form with React and validated required fields."}
+    ],
+    "languages": [],
+    "demand": {"frontend": [["React", 9], ["TypeScript", 8], ["Frontend testing", 5]]}
+  },
+  {
+    "id": "area-frontend-zustand-depth",
+    "university": "Example Finch College",
+    "degree": "bachelor",
+    "major": "Computing",
+    "study_year": 2,
+    "graduated": false,
+    "gpa": null,
+    "fields": ["frontend"],
+    "position_types": ["internship"],
+    "skills": ["React", "TypeScript", "Zustand", "CSS", "Git"],
+    "about": "I build typed interfaces and keep state near the components that use it.",
+    "projects": [
+      {"title": "Study room board", "description": "Built a React and TypeScript room planner with Zustand for shared filters and booking selections."},
+      {"title": "Project 1", "description": "Built a React event calendar with responsive layouts, form validation and loading and error states."}
+    ],
+    "languages": [],
+    "demand": {"frontend": [["React", 9], ["TypeScript", 7], ["Accessibility", 6]]}
   }
 ]

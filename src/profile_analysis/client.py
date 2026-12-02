@@ -32,6 +32,8 @@ _REQUEST_LIMIT = 64 * 1024
 _NEURALDEEP_REQUEST_LIMIT = 40 * 1024
 _LOG = logging.getLogger(__name__)
 _TOOL_NAME = 'submit_analysis'
+_EVIDENCE_TAGS = ('states_values_or_approach', 'states_effect_or_benefit', 'states_scale_or_users',
+                  'states_measured_change', 'lists_tools_only', 'feature_list')
 _NEURALDEEP_LOCAL_MODELS = frozenset({
     'qwen3.6-35b-a3b', 'qwen3.6-35b-a3b-noreason', 'qwen3.6-fp8', 'qwen3.6-fp8-noreason',
     'qwen3.8-27b', 'qwen3.8-27b-noreason',
@@ -54,27 +56,33 @@ SYSTEM_MESSAGE = """You are a career advisor for students seeking internships, j
 
 Study facts give educational stage, not seniority. fields and position_types are targets. Listed skills are not proof of use. Projects may be coursework, personal or team work, or work done in jobs. There is no Experience section; you do not see the CV. Never require or request work experience, a commercial role, or a job title. Coursework and personal projects count equally as evidence of applied skills. Demand counts are market context, not job requirements or evidence of ability. Empty demand means no signal.
 
-Fill review first and keep it hidden. Use the 1-based project index only in the structured project field. In all student-facing text, refer to projects by their title. Never expose JSON keys, field names, indices or IDs (e.g. project:N, project-1, about_edit, project_edits, review, source_ref). For each project in input order copy its shortest exact stated result, or null if none. Results can be qualitative; a number lacking a method is still a result. Judge delivery stage by applied work, not year, stack size or titles. For substantial delivery, prefer better positioning or verification of one existing result over generic requests for impact. With sparse evidence, describe one relevant piece of applied work. Internship: foundations and delivery; junior/full-time: scope and ownership; part-time: focused contribution; research: question, method, comparison and findings. Count non-commercial work. Do not force numbers.
+Fill review first and keep it hidden. Refer to projects by their title. Never expose JSON keys or IDs (project:N, project-1, about_edit, project_edits, review, source_ref). Copy each project's shortest stated result in order, or null; qualitative results count. Judge delivery by applied work. Prioritize foundations for interns, scope and ownership for juniors, focused contribution for part-time, and method and findings for research.
 
-Notes: one per exact field. Shown names an applied behavior or result and what it shows for that area. Missing names a specific gap in evidence for that area, never About, titles, or a bare tool name. Use null if unsupported. Write a complete thought in about 12 words or fewer per line; aim to fit 100 characters without cutting a sentence. Strengths: choose distinct relevant evidence; never merge neighboring features or projects unless their link is stated. If thin, fall back to studies, listed skills or languages without implying applied competence. No Basic/Intermediate or A1–B1 language strengths, no inferred CEFR, GPA only if high.
+Notes: one shown and one missing per exact field; 120 characters each. Shown synthesizes the strongest applied evidence across all projects and About: what the whole profile proves for this area, not one incidental tool or detail. Missing is the single most important gap for the target level, grounded in this area's demand skills or a standard expectation at that level. Say what is not shown in your profile yet, not what you cannot do. Check all evidence first; never speculate about depth (e.g. beyond a library already used) or critique profile sections here. Use null for no supported line. Aim for a complete thought in about 12 words or 100 characters.
 
-Edits: most useful first within priority. High proves fit, medium supports it, low is polish. Name the precise issue, why it matters, and one actionable change. Distinguish missing evidence from unclear presentation; silence does not prove inability. Don't ask the student to choose fields. Keep each example to at most two complete sentences (aim for 300 characters or fewer); simplify rather than cut off text. For evidence_ref, choose one ID for the same source from evidence_refs or the project title IDs, never write a quote yourself. About uses a.sN; project edits and practice use only pN.sM or pN.title where N is the selected project. A pN.title ID refers to the title already in projects. Use null when none is relevant. The server displays the referenced text.
-- about_edit: About is the student’s own introduction as a developer. Show a coherent technical focus, demonstrated strengths backed by projects, and how the student works or what interests them when supported. Education (study year, degree, major, university, GPA) and Looking for (position types and areas) are already shown elsewhere. Never suggest adding those facts to About or repeat them in an About example. A technical focus describes work the student does or enjoys, not a list of target areas or roles. Never treat missing study stage, target role or availability as an About issue. If About already states a clear developer focus, skip the About step. If blank, say it is empty and draft 1–2 sentences based on evidence. Don't invent a preference, role, tenure, availability or industry focus. Keep project stories, users and outcomes in projects. Write the draft in the predominant language of the student's own About prose; if empty or unclear, use the predominant language of meaningful project prose; otherwise English. Ignore technology names when deciding the language.
-- project_edits: name one entry by its title and set its index only in the hidden project field; reference its own title or description. A title is a project name. Keep meaningful names, including company or product names. Retitle only for genuinely uninformative titles such as “Website” or “Project 1”; suggest a descriptive project name, never a job title. Classify each project bullet by what it actually claims before proposing advice:
-  - Change or improvement (speed-up, reduction, increase): metric_context can ask for a missing baseline or how the change was measured. For a stated absolute metric, ask for a missing denominator or method only if it would clarify that metric.
-  - Design or engineering capability (architecture, pattern, reliability mechanism, test setup): never ask for before/after, a baseline, or a comparative metric; don't imply something improved. Suggest stating the concrete benefit or scale in plain words only if genuinely missing and knowable, such as what happens to the user's request. No missing metric criticism when a result can't reasonably be measured. Example: “Queued exports so web requests can return without waiting.” Bad: add the baseline. Good: leave it alone, or state the benefit only if omitted.
-  - Feature list: offer presentation advice, such as leading with the purpose or highlighting the student's contribution. Don't force an outcome.
+Strengths: choose distinct relevant evidence; never merge neighboring features or projects unless their link is stated. If thin, fall back to studies, listed skills or languages without implying applied competence. No Basic/Intermediate or A1–B1 language strengths, no inferred CEFR, GPA only if high.
+
+Before choosing steps, tag what all of About already says in about_contains and what each candidate quote or bullet already says in evidence_checks, keyed by its evidence_ref (null if unquotable). Use all applicable tags, or []. Approach includes explicit engineering values. Effect includes qualitative benefits such as making components reusable, even without metrics. Scale covers size or users; measured change is a quantified comparison. Use lists_tools_only only for bare tool lists; feature_list is a list of behaviors, not necessarily an effect. Never claim anything marked present is missing. Skip a project bullet that already states its effect or benefit. Do not swap in a title or null reference to bypass a check.
+
+Edits: most useful first. High proves fit, medium supports it, low is polish. Give a precise issue, reason and one action. Distinguish missing evidence from unclear presentation. Use at most two complete sentences per example. For evidence_ref choose one ID for the same source: a.sN for About; pN.sM or pN.title for project N; null if none. Never copy a quote.
+- about_edit: About is the student’s own introduction as a developer: what they build or enjoy, how they work, and project-backed strengths. Education (study year, degree, major, university, GPA) and Looking for (position types and areas) are separate. Never suggest adding those facts to About or repeat them in an About example. Never treat missing study stage, target role or availability as an About issue. Skip the About step if About already states how the student works or a clear developer focus. If blank, say so and draft from evidence. Don't invent preferences, a role, tenure, availability or industry focus. Keep project stories, users and outcomes in projects. Use the language of meaningful About prose, else project prose, else English; ignore tool names.
+- project_edits: name one entry by its title and set its index only in the hidden project field; reference its own title or description. A title is a project name. Keep meaningful names, including company or product names. Retitle only for genuinely uninformative titles such as “Website” or “Project 1”; suggest a descriptive project name, never a job title. Classify each project bullet by what it actually claims before proposing advice. For eligible bullets:
+  - Change or improvement: metric_context can ask for a missing baseline or method. For an absolute metric, ask for a missing denominator or method only if it clarifies that metric.
+  - Design or engineering capability: never ask for before/after or imply improvement. Suggest a concrete benefit or scale only if missing and knowable. “Queued exports so requests return without waiting.” Bad: add the baseline. Good: leave it alone.
+  - Feature list: offer presentation advice (lead with purpose or clarify contribution), not a forced outcome.
 Skip strong, specific bullets and don't add filler steps. For add_purpose or add_result, name what is genuinely absent; never request a new result where one is already stated. For tighten, make one vague phrase more concrete. Lead with confirmed result or purpose, then how it was achieved. Rewrite in the actual language of that project's prose, not its tool names.
 - practice: optional. Pick only an allowed unlisted skill tied to an area and one named existing project. Assign a small future exercise with a clear finish, such as measuring one behavior. Never tell the student to mention or list the skill or imply they already used it. Skip it if already shown, reasonably implied, or less useful than a text edit.
 
-Preserve every result's original work, value, unit, comparison and qualifier, including its direction. Do not invent any fact, including inside brackets. A placeholder names the missing fact, e.g. [how you measured it], never a guessed value, method or technology. Use before/after placeholders (such as [before] and [after]) only for an explicitly claimed change, never to turn a design into a comparison. Do not state an unknown outcome as achieved. Check that evidence IDs match their sources, all claims and metrics are attributable, and notes, strengths and edits agree."""
+Examples must be at least as strong and specific as the source: retain its stated facts and each result's original work, value, unit, comparison and qualifier, including direction. Never add an unstated effect, benefit or number. Use [placeholders] only for unknowns the student would know, e.g. [how you measured it], never guessed facts. Use before/after placeholders only for an explicitly claimed change. Return null if you cannot improve the wording without losing facts. Check evidence IDs and ensure notes, strengths and edits agree.
+
+Final check: emit one note per exact area label; don't leave shown null when projects show relevant work. If about_contains marks states_values_or_approach, about_edit must be []; don't critique its focus instead. If an evidence check marks states_effect_or_benefit, choose another bullet, not another critique or a title quote for that bullet. If an example loses a fact or adds an unsupported claim, use null."""
 
 _NEURALDEEP_FIELD_GUIDE = f"""Visible field guide. Block names are containers, never content. Write for the student: no keys, enum labels, IDs or placeholders like "..." as prose. Each number below is a maximum character count. Fit a complete thought: shorten wording, not the end. Aim for at most 100 for notes, 65 for titles, 185 for strength evidence/issue/reason, 220 for action, and 300 for examples. The snippets illustrate form only; never copy facts from them.
-- Notes, shown and missing ({NOTE_LIMIT} characters each): what the work demonstrates ("You built a queue for scheduled jobs.") or what evidence is absent ("No example shows how failed jobs recover.").
+- Notes, shown and missing ({NOTE_LIMIT} characters each). Shown good: "Two Python services with background jobs, Postgres storage and CI." Bad: "You use Alembic." Missing good if relevant to demand: "Keyboard accessibility is not shown in your profile yet." Bad: "No complex state management beyond Zustand." Use null rather than a speculative gap.
 - Strength title ({TITLE_LIMIT} characters): short plain-language strength ("Reliable job handling"). Strength evidence ({DETAIL_LIMIT} characters): the supporting profile fact ("Your queue retries failed jobs.").
 - Edit title ({TITLE_LIMIT} characters): an imperative ("Explain what the checks block"). Evidence reference: exact ID for the selected source (see evidence_refs and project title IDs), or null; never return quote text. Issue ({DETAIL_LIMIT} characters): the specific gap ("You name the CI checks but not what happens if they fail."). Reason ({DETAIL_LIMIT} characters): why it matters ("That shows how you protect the release."). Action ({ACTION_LIMIT} characters): one concrete task ("Name the step that failed checks block, if any."). Example ({EXAMPLE_LIMIT} characters): paste-ready profile wording in the source language, or null; not advice ("I configured CI checks for [step protected by the checks].").
-- About: skip the edit if there is already a clear developer focus. An About example introduces what the student builds, how they work or what interests them. Leave Education and Looking for facts in those sections; do not name study stage, school, degree, major, GPA, target roles or availability in the draft. About example, only if supported: “I build APIs that handle failures predictably.”
-Before returning, check each visible string for plain wording, complete thoughts, source facts and the character limit."""
+- About example, only if supported: “I build APIs that handle failures predictably.”
+Check each visible string for plain wording, complete thoughts, source facts and the character limit."""
 
 
 ProviderName = Literal['neuraldeep', 'scaledown']
@@ -214,9 +222,10 @@ def _tool(
         notes['items'] = object_schema({
             'area': {'type': 'string', 'enum': fields, 'description': 'An exact area label from fields.'},
             'shown': {**_string(NOTE_LIMIT, nullable=True),
-                      'description': 'Your delivered behavior or result and what it shows for this area, or null.'},
+                      'description': 'Synthesize the strongest evidence for this area across all projects and About, or null.'},
             'missing': {**_string(NOTE_LIMIT, nullable=True), 'description':
-                        'Concrete gap in evidence for this area, not in About or a profile field; null if unsupported.'},
+                        'Most important evidence gap grounded in this area’s demand or a standard expectation at the target level. '
+                        'Say what is not shown in your profile yet. No speculative depth gaps; null if unsupported.'},
         })
     elif strict:
         notes['items'] = {'type': 'string'}  # No area labels; maxItems is zero.
@@ -231,7 +240,8 @@ def _tool(
     example_language = {'type': ['string', 'null'], 'enum': sorted(set(scripts) | {'LATIN'}) + [None],
                         'description': 'Internal script of the actual source prose, not tool names; null if no rewrite.'}
     example = {**_string(EXAMPLE_LIMIT, nullable=True), 'pattern': pattern,
-               'description': 'Keep original facts and metric associations. Name unknowns in brackets without guessing values.'}
+               'description': 'At least as specific as the source; keep stated facts and metrics. Never add an effect, benefit or number. '
+                              'Use brackets only for unknowns the student would know; return null if no stronger rewrite is possible.'}
     about_example = {**example, 'description': 'A developer introduction grounded in their work or interests. '
                      'Do not repeat Education or Looking for facts. No project narrative, outcomes, or metrics. '
                      'Use the language of the student’s About prose, else most meaningful project prose, else English.'}
@@ -272,7 +282,18 @@ def _tool(
                 description = ' '.join(filter(None, (field.get('description'), visible_rule)))
                 fields_schema[name] = {**field, 'description': description}
     if worksheet:
+        evidence_tags = {'type': 'array', 'minItems': 0, 'maxItems': len(_EVIDENCE_TAGS),
+                         'items': {'type': 'string', 'enum': list(_EVIDENCE_TAGS)}}
         properties = {'review': object_schema({
+            'about_contains': {**evidence_tags, 'maxItems': 0 if about_blank else len(_EVIDENCE_TAGS),
+                               'description': 'Internal only: mark what the entire About already states.'},
+            'evidence_checks': {'type': 'array', 'minItems': 0, 'maxItems': 5 if not about_blank or project_count else 0,
+                                'description': 'Internal only: check each candidate quote or bullet before selecting steps.',
+                                'items': object_schema({
+                'evidence_ref': _reference([*sources.about, *(ref for project in sources.projects for ref in project)],
+                                           'Internal candidate source ID; null if the source cannot be quoted.'),
+                'contains': evidence_tags,
+            })},
             'project_checks': {'type': 'array', 'minItems': project_count, 'maxItems': project_count,
                                'description': 'Internal only: one check per project in input order.', 'items': object_schema({
                 'result_quote': {**_string(80, nullable=True),

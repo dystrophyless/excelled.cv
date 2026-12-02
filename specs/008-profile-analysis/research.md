@@ -107,7 +107,13 @@ reason. Never log the key, input, raw answer or reasoning.
   only when genuinely missing), and from a feature list (presentation advice). Skip strong, specific bullets.
   Before/after placeholders require an explicit claim of change. For a worker queue designed to keep uploads from
   waiting, leave the bullet alone if it already says so; don't ask for a baseline. This is prompt guidance, reinforced
-  by ScaleDown tool annotations; no answer filter or per-bullet worksheet fields.
+  by ScaleDown tool annotations; no answer filter or per-bullet worksheet fields in that iteration.
+- **2026-12-02 Evidence-first review**: Both providers tag what the full About and up to five candidate evidence units
+  already say (approach or values, effect or benefit, scale or users, measured change, tools only, or features). An
+  issue must not say that a tagged fact is absent. Skip project bullets that state their benefit and skip About if it
+  already explains how the student works or has a clear focus. A rewrite must preserve source facts at the same or
+  greater specificity; use only student-knowable placeholders and never add a claimed benefit, effect or number.
+  The parser already ignores the hidden worksheet. No content filter was added.
 
 ## R5. Field notes
 - **Decision**: the readout is one `notes` entry per field the student looked for at analysis time: `shown` and `missing`,
@@ -130,6 +136,10 @@ reason. Never log the key, input, raw answer or reasoning.
   line can be null when unsupported. Area matching, storage shape and the empty state are unchanged. Notes and strengths remain model-written observations, not source quotes.
 - **2026-12-02:** A design choice is evidence of applied work even without a baseline. Project edit guidance (R4)
   distinguishes that from an actual change claim; field note matching and output shape stay unchanged.
+- **2026-12-02 Area synthesis**: `shown` summarizes the strongest area-relevant evidence across projects and About, not
+  an incidental tool. `missing` is the most important evidence gap grounded in the area's demand or ordinary target-level
+  expectations. Describe what's not shown in the profile yet, not a skill deficit or an assumed lack of advanced depth.
+  Use null if unsupported. The one-plus-one shape and 120-character cap stay unchanged.
 
 ## R6. Validation and filtering of the answer
 - Validate project indices and practice skills against the final request's project list and exact eligible skill enum
@@ -342,6 +352,16 @@ Precedence, top first; the saved result always stays beneath:
   offered three complete design bullets. The only project edit asked for the middleware's benefit and quoted its
   complete bullet with wraps joined; no step asked for a baseline or before/after. The queue and CI bullets were
   not selected for edits. The model still suggested an About edit despite a clear focus; this run is not SC-002 sign-off.
+- **2026-12-02 Evidence-first review check**: Both wire schemas carry the hidden tags (R4). NeuralDeep keeps the
+  character budgets in the field guide, not decoder string limits. The first paced run with the expanded worksheet
+  accepted 13/15 invented profiles, with 20/20 non-null quotes matching. One HTTP 200 failed answer validation at
+  `stop`; one exhausted the 4,000-token budget. After making the skip rules explicit in the final prompt check, a
+  paced pass over the three new fixtures accepted 3/3 with 3/3 matching quotes. It skipped the About with stated
+  engineering values and the bullet with an explicit design benefit. The Zustand note did not speculate about depth.
+  The notes were still uneven: one generalized FastAPI across projects, one summarized only the design system and
+  wrongly grouped build tooling with missing testing, and one listed tools alongside responsive layouts rather
+  than summarizing the delivered interfaces. The three examples added unstated CI checks, manual testing or keyboard
+  navigation; two substantively omitted source facts. This is not quality sign-off.
 - **Evidence-ID check:** One paced `qwen3.6-fp8-noreason` run accepted 10 of 11 invented fixtures (5.57–14.04 s).
   All 21 non-null step quotes matched the sent source, with one null step quote. The remaining fixture received HTTP 500
   and was not retried. Exact quotation does not establish that the recommendation or the other model-written prose is accurate.

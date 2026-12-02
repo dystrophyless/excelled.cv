@@ -86,8 +86,8 @@ def test_notes_tool_schema_uses_exact_request_labels(fields):
         for name in ('shown', 'missing'):
             assert properties[name]['type'] == ['string', 'null']
             assert properties[name]['maxLength'] == 120
-        assert properties['shown']['description'].startswith('Your delivered behavior or result')
-        assert properties['missing']['description'].startswith('Concrete gap in evidence for this area')
+        assert 'across all projects and About' in properties['shown']['description']
+        assert 'demand or a standard expectation at the target level' in properties['missing']['description']
 
 
 async def test_request_and_filter(payload):
@@ -234,7 +234,7 @@ def test_about_prompt_does_not_repeat_profile_sections(provider):
     assert 'looking for (position types and areas)' in prompt
     assert 'never suggest adding those facts to about or repeat them in an about example' in prompt
     assert 'never treat missing study stage, target role or availability as an about issue' in prompt
-    assert 'if about already states a clear developer focus, skip the about step' in prompt
+    assert 'skip the about step if about already states how the student works or a clear developer focus' in prompt
     if provider == NEURALDEEP:
         assert 'about example, only if supported: “i build apis that handle failures predictably.”' in prompt
     else:
@@ -257,6 +257,36 @@ def test_project_prompt_distinguishes_change_from_design(provider):
         fields = body['tools'][0]['function']['parameters']['properties']['project_edits']['items']['properties']
         assert 'metric_context never applies to design-only claims' in fields['kind']['description']
         assert 'Before/after placeholders only for an explicitly claimed change' in fields['example']['description']
+
+
+@pytest.mark.parametrize('provider', [SCALEDOWN, NEURALDEEP], ids=['scaledown', 'neuraldeep'])
+def test_packet_requires_evidence_first_and_area_synthesis(provider):
+    data = {'fields': ['Frontend'], 'skills': ['Zustand'], 'about': 'I write type-safe, testable code.',
+            'projects': [{'title': 'Room board', 'description': 'Reused typed components so forms validate consistently.'}],
+            'demand': {'Frontend': [['Accessibility', 6]]}}
+    body = json.loads(prepare_request(data, provider).content)
+    params = (body['tools'][0]['function']['parameters'] if provider == SCALEDOWN
+              else body['response_format']['json_schema']['schema'])
+    assert params['required'][0] == 'review'
+    review = params['properties']['review']['properties']
+    checks = review['evidence_checks']
+    assert checks['maxItems'] == 5
+    check = checks['items']
+    assert check['required'] == ['evidence_ref', 'contains']
+    assert check['properties']['evidence_ref']['enum'] == ['a.s1', 'p1.s1', 'p1.title', None]
+    tags = check['properties']['contains']
+    assert tags['maxItems'] == len(tags['items']['enum']) == 6
+    assert set(tags['items']['enum']) == {
+        'states_values_or_approach', 'states_effect_or_benefit', 'states_scale_or_users',
+        'states_measured_change', 'lists_tools_only', 'feature_list',
+    }
+    assert review['about_contains']['items'] == tags['items']
+    prompt = body['messages'][0]['content'].lower()
+    for rule in ('across all projects and about', 'single most important gap', 'not shown in your profile yet',
+                 'never speculate about depth', 'never claim anything marked present is missing',
+                 'skip a project bullet that already states its effect or benefit',
+                 'at least as strong and specific as the source', 'unknowns the student would know'):
+        assert rule in prompt
 
 
 @pytest.mark.parametrize(('text', 'expected'), [
@@ -322,7 +352,7 @@ def test_advisor_scopes_source_and_worksheet(about, count):
     schema = _tool({'fields': [], 'skills': [], 'projects': projects, 'about': about, 'demand': {}})
     params = schema['function']['parameters']['properties']
     review = params['review']
-    assert set(review['required']) == {'project_checks', 'delivery_stage', 'about_state'}
+    assert set(review['required']) == {'project_checks', 'delivery_stage', 'about_state', 'about_contains', 'evidence_checks'}
     worksheet = review['properties']
     blank = not (about or '').strip()
     assert worksheet['about_state']['enum'] == (['empty'] if blank else ['unfocused', 'focused'])
