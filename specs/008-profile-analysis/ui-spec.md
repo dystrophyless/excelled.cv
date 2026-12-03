@@ -1,7 +1,7 @@
 # UI spec: Profile analysis
 
 **Feature**: `008-profile-analysis` · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **UX**: [ux-rationale.md](./ux-rationale.md) (§ 11–17; the data in § 10–12 is superseded by § 13–17 and [research.md](./research.md))
-**Status**: Approved (2026-12-01, revision 14; revisions up to 13 approved 2026-11-30)
+**Status**: Approved (2026-12-04, revision 15; revision 14 approved 2026-12-01; revisions up to 13 approved 2026-11-30)
 **Prototype**: `/prototypes/008-profile-analysis/analysis` · `/prototypes/008-profile-analysis/profile`
 
 ## 1. Screens
@@ -86,6 +86,13 @@ Spacing (revision 14, owner: "separate the areas with a divider"): fields are ro
 3. One paragraph: `issue` + " " + `reason` (the existing body style). Legacy step: `reason` alone.
 4. `action`: one line in `--color-ink` (`analysis-action`).
 5. `example` (profile steps only): an inset with `--color-tray` background, `--radius-control`; label "Try writing:" (medium, muted) over the example text in ink (`analysis-example`). The example is in the student's language and keeps `[placeholders]`; not copyable (not required).
+5b. **Template block (revision 15)**: when the step carries a `template` (parts) instead of an `example`, the inset of part 5 becomes the template block (`analysis-template`, `data-revealed` while open); same `--color-tray` inset, same position, same width. Head row: label "Template:" (medium, muted) on the left, a quiet note on the right. Body: the sentence in ink; text parts as plain text, each blank as an inline chip.
+   - **Default**: chip = `--color-surface` fill, 1 px **dashed** `--color-line-strong`, `--radius-tiny`, 6 px side padding, `--color-muted-strong` text = the `hint` ("number", "interval"). Right of the label (muted, `--text-xs`): "Hover or tap to see an example".
+   - **Revealed** (pointer over the block, keyboard focus inside it shown by `:focus-visible`, or a tap on touch; leaving / tapping again returns to default): **every** chip at once shows its `example`, border becomes solid `--color-line`, text `--color-ink`. `from_profile: true` = regular text; `from_profile: false` = *italic*. The right note becomes a small pill "example" (`--color-surface`, 1 px `--color-line`, medium, `--text-xs`). The note slot is the same size in both states, so only the chips reflow the sentence; chips are inline-block (a chip never breaks across lines; a very long example wraps inside it). Colour / border transition `--duration-fast`, off under reduced motion.
+   - **Touch**: pointer-enter from touch is ignored (no sticky hover); a tap toggles. **Keyboard**: the block is focusable (`tabindex=0`, `role=group`, labelled by "Template:"), the focus ring is the standard `--focus-outline`; focus reveals, blur returns. Mouse click alone does not pin it open.
+   - **Screen readers**: the visible chip text is `aria-hidden`; each blank carries sr-only text "blank: {hint}, example: {example}" in both states, so the example is always available without hovering.
+   - **Legacy string template** (old saved runs): no chips; the old inset with label "Template:" and the string as plain text (brackets as sent), no hover behaviour. A `suggested_rewrite` still wins over a template and keeps "Try writing:".
+   - Examples are never copied into the profile, a rewrite or a refinement answer; the block is read-only.
 6. The existing buttons (Edit … / Review … in Skills, Hide).
 No priority label: the server sorts by priority, so "Start here" is the high one and the order of "More to improve" carries the rest; a High/Medium/Low tag would be a second ranking beside the order and repeat the section split (the owner rejects decoration). `priority` is kept in the model and not rendered. No disclosure: collapsible rows were rejected in round 2; the card grows only by the fields the model filled (limits, owner-approved 2026-12-01, spec FR-009: note lines 120, title 80, evidence / issue / reason 220, action 260, example 360; strength title 80, evidence 220). Skill steps have no evidence and no example: title, paragraph, action, button. Legacy steps (all new fields null): title + reason, unchanged. Done states unchanged.
 **Strength row**: check, title, then `evidence` as one muted line (plain, no quote style: for legacy analyses this field holds the old reason sentence). Null evidence: title only.
@@ -119,7 +126,7 @@ Hide: toast "Suggestion hidden" [Undo]; line "1 hidden" [Show again]; focus → 
 **States** (`/prototypes/008-profile-analysis/analysis?state=`, each at 1440 and 390 in `design/screens/`):
 result (default) · loading · load-error · session-ended · incomplete · incomplete-saved · incomplete-no-project · incomplete-no-project-saved · incomplete-both · ready · ready-no-fields · two-left ·
 running · running-slow · running-reload · out-of-date · edited · updating · hidden · few · empty-note · empty-notes · no-fields · three-fields ·
-long-texts · legacy · russian · failed · failed-with-analysis · busy · limit · limit-with-analysis · unavailable · unavailable-with-analysis.
+long-texts · legacy · russian · template · template-legacy · failed · failed-with-analysis · busy · limit · limit-with-analysis · unavailable · unavailable-with-analysis.
 
 **First analysis starts by itself (round 8)**: the page starts a run on load only when all hold — opened with `?start=1`, the
 profile is complete, no analysis is stored, nothing runs, the limit is not reached, the service is available (and no busy
@@ -145,12 +152,12 @@ length 836 (rounds 6-7: before the advisor fields and the raised limits of revis
 **Test hooks**: `analysis-overview` (`data-mode`), `analysis-said`, `analysis-readout`, `analysis-no-fields`, `analysis-intro`,
 `analysis-incomplete` (`data-missing` = skills | project | both), `analysis-running` (`data-phase`), `analysis-send`, `analysis-out-of-date`,
 `analysis-failed`, `analysis-busy`, `analysis-limit`, `analysis-unavailable`, `analysis-start`, `analysis-steps`,
-`analysis-step` (`data-kind`, `data-state`), `analysis-hidden`, `analysis-strengths`, `analysis-strength`, `analysis-entry`.
+`analysis-step` (`data-kind`, `data-state`), `analysis-example` (rewrite or legacy string), `analysis-template` (`data-revealed`), `analysis-hidden`, `analysis-strengths`, `analysis-strength`, `analysis-entry`.
 
 ## 3. Components
 
 No new kit component. Feature: `features/profile-analysis/{model,mocks}.ts`, `views/{ProfileAnalysisView,AnalysisLink,parts}.tsx`,
-`analysis.module.css`. Shared changes: `StudentProfileView` optional `analysis` (button / link), `StudentProfileEditView`
+`analysis.module.css`; revision 15 adds `TemplateBlock` in `views/parts.tsx` (no new kit component). Shared changes: `StudentProfileView` optional `analysis` (button / link), `StudentProfileEditView`
 optional `backLabel`, `SkillsViewProps.backLabel`; the 003 and 007 prototypes accept `?back=` (and `?add=` in Skills).
 Icon name `analysis`. Pattern: `design-system/patterns.md` § 17 (revised).
 
@@ -161,6 +168,8 @@ title 80, evidence / issue / reason 220, action 260, example 360; `notes: [{fiel
 the round 7 copy rule above (plain concrete sentences about the profile, no bare category nouns, a minus says what to add); `summary`, `scores`, `coverage` and
 `strengths[].source` dropped (and the Decisions call); `made_at` kept in the API, not displayed; stored `hidden` ids;
 `has_saved`; Skills `keep_suggestions` + `?add=&back=`; Edit profile `?back=` returning `?edited=`.
+
+**Template parts (revision 15; brief: [design/template-blanks.md](./design/template-blanks.md))**: `suggested_template` becomes `{"parts": [{"text"} | {"hint", "example", "from_profile"}]}` (at least one blank; `hint` 1–4 words; `from_profile` true only when the profile states the value) or null; an old saved string still renders as plain text. Frontend: `Improvement.template?: TemplatePart[]`; `ModelComparison.tsx` maps a string to `example` + label "Template:", an object to `template`. Backend schema, prompt and Pydantic models follow after approval.
 
 ## 5. Revision log
 
@@ -179,6 +188,7 @@ the round 7 copy rule above (plain concrete sentences about the profile, no bare
 | 12 | 2026-11-30 | main session (spec review) | behaviour only, no visual change: tray precedence and Try again after a provider refusal (research R14); first run needs the entry's router state (R13); return context `?step=&made=` (R12) |
 | 13 | 2026-11-30 | ui-designer | owner's manual check (first version of the incomplete panel, a sentence plus footer buttons, rejected: "looks weird, not clear what is required"; replaced by the two-row requirements list described in the copy table, all five incomplete states use it): complete = 5 skills and 1 project; incomplete panel names what is missing (skills / project / both) with Edit projects; empty field note = fixed hint + Edit projects instead of "Not enough information."; new states incomplete-no-project, incomplete-no-project-saved, incomplete-both, empty-note, empty-notes. Sol review: empty note no longer claims anything about the profile (the model may simply have given no note), and **blank notes are grouped into one shared action when 2 or more fields are blank** (owner earlier accepted one button per field; changed because it pushed "Start here" below the fold on phones; one blank field keeps its own button); checklist copy "At least 5 saved skills" / "At least 1 project", "No projects added", sr-only "Done:" / "Not done:" before the label; markers aligned to the label's first line; h3 labels the list; `AnalysisData.projectsCount` and `onEditProjects(source)` are required props (no silent fallbacks); prototype save-and-return recomputes counts and completeness, no run on return, Back without saving changes nothing. Owner: hierarchy of the checklist: the lead-in is a quiet h3 (`--text-sm`, regular, `--color-muted-strong`), the requirement labels use the step-row title style (`--text-title`, medium, ink; owner: semibold was too heavy), status small below |
 | 14 | 2026-12-01 | ui-designer | advisor fields (T033): step card gets evidence quote, issue + reason paragraph, action line and a "Try writing:" example inset; strengths show `evidence`; priority not rendered (order carries it); legacy steps and strengths degrade to title + reason / evidence; new states `legacy`, `russian`; `long-texts` at the raised limits (invented realistic text, English and Russian). Limits raised the same day (owner): the readout name column stays 168 and each 120-character note line wraps to two lines beside it; at 1440 and 390 the long-texts page has no horizontal overflow (scrollWidth = viewport; 390: Start here ends at y 1499, page height 4904; 1440: 3548). No internal enum (`kind`, `section`, `priority`) is ever printed: they only choose the icon and the button label. Owner, same round: the readout rows of the AI feedback block are separated by a hairline divider (spacing above). Screens: `design/screens/` result, few, long-texts, legacy, russian at 1440 and 390 |
+| 15 | 2026-12-04 | ui-designer | owner: readable templates. The "Template:" block draws each blank as a chip with its hint (before: one string with [brackets]); hover / keyboard focus / tap fills all blanks at once with examples (profile values regular, illustrations italic, "example" marker); data `suggested_template.parts`; legacy string unchanged. New states `template`, `template-legacy`. Owner kept the hint "Hover or tap to see an example" and the "example" marker on the right of the head row. Screens: `design/screens/template_*` |
 
 ## 6. Approval
 
@@ -186,3 +196,6 @@ the round 7 copy rule above (plain concrete sentences about the profile, no bare
 - Approved by the product owner on: 2026-11-30, together with the 007 Skills aside density change (see the 007 ui-spec revision log)
 - Approved screenshots: `design/screens/` (68 files: 56 for the analysis page, 12 for My profile = 34 states × 1440 / 390) and
   `design/screens/viewport/` (21 captures at 1440x900, 1280x720 and 390x844)
+- Revision 15 (readable templates: `template`, `template-legacy`) approved by the product owner on 2026-12-04, keeping the
+  "Hover or tap to see an example" hint and the "example" marker on the right. Screenshots: `design/screens/template_*`
+  (5 desktop, 4 mobile) and the full pages `prototypes_008-profile-analysis_analysis_state_template.*`.
