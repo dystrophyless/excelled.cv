@@ -239,6 +239,32 @@ without fields see "No fields chosen."
   spacing, line breaks); fixes; e2e
 - [X] T037 Full check run, code review; docs sync complete (quickstart updated, manual rows added)
 
+### Readable templates (owner, 2026-12-04; brief `design/template-blanks.md`, ui-spec revision 15)
+
+- [X] T038 (ui-designer) ui-spec revision 15, `TemplateBlock` in `frontend/src/features/profile-analysis/views/parts.tsx`,
+  `TemplatePart` in `model.ts`, `{parts}` mapping in `views/ModelComparison.tsx`, prototype states `template` and
+  `template-legacy`, screenshots `design/screens/template_*`; approved by the owner 2026-12-04
+- [ ] T039 (sol) Contract and AI instructions for `suggested_template` as parts, on the OpenRouter path:
+  `output/novio-profile-advisor-prompt-sol/response-schema.json` — `suggested_template` is
+  `{"parts": [{"text"} | {"hint", "example", "from_profile"}]}` or null, `additionalProperties: false`, at least one blank;
+  `system-prompt.txt` — `hint` 1–4 words naming the fact to fill; `example` a short value that reads naturally in the
+  sentence; `from_profile: true` only when the value is stated in the supplied profile, otherwise `false` (a plausible
+  illustrative value); examples never flow into `suggested_rewrite` or refinement; the existing rules stay (rewrite or
+  template at most, never imply an unrecorded result); the text parts and blanks join into one sentence with correct
+  spaces and punctuation. `src/profile_analysis/comparison.py` — Pydantic models `TemplateText`, `TemplateBlank`,
+  `Template` (structural validation only: types, part shape, lengths, at least one blank; no content filters);
+  `Recommendation.suggested_template: Template | str | None` so saved history runs with the old string still load.
+  Tests in `tests/profile_analysis/test_comparison.py` (valid parts, a template without blanks rejected, legacy string
+  loads), pytest on `novio_test` only
+- [ ] T040 (sol) Live check of T039 on invented look-alikes of the two owner profiles (fullstack student with three
+  projects; full-stack/AI student with five projects) on `deepseek` and `glm`: raw `suggested_template` before/after,
+  `from_profile` set honestly, joins read naturally; fix in the prompt/schema, not with filters. Report to the main session
+- [ ] T041 (ui-builder) e2e for S2 revision 15 (`ui-spec.md` S2 part 5b, test hooks `analysis-template`,
+  `analysis-example`): default chips show hints; hover and keyboard focus reveal all examples and the "example" marker;
+  tap toggles on mobile; a legacy string renders as plain text; a rewrite still wins over a template; axe clean
+- [ ] T042 Full check run (`verifier`: pytest on `novio_test`, build, lint, lint:css, the analysis e2e file), `code-reviewer`
+  on the change, design QA of revision 15 (`/speckit-design-qa`)
+
 - [ ] T025 The owner follows the quickstart upgrade order, checks manual rows 1–24 with invented profiles and records SC-002
   with `src/scripts/profile_analysis_check.py`
 - [ ] T026 After the owner's confirmation: push and open the PR. After the merge and the owner's confirmation: annotated tag
@@ -248,7 +274,7 @@ without fields see "No fields chosen."
 
 T001 → T005. T002 → T003, T007. T003, T004, T005 → T006, T007 → T008 → T009. T010 is independent of T007–T009. Frontend: T011
 needs the contract (a mocked API is enough) → T012 → T013 (after T010 for `keep_suggestions`) → T014 → T015 → T017 → T019.
-T016 after T009; T018 after T009. Backend and frontend touch different files and may proceed side by side; heavy checks run
+T016 after T009; T018 after T009. Revision 15: T038 → T039 → T040 → T041 → T042 (T041 may run alongside T040). Backend and frontend touch different files and may proceed side by side; heavy checks run
 one at a time.
 
 ## Parallel examples
