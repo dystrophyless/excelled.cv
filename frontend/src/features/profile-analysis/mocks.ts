@@ -1,4 +1,5 @@
-import type { AnalysisData, AnalysisRun, AnalysisSection, ProfileAnalysis } from "./model";
+import type { AnalysisData, AnalysisRun, AnalysisSection, ProfileAnalysis, RefinementQuestion } from "./model";
+import type { RefinementAnswer, RefinementResult } from "./refinementFlow";
 
 /*
  * Invented data for the 008 prototype. The student is Maya (003 mocks): Backend and Data Engineering, 6 saved skills.
@@ -62,6 +63,44 @@ export const ANALYSIS: ProfileAnalysis = {
     { title: "A project with real users", evidence: "Telegram bot for the university timetable, about 900 users" },
     { title: "Python, FastAPI and PostgreSQL in one project", evidence: "Python, FastAPI and PostgreSQL are in your skills and in the bot project" },
     { title: "Steady results in Computer Science", evidence: "GPA 3.45, third year" },
+  ],
+};
+
+const blank = (hint: string, example: string, from_profile: boolean) => ({ hint, example, from_profile });
+
+/** Steps whose example is a template with blanks (parts). Values the profile states are from_profile; the rest are illustrations. */
+export const ANALYSIS_TEMPLATE: ProfileAnalysis = {
+  ...ANALYSIS,
+  improvements: [
+    {
+      ...ANALYSIS.improvements[0],
+      example: null,
+      template: [
+        { text: "Built a dashboard that shows live air quality from " }, blank("number", "40", false),
+        { text: " city sensors, updated every " }, blank("interval", "5 minutes", false),
+        { text: " and used by " }, blank("who", "the city's air monitoring group", false), { text: "." },
+      ],
+    },
+    {
+      ...ANALYSIS.improvements[1],
+      example: null,
+      template: [
+        { text: "Backend developer who builds " }, blank("what you build", "APIs", true),
+        { text: " with " }, blank("tools", "Python, FastAPI and PostgreSQL", true),
+        { text: ". My " }, blank("project", "timetable bot", true), { text: " serves " }, blank("number", "about 900", true),
+        { text: " students and answers in " }, blank("time", "under a second", false), { text: "." },
+      ],
+    },
+    ...ANALYSIS.improvements.slice(2),
+  ],
+};
+
+/** The same steps as a saved run from before blanks: the template is one string with [brackets], shown as plain text. */
+export const ANALYSIS_TEMPLATE_LEGACY: ProfileAnalysis = {
+  ...ANALYSIS,
+  improvements: [
+    { ...ANALYSIS.improvements[0], exampleLabel: "Template:" },
+    ...ANALYSIS.improvements.slice(1),
   ],
 };
 
@@ -210,3 +249,77 @@ export const data = (over: Partial<AnalysisData> = {}): AnalysisData => ({
   now: new Date().toISOString(),
   ...over,
 });
+
+/* ── AI questions flow (revision 16): invented, about the air quality dashboard step "p1" ─────────────────────────────── */
+
+export const REFINEMENT_QUESTIONS: RefinementQuestion[] = [
+  { question: "How many city sensors does the dashboard read?", dimension: "scale", options: ["Fewer than 10", "10–30", "More than 30"] },
+  { question: "Who uses the dashboard?", dimension: "impact", options: ["Only me, for study", "My team or class", "A city office or company"] },
+  { question: "Compared with checking the sensors by hand, how did the time change?", dimension: "quantification", options: ["Less time", "About the same", "More time"] },
+];
+
+/** The same questions as an old saved run holds them: no options, free text only */
+export const REFINEMENT_QUESTIONS_PLAIN: RefinementQuestion[] = REFINEMENT_QUESTIONS.map(({ question, dimension }) => ({ question, dimension }));
+
+export const REFINEMENT_QUESTIONS_LONG: RefinementQuestion[] = [
+  { question: "Which parts of the dashboard did you build yourself, and which parts came from the course template, the city's open data portal or a teammate?", dimension: "ownership", options: ["I built all of it", "I built most of it, a teammate helped", "I built one part of it"] },
+  { question: "How many city sensors does the dashboard read?", dimension: "scale" },
+  { question: "Compared with checking the sensors by hand, how did the time change?", dimension: "quantification", options: ["Less time", "About the same", "More time"] },
+  { question: "How did you check that the numbers on the dashboard match the official station readings?", dimension: "evaluation", options: ["I compared them with the official readings", "A teammate reviewed them", "I haven't checked yet"] },
+];
+
+export const REFINEMENT_ONE: RefinementQuestion[] = [REFINEMENT_QUESTIONS[2]];
+
+export const REFINEMENT_BEFORE = "Built a dashboard that shows air quality data from city sensors.";
+export const REFINEMENT_BEFORE_LONG = "Built a dashboard that shows air quality data from city sensors, using Python and a charting library, as a team project in my second year at the university, and presented it at the faculty open day.";
+
+const lower = (value: string) => (/^[A-Z](?![A-Z])/.test(value) && !/^I[ ']/.test(value) ? value[0].toLowerCase() + value.slice(1) : value);
+
+/**
+ * What the AI may write from the batch, for the prototype: every fact is carried through as the student gave it. A range stays
+ * a range ("10–30"), a category stays a category; nothing is turned into an exact number, a frequency or a named organisation.
+ * Returns null when no answer holds a fact (the server would keep the original).
+ */
+export function mockRewrite(questions: RefinementQuestion[], answers: RefinementAnswer[], before: string): RefinementResult | null {
+  const given = answers.flatMap((answer) => (answer.action === "answer" ? [{ question: questions[answer.index], text: answer.answer }] : []));
+  if (given.length === 0) return null;
+  let base = before;
+  const added: string[] = [];
+  const topics: string[] = [];
+  for (const { question, text } of given) {
+    if (question.dimension === "scale") {
+      base = base.replace("city sensors", `${lower(text)} city sensors`);
+      topics.push("how many sensors it reads");
+    } else if (question.dimension === "impact") {
+      added.push(`Used by ${lower(text)}.`);
+      topics.push("who uses it");
+    } else if (question.dimension === "quantification") {
+      // never more than the answer: only "less time" is worth a clause; "same" or "more" adds nothing, a typed answer is quoted as given
+      const choice = question.options?.includes(text) ? text : null;
+      if (choice === "Less time") added.push("Takes less time than checking the sensors by hand.");
+      else if (!choice) added.push(`Compared with checking by hand: ${text.replace(/[.!]+$/, "")}.`);
+      else continue;
+      topics.push("how the time changed");
+    } else if (question.dimension === "ownership") {
+      added.push(`${text}.`);
+      topics.push("your part");
+    } else {
+      added.push(`${text[0].toUpperCase() + text.slice(1)}.`);
+      topics.push("how you checked it");
+    }
+  }
+  if (base === before && added.length === 0) return null;
+  const sentence = (list: string[]) => (list.length <= 1 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
+  return {
+    action: "generate_rewrite",
+    before,
+    after: [base, ...added].join(" "),
+    explanation: `Added ${sentence(topics)}, as you answered.`,
+  };
+}
+
+export const REFINEMENT_PRESERVE: RefinementResult = {
+  action: "preserve_original",
+  original_text: REFINEMENT_BEFORE,
+  guidance: "Your answers give no fact to add yet. When you know how many sensors it reads or who uses it, add that to the sentence.",
+};

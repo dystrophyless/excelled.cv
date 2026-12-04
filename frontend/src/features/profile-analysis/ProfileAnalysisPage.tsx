@@ -15,6 +15,8 @@ import {
   ANALYSIS_PATH, ANALYSIS_SIGN_IN, addEdited, editUrl, focusReturn, isSection, readEdited, skillsUrl, stepReturn,
 } from "./returnTo";
 import { ProfileAnalysisView } from "./views/ProfileAnalysisView";
+import { LOCAL_MODEL_COMPARISON, useModelComparison } from "./views/ModelComparison";
+import { ComparisonRefinement } from "./views/ComparisonRefinement";
 
 const PROFILE_ROUTE = "/app/profile";
 const STEP_ID = /^[A-Za-z0-9_-]{1,16}$/;
@@ -84,13 +86,28 @@ export function ProfileAnalysisPage() {
   const { hidden, setHidden } = useHiddenSteps(data, handled);
   // Private content is hidden at once when the state belongs to another account (or the account is not confirmed), until /me confirms
   const foreign = Boolean(data && data.accountId !== accountId) || (query.error instanceof ApiError && query.error.code === "account_mismatch");
+  const compared = useModelComparison(accountId, LOCAL_MODEL_COMPARISON && Boolean(data?.complete) && !foreign && !sessionOver, handled);
+  const comparison = compared.active ? compared : null;
+  const visibleHidden = comparison?.analysis?.hidden ?? hidden;
+  const [refinement, setRefinement] = useState<{
+    accountId: number;
+    runId: string;
+    recommendationId: string;
+    questions: NonNullable<ShownStep["refinementQuestions"]>;
+    step: ShownStep;
+  } | null>(null);
   const view: AnalysisData | undefined = useMemo(
-    () => (data && !foreign ? { ...data, analysis: data.analysis ? { ...data.analysis, hidden } : null } : undefined),
-    [data, hidden, foreign],
+    () => (data && !foreign ? {
+      ...data,
+      analysis: comparison?.hasSelected ? comparison.analysis : (data.analysis ? { ...data.analysis, hidden } : null),
+      run: comparison ? { ...data.run, available: comparison.available, running: comparison.running, last: null } : data.run,
+      now: comparison?.running?.startedAt ?? data.now,
+    } : undefined),
+    [data, hidden, foreign, comparison],
   );
   const madeAt = view?.analysis?.madeAt ?? null;
   const hiddenNow = useRef<{ accountId: number | undefined; madeAt: string | null; ids: string[] }>({ accountId: undefined, madeAt: null, ids: [] });
-  useEffect(() => { hiddenNow.current = { accountId: view ? data?.accountId : undefined, madeAt, ids: hidden }; }, [view, data?.accountId, madeAt, hidden]);
+  useEffect(() => { hiddenNow.current = { accountId: view ? data?.accountId : undefined, madeAt, ids: visibleHidden }; }, [view, data?.accountId, madeAt, visibleHidden]);
   const undoToast = useRef<{ id: number; madeAt: string } | null>(null);
   useEffect(() => {
     // Undo belongs to the analysis it was made on
@@ -100,11 +117,15 @@ export function ProfileAnalysisPage() {
     }
   }, [madeAt]);
 
+  const writeHidden = (account: number, made: string, ids: string[]) => {
+    if (comparison?.analysis?.madeAt === made) comparison.setHidden(made, ids);
+    else setHidden(account, made, ids);
+  };
   const onHide = (step: ShownStep) => {
     const forAccount = hiddenNow.current.accountId;
     if (!madeAt || forAccount === undefined || liveAccountId(queryClient) !== forAccount) return;
     const forMade = madeAt;
-    setHidden(forAccount, forMade, [...hiddenNow.current.ids.filter((id) => id !== step.id), step.id]);
+    writeHidden(forAccount, forMade, [...hiddenNow.current.ids.filter((id) => id !== step.id), step.id]);
     undoToast.current = {
       madeAt: forMade,
       id: toast(HIDDEN_TOASTS.hidden, {
@@ -114,7 +135,7 @@ export function ProfileAnalysisPage() {
             const now = hiddenNow.current;
             // another analysis or another account: nothing to undo
             if (now.accountId !== forAccount || liveAccountId(queryClient) !== forAccount || now.madeAt !== forMade || !now.ids.includes(step.id)) return;
-            setHidden(forAccount, forMade, now.ids.filter((id) => id !== step.id));
+            writeHidden(forAccount, forMade, now.ids.filter((id) => id !== step.id));
           },
         },
       }),
@@ -122,7 +143,7 @@ export function ProfileAnalysisPage() {
   };
   const onShowHidden = () => {
     const forAccount = hiddenNow.current.accountId;
-    if (madeAt && forAccount !== undefined && liveAccountId(queryClient) === forAccount) setHidden(forAccount, madeAt, []);
+    if (madeAt && forAccount !== undefined && liveAccountId(queryClient) === forAccount) writeHidden(forAccount, madeAt, []);
   };
 
   // ── a run: Analyze profile, Update analysis, Try again ─────────────────────────────────────
@@ -201,7 +222,7 @@ export function ProfileAnalysisPage() {
   const decided = useRef(false);
   useEffect(() => {
     if (decided.current) return;
-    if (!entry.fromEntry || query.isError) { decided.current = true; return; }
+    if (LOCAL_MODEL_COMPARISON || !entry.fromEntry || query.isError) { decided.current = true; return; }
     if (!query.isFetchedAfterMount || !data) return;
     decided.current = true;
     // the intent belongs to the account that opened the page
@@ -264,9 +285,22 @@ export function ProfileAnalysisPage() {
     document.querySelector<HTMLElement>('[data-testid="analysis-overview"] h2')?.focus();
   }, [focusHeading, loadState]);
 
+  const editStep = (step: ShownStep) => {
+    if (madeAt && (step.section || comparison?.analysis)) onGoTo(editUrl(step.section, stepReturn(step.id, madeAt)));
+  };
+  const reviewStep = (step: ShownStep) => {
+    if (madeAt && (step.skill || comparison?.analysis)) onGoTo(skillsUrl(stepReturn(step.id, madeAt), step.skill ?? undefined));
+  };
+  const refineStep = (step: ShownStep) => {
+    if (accountId === undefined || !comparison?.runId || !step.refinementId || !step.refinementQuestions?.length) return;
+    setRefinement({ accountId, runId: comparison.runId, recommendationId: step.refinementId, questions: step.refinementQuestions, step });
+  };
+
   return (
-    <ProfileAnalysisView
+    <>
+      <ProfileAnalysisView
       state={loadState}
+      comparison={comparison ? { controls: comparison.controls, error: comparison.error, onRefine: comparison.runId ? refineStep : undefined } : undefined}
       data={sessionOver ? undefined : view}
       fields={catalog.data?.fields ?? []}
       skills={skills.data?.skills ?? []}
@@ -275,9 +309,9 @@ export function ProfileAnalysisPage() {
       starting={starting}
       focusStep={focusStep}
       routes={routes}
-      onAnalyze={() => void send(data, false)}
-      onEdit={(s) => { if (s.section && madeAt) onGoTo(editUrl(s.section, stepReturn(s.id, madeAt))); }}
-      onReview={(s) => { if (s.skill && madeAt) onGoTo(skillsUrl(stepReturn(s.id, madeAt), s.skill)); }}
+      onAnalyze={() => void (comparison ? comparison.run() : send(data, false))}
+      onEdit={editStep}
+      onReview={reviewStep}
       onEditProjects={(source) => onGoTo(editUrl("projects", focusReturn(source)))}
       onHide={onHide}
       onShowHidden={onShowHidden}
@@ -286,6 +320,24 @@ export function ProfileAnalysisPage() {
         void query.refetch();
         if (catalog.isError) void catalog.refetch();
       }}
-    />
+      />
+      {refinement && refinement.accountId === accountId && !sessionOver && (
+        <ComparisonRefinement
+          key={refinement.runId + "/" + refinement.recommendationId}
+          accountId={refinement.accountId}
+          runId={refinement.runId}
+          recommendationId={refinement.recommendationId}
+          questions={refinement.questions}
+          title={refinement.step.title}
+          onClose={() => setRefinement(null)}
+          onGoToEdit={() => {
+            setRefinement(null);
+            if (refinement.step.kind === "skill") reviewStep(refinement.step);
+            else editStep(refinement.step);
+          }}
+          onSessionError={handled}
+        />
+      )}
+    </>
   );
 }

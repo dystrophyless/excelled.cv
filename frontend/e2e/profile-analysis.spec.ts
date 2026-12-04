@@ -1362,3 +1362,215 @@ test.describe("focus on return", () => {
     });
   }
 });
+
+/* ── S2 revision 15: a sentence to finish (ui-spec § 2 part 5b; test hooks analysis-template, analysis-example) ───────────
+ * The template parts reach the page only through the local model comparison (a dev-only flag), so these tests open the
+ * approved prototype states `template` and `template-legacy` — the same TemplateBlock and step card as the real page. */
+
+test.describe("templates with blanks (revision 15)", () => {
+  const PROTO = "/prototypes/008-profile-analysis/analysis";
+  const FIRST_PLAIN = "Built a dashboard that shows live air quality from number city sensors, updated every interval and used by who.";
+  const FIRST_EXAMPLE = "Built a dashboard that shows live air quality from 40 city sensors, updated every 5 minutes and used by the city's air monitoring group.";
+  const HINT = "Hover or tap to see an example";
+
+  const openPrototype = async (page: Page, state: string) => {
+    await page.goto(`${PROTO}?state=${state}`);
+    await expect(page.getByTestId("analysis-readout")).toBeVisible();
+  };
+  const visible = (block: Locator) => block.locator("p").evaluate((p) =>
+    Array.from(p.querySelectorAll(":scope > span")).map((s) => (s.querySelector(':scope > span[aria-hidden="true"]') ?? s).textContent).join(""));
+  const note = (block: Locator) => block.locator("span[aria-hidden='true']").first();
+
+  test("default: the blanks show their hints, with the hint to hover or tap; no revealed marker", async ({ page }) => {
+    await openPrototype(page, "template");
+    const blocks = page.getByTestId("analysis-template");
+    await expect(blocks).toHaveCount(2);
+    const first = blocks.first();
+    await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+    await expect(first).toContainText("Template:");
+    await expect(first.getByText(HINT)).toBeVisible();
+    expect(await visible(first)).toBe(FIRST_PLAIN);
+    await expect(first).toHaveAccessibleName("Template:");
+    await expect(page.getByTestId("analysis-example")).toHaveCount(0); // no step here has a plain example
+  });
+
+  test("screen readers get every blank with its hint and example, in both states", async ({ page }) => {
+    await openPrototype(page, "template");
+    const first = page.getByTestId("analysis-template").first();
+    const spoken = first.locator(".sr-only");
+    await expect(spoken).toHaveText([
+      "blank: number, example: 40",
+      "blank: interval, example: 5 minutes",
+      "blank: who, example: the city's air monitoring group",
+    ]);
+    await first.hover();
+    await expect(first).toHaveAttribute("data-revealed", "");
+    await expect(spoken).toHaveText([
+      "blank: number, example: 40",
+      "blank: interval, example: 5 minutes",
+      "blank: who, example: the city's air monitoring group",
+    ]);
+  });
+
+  test("pointer over the block shows every example and the 'example' marker; leaving restores the hints", async ({ page }, info) => {
+    test.skip(info.project.name === "mobile", "hover belongs to the desktop project");
+    await openPrototype(page, "template");
+    const first = page.getByTestId("analysis-template").first();
+    await first.hover();
+    await expect(first).toHaveAttribute("data-revealed", "");
+    expect(await visible(first)).toBe(FIRST_EXAMPLE);
+    await expect(note(first)).toHaveText("example");
+    await expect(first.getByText(HINT)).toHaveCount(0);
+    await expectNoA11yViolations(page);
+
+    await page.mouse.move(2, 2);
+    await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+    expect(await visible(first)).toBe(FIRST_PLAIN);
+    await expect(first.getByText(HINT)).toBeVisible();
+    // a block is independent of its neighbour
+    await expect(page.getByTestId("analysis-template").nth(1)).not.toHaveAttribute("data-revealed", /.*/);
+  });
+
+  test("a click with the mouse does not pin the example", async ({ page }, info) => {
+    test.skip(info.project.name === "mobile", "mouse click belongs to the desktop project");
+    await openPrototype(page, "template");
+    const first = page.getByTestId("analysis-template").first();
+    await first.click();
+    await page.mouse.move(2, 2);
+    await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+  });
+
+  test("keyboard focus reveals the examples; Tab away restores the hints", async ({ page }, info) => {
+    test.skip(info.project.name === "mobile", "the keyboard belongs to the desktop project");
+    await openPrototype(page, "template");
+    const first = page.getByTestId("analysis-template").first();
+    await expect(first).toHaveAttribute("tabindex", "0");
+    await tabTo(page, first);
+    await expect(first).toBeFocused();
+    await expect(first).toHaveAttribute("data-revealed", "");
+    expect(await visible(first)).toBe(FIRST_EXAMPLE);
+    await expect(note(first)).toHaveText("example");
+    await expectNoA11yViolations(page);
+
+    await page.keyboard.press("Tab");
+    await expect(first).not.toBeFocused();
+    await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+    expect(await visible(first)).toBe(FIRST_PLAIN);
+  });
+
+  test("a tap toggles the examples on and off", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "touch belongs to the mobile project");
+    await openPrototype(page, "template");
+    const first = page.getByTestId("analysis-template").first();
+    await first.scrollIntoViewIfNeeded();
+    await first.tap();
+    await expect(first).toHaveAttribute("data-revealed", "");
+    expect(await visible(first)).toBe(FIRST_EXAMPLE);
+    await expect(note(first)).toHaveText("example");
+    await expectNoHorizontalScroll(page);
+    await expectNoA11yViolations(page);
+    await first.tap();
+    await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+    expect(await visible(first)).toBe(FIRST_PLAIN);
+    await expect(first.getByText(HINT)).toBeVisible();
+  });
+
+  test("the second template marks the values the profile states and keeps the rest as illustrations", async ({ page }, info) => {
+    test.skip(info.project.name === "mobile", "hover belongs to the desktop project");
+    await openPrototype(page, "template");
+    const second = page.getByTestId("analysis-template").nth(1);
+    await expect(second.locator("[data-profile]")).toHaveCount(4);
+    await second.hover();
+    expect(await visible(second)).toBe("Backend developer who builds APIs with Python, FastAPI and PostgreSQL. My timetable bot serves about 900 students and answers in under a second.");
+  });
+
+  test("a saved template from before blanks is plain text under 'Template:', without chips or hover", async ({ page }, info) => {
+    await openPrototype(page, "template-legacy");
+    await expect(page.getByTestId("analysis-template")).toHaveCount(0);
+    const example = page.getByTestId("analysis-example");
+    await expect(example).toHaveCount(2);
+    const first = example.first();
+    await expect(first).toContainText("Template:");
+    await expect(first).toContainText("[number] city sensors, updated every [interval]");
+    await expect(first.locator(".sr-only")).toHaveCount(0);
+    await expect(page.getByText(HINT)).toHaveCount(0);
+    await expect(first).not.toHaveAttribute("tabindex", /.*/);
+    if (info.project.name !== "mobile") {
+      await first.hover();
+      await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+      await expect(page.getByText("example", { exact: true })).toHaveCount(0);
+    }
+    await expectNoA11yViolations(page);
+  });
+
+  test("a suggested rewrite is plain 'Try writing:' text, never a template block", async ({ page }) => {
+    // the mapping (ModelComparison `step`) leaves `template` empty when a rewrite exists, so the card falls back to its example
+    await openPrototype(page, "result");
+    await expect(page.getByTestId("analysis-template")).toHaveCount(0);
+    const example = page.getByTestId("analysis-example").first();
+    await expect(example).toContainText("Try writing:");
+    await expect(page.getByText(HINT)).toHaveCount(0);
+  });
+
+  test("the comparison mapping: a rewrite wins over a template with parts; parts alone make the block", async ({ page }) => {
+    // prototype state `template-mapped` feeds raw comparison recommendations (both fields on the first) through the real `step`
+    await openPrototype(page, "template-mapped");
+    const example = page.getByTestId("analysis-example");
+    await expect(example).toHaveCount(1);
+    await expect(example).toContainText("Try writing:");
+    await expect(example).toContainText("Rewrite text wins over the template.");
+    await expect(page.getByTestId("analysis-template")).toHaveCount(1);
+  });
+
+  test("a tap outside the block closes a tapped example", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "touch belongs to the mobile project");
+    await openPrototype(page, "template");
+    const first = page.getByTestId("analysis-template").first();
+    await first.scrollIntoViewIfNeeded();
+    await first.tap();
+    await expect(first).toHaveAttribute("data-revealed", "");
+    await page.getByTestId("analysis-readout").tap();
+    await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+  });
+
+  test("switching to another saved run starts its template block closed", async ({ page }, info) => {
+    // prototype state `template-runs` stands in for the comparison's run switch (not reachable in the production build)
+    await openPrototype(page, "template-runs");
+    const first = page.getByTestId("analysis-template").first();
+    await expect(first).toContainText("city sensors");
+    if (info.project.name === "mobile") {
+      await first.scrollIntoViewIfNeeded();
+      await first.tap();
+    } else {
+      await first.focus();
+      await page.keyboard.press("Shift");
+    }
+    await expect(first).toHaveAttribute("data-revealed", "");
+    await page.getByRole("button", { name: "Run B" }).dispatchEvent("click");
+    const second = page.getByTestId("analysis-template").first();
+    await expect(second).toContainText("Wrote a bot used by");
+    await expect(second).not.toHaveAttribute("data-revealed", /.*/);
+    await expect(second).not.toBeFocused();
+  });
+
+  test("the ring and the reveal agree: Shift after a mouse click shows both, the mouse alone neither", async ({ page }, info) => {
+    test.skip(info.project.name === "mobile", "keyboard and mouse belong to the desktop project");
+    await openPrototype(page, "template");
+    const first = page.getByTestId("analysis-template").first();
+    await first.click();
+    await page.mouse.move(2, 2);
+    await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+    await page.keyboard.press("Shift");
+    const ring = await first.evaluate((el) => el.matches(":focus-visible"));
+    if (ring) await expect(first).toHaveAttribute("data-revealed", "");
+    else await expect(first).not.toHaveAttribute("data-revealed", /.*/);
+  });
+
+  test("the template cards hold at 390 wide and have no accessibility violations", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openPrototype(page, "template");
+    await expect(page.getByTestId("analysis-template").first()).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoA11yViolations(page);
+  });
+});

@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { StateSwitcher, useViewState } from "@/components/dev";
-import { toast } from "@/components/ui";
+import { Button, toast } from "@/components/ui";
 import { CATALOG, ROUTES as PROFILE_ROUTES, STUDENT, STUDENT_MINIMAL } from "@/features/profiles/mocks";
 import type { StudentProfile } from "@/features/profiles/model";
 import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
 import { SAVED } from "@/features/skills/mocks";
 import { hasSkill } from "@/features/skills/model";
 import {
-  ANALYSIS, ANALYSIS_EMPTY_NOTE, ANALYSIS_FEW, ANALYSIS_LEGACY, ANALYSIS_LONG, ANALYSIS_NO_FIELDS, ANALYSIS_RU, RESETS_AT, RUN_IDLE, data, regenerate, type Changes,
+  ANALYSIS, ANALYSIS_EMPTY_NOTE, ANALYSIS_FEW, ANALYSIS_LEGACY, ANALYSIS_LONG, ANALYSIS_NO_FIELDS, ANALYSIS_RU, ANALYSIS_TEMPLATE, ANALYSIS_TEMPLATE_LEGACY, RESETS_AT, RUN_IDLE, data, regenerate, type Changes,
 } from "@/features/profile-analysis/mocks";
 import {
   SECTION_TARGET, canAutoStart, entryStarts,
-  type AnalysisData, type AnalysisLoadState, type AnalysisNotice, type AnalysisRun, type AnalysisSection, type ShownStep,
+  type AnalysisData, type AnalysisLoadState, type ProfileAnalysis, type AnalysisNotice, type AnalysisRun, type AnalysisSection, type ShownStep,
 } from "@/features/profile-analysis/model";
+import { step as mapRecommendation, type Recommendation } from "@/features/profile-analysis/views/ModelComparison";
 import { ProfileAnalysisView } from "@/features/profile-analysis/views/ProfileAnalysisView";
 import { useCvModel } from "./006-cv";
+import { REFINEMENT_BEFORE, REFINEMENT_BEFORE_LONG, REFINEMENT_ONE, REFINEMENT_PRESERVE, REFINEMENT_QUESTIONS, REFINEMENT_QUESTIONS_LONG, REFINEMENT_QUESTIONS_PLAIN, mockRewrite } from "@/features/profile-analysis/mocks";
+import { EMPTY_DRAFT, buildAnswers, useRefinementFlow, type Draft, type FlowState, type RefinementAnswer, type RefinementResult } from "@/features/profile-analysis/refinementFlow";
+import { RefinementDialog } from "@/features/profile-analysis/views/RefinementDialog";
 
 /*
  * Prototype wiring for 008-profile-analysis (round 4), clickable end to end. The "server" is a timer plus sessionStorage, so
@@ -41,7 +45,7 @@ export const ANALYSIS_STATES = [
   "result", "loading", "load-error", "session-ended",
   "incomplete", "incomplete-saved", "incomplete-no-project", "incomplete-no-project-saved", "incomplete-both", "ready", "ready-no-fields", "two-left",
   "running", "running-slow", "running-reload",
-  "out-of-date", "edited", "updating", "hidden", "few", "empty-note", "empty-notes", "no-fields", "three-fields", "long-texts", "legacy", "russian",
+  "out-of-date", "edited", "updating", "hidden", "few", "empty-note", "empty-notes", "no-fields", "three-fields", "long-texts", "legacy", "russian", "template", "template-legacy", "template-mapped", "template-runs",
   "failed", "failed-with-analysis", "busy", "limit", "limit-with-analysis", "unavailable", "unavailable-with-analysis",
 ] as const;
 type AnalysisPreviewState = (typeof ANALYSIS_STATES)[number];
@@ -55,6 +59,24 @@ type Model = {
   notice: AnalysisNotice;
   starting: boolean;
 };
+
+
+/* Raw comparison recommendations pushed through the real mapping (ModelComparison `step`): the dev-only comparison UI is not in the production build. */
+const blankPart = (hint: string, example: string) => ({ hint, example, from_profile: false });
+const raw = (id: string, over: Partial<Recommendation>): Recommendation => ({
+  id, title: "Add a result to your dashboard", observation: "It does not say what it measures.", rationale: "", actionable_recommendation: "Say how many sensors and who uses it.",
+  suggested_rewrite: null, suggested_template: null, source_field: "/student_data/profile/projects", refinement_available: false, evidence: [], ...over,
+});
+const PARTS_A = [{ text: "Built a dashboard from " }, blankPart("number", "40"), { text: " city sensors." }];
+const PARTS_B = [{ text: "Wrote a bot used by " }, blankPart("who", "900 students"), { text: "." }];
+/** `rewrite-wins`: a rewrite AND a template parts on one recommendation -> plain "Try writing:" text; the second has parts only -> template block. */
+const MAPPED = (runId: string, parts: typeof PARTS_A, both: boolean): ProfileAnalysis => ({
+  ...ANALYSIS,
+  improvements: [
+    mapRecommendation(raw("r1", { suggested_rewrite: both ? "Rewrite text wins over the template." : null, suggested_template: { parts } }), 0, undefined, runId),
+    mapRecommendation(raw("r2", { title: "Say what you build in your summary", source_field: "/student_data/profile/about", suggested_template: { parts } }), 1, undefined, runId),
+  ],
+});
 
 const NONE: Changes = { added: [], edited: [] };
 
@@ -117,6 +139,10 @@ function initial(s: AnalysisPreviewState): Model {
       }),
     };
     case "legacy": return { ...base, data: data({ analysis: ANALYSIS_LEGACY }) };
+    case "template": return { ...base, data: data({ analysis: ANALYSIS_TEMPLATE }) };
+    case "template-legacy": return { ...base, data: data({ analysis: ANALYSIS_TEMPLATE_LEGACY }) };
+    case "template-mapped": return { ...base, data: data({ analysis: MAPPED("run-a", PARTS_A, true) }) };
+    case "template-runs": return { ...base, data: data({ analysis: MAPPED("run-a", PARTS_A, false) }) };
     case "russian": return { ...base, data: data({ analysis: ANALYSIS_RU }) };
     case "long-texts": return { ...base, data: data({ analysis: ANALYSIS_LONG, fields: ["backend", "data_engineering", "data_science"] }) };
     case "failed": return { ...none, data: data({ run: failedRun() }) };
@@ -258,6 +284,10 @@ function AnalysisInner({ state }: { state: AnalysisPreviewState }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { m, focusStep, analyze, hide, showHidden, retryLoad } = useAnalysisModel(state);
+  // `template-runs` stands in for the run switch of the local comparison: two saved runs whose first step sits at the same index
+  const [shownRun, setShownRun] = useState<"run-a" | "run-b">("run-a");
+  const runs = state === "template-runs";
+  const shown = runs ? { ...m.data, analysis: MAPPED(shownRun, shownRun === "run-a" ? PARTS_A : PARTS_B, false) } : m.data;
   // Round 8: arrived from the entry on My profile → the first analysis starts at once; `start` leaves the URL
   // (replace) so a reload cannot start a second run. Never for an update or a retry.
   useEffect(() => {
@@ -278,7 +308,7 @@ function AnalysisInner({ state }: { state: AnalysisPreviewState }) {
   return (
     <ProfileAnalysisView
       state={m.load}
-      data={m.data}
+      data={shown}
       fields={CATALOG.fields}
       skills={m.skills}
       edited={m.changes.edited}
@@ -291,6 +321,15 @@ function AnalysisInner({ state }: { state: AnalysisPreviewState }) {
         skills: `/prototypes/007-cv-skills/skills?state=cv-ready-skills&back=${encodeURIComponent(`${here}&focus=req-skills`)}${incompleteStart ? `&saved=${m.skills.length}` : ""}`,
         chooseFields: `${PROFILE_ROUTES.edit}?back=${back}#looking-for`,
       }}
+      comparison={runs ? {
+        error: null,
+        controls: (
+          <div aria-label="Saved runs">
+            <Button variant="secondary" size="sm" onClick={() => setShownRun("run-a")}>Run A</Button>
+            <Button variant="secondary" size="sm" onClick={() => setShownRun("run-b")}>Run B</Button>
+          </div>
+        ),
+      } : undefined}
       onAnalyze={() => analyze()}
       onEdit={(step) => navigate(`${PROFILE_ROUTES.edit}?back=${back}&projects=${m.data.projectsCount}#${SECTION_TARGET[step.section!].anchor}`)}
       onReview={(step) => navigate(`/prototypes/007-cv-skills/skills?state=suggestions&add=${encodeURIComponent(step.skill!)}&back=${back}`)}
@@ -358,6 +397,140 @@ export function AnalysisProfilePrototype() {
     <>
       <ProfileInner key={state} state={state} />
       <StateSwitcher states={PROFILE_STATES} />
+    </>
+  );
+}
+
+/* ── Revision 16: the AI questions flow, one question at a time ─────────────────────────────────────────────────────── */
+
+export const REFINE_STATES = [
+  "entry", "question", "question-picked", "question-own", "question-measure", "not-measured", "no-options", "last-question", "character-limit",
+  "generating", "failed", "unavailable", "rewrite", "rewrite-contrary", "rewrite-copied", "copy-error", "preserve", "nothing-to-add", "nothing-measured",
+  "one-question", "long", "long-rewrite",
+] as const;
+type RefineState = (typeof REFINE_STATES)[number];
+
+const own = (value: string, from: Draft["from"] = "none"): Draft => ({ pick: "own", option: "", text: value, from });
+const tile = (value: string): Draft => ({ pick: "option", option: value, text: "", from: "none" });
+const NOT: Draft = { pick: "not_measured", option: "", text: "", from: "none" };
+const ANSWERED = [tile("10–30"), tile("A city office or company"), EMPTY_DRAFT];
+const LONG_TEXT = "The dashboard reads sensors across the city. ".repeat(84);
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+const rewriteOf = (questions: typeof REFINEMENT_QUESTIONS, drafts: Draft[], before = REFINEMENT_BEFORE): RefinementResult =>
+  mockRewrite(questions, buildAnswers(questions, drafts), before) ?? REFINEMENT_PRESERVE;
+
+/** Question sets and the flow's starting point per state (the flow state outlives the dialog, as in the page) */
+function refineStart(s: RefineState): { questions: typeof REFINEMENT_QUESTIONS; open: boolean; flow: Partial<FlowState> } {
+  const q = REFINEMENT_QUESTIONS;
+  const result = (drafts: Draft[], over: Partial<FlowState> = {}) => ({
+    questions: q, open: true,
+    flow: { index: 2, drafts, stage: "result" as const, result: rewriteOf(q, drafts), ...over },
+  });
+  switch (s) {
+    case "entry": return { questions: q, open: false, flow: {} };
+    case "question-picked": return { questions: q, open: true, flow: { drafts: [tile("10–30"), EMPTY_DRAFT, EMPTY_DRAFT] } };
+    case "question-own": return { questions: q, open: true, flow: { drafts: [own("24 sensors, 2 more are planned", "option"), EMPTY_DRAFT, EMPTY_DRAFT] } };
+    case "question-measure": return { questions: q, open: true, flow: { index: 2, drafts: [tile("10–30"), tile("A city office or company"), EMPTY_DRAFT] } };
+    case "not-measured": return { questions: q, open: true, flow: { index: 2, drafts: [tile("10–30"), tile("A city office or company"), NOT] } };
+    case "no-options": return { questions: REFINEMENT_QUESTIONS_PLAIN, open: true, flow: { index: 2, drafts: [own("24"), own("The city ecology office"), EMPTY_DRAFT] } };
+    case "last-question": return { questions: q, open: true, flow: { index: 2, drafts: ANSWERED } };
+    case "character-limit": return { questions: q, open: true, flow: { drafts: [own(LONG_TEXT.slice(0, 3700)), EMPTY_DRAFT, EMPTY_DRAFT] } };
+    case "generating": return { questions: q, open: true, flow: { index: 2, drafts: ANSWERED, stage: "generating" } };
+    case "failed": return { questions: q, open: true, flow: { index: 2, drafts: ANSWERED, failure: "failed" } };
+    case "unavailable": return { questions: q, open: true, flow: { stage: "unavailable" } };
+    case "rewrite": return result(ANSWERED);
+    case "rewrite-contrary": return result([tile("10–30"), EMPTY_DRAFT, own("It took longer at first, then about the same")]);
+    case "rewrite-copied": return result(ANSWERED, { copy: "copied" });
+    case "copy-error": return result(ANSWERED, { copy: "failed" });
+    case "preserve": return { questions: q, open: true, flow: { index: 2, drafts: [EMPTY_DRAFT, EMPTY_DRAFT, tile("More time")], stage: "result", result: REFINEMENT_PRESERVE } };
+    case "nothing-to-add": return { questions: q, open: true, flow: { index: 2, drafts: [EMPTY_DRAFT, EMPTY_DRAFT, EMPTY_DRAFT], stage: "result", result: { action: "nothing_to_add", measured: false } } };
+    case "nothing-measured": return { questions: q, open: true, flow: { index: 2, drafts: [NOT, EMPTY_DRAFT, NOT], stage: "result", result: { action: "nothing_to_add", measured: true } } };
+    case "one-question": return { questions: REFINEMENT_ONE, open: true, flow: {} };
+    case "long": return { questions: REFINEMENT_QUESTIONS_LONG, open: true, flow: { drafts: [tile("I built most of it, a teammate helped"), own("24"), EMPTY_DRAFT, EMPTY_DRAFT] } };
+    case "long-rewrite": {
+      const drafts = [tile("I built most of it, a teammate helped"), own("24"), tile("Less time"), tile("I compared them with the official readings")];
+      return { questions: REFINEMENT_QUESTIONS_LONG, open: true, flow: { index: 3, drafts, stage: "result", result: rewriteOf(REFINEMENT_QUESTIONS_LONG, drafts, REFINEMENT_BEFORE_LONG) } };
+    }
+    default: return { questions: q, open: true, flow: {} };
+  }
+}
+
+function RefineInner({ state }: { state: RefineState }) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const start = refineStart(state);
+  const long = start.questions === REFINEMENT_QUESTIONS_LONG;
+  const [open, setOpen] = useState(start.open);
+  const failOnce = useRef(params.get("fail") === "1");
+  const flow = useRefinementFlow(
+    start.questions,
+    async (answers: RefinementAnswer[]): Promise<RefinementResult> => {
+      await wait(1_600);
+      if (failOnce.current) { failOnce.current = false; throw new Error("provider"); }
+      return mockRewrite(start.questions, answers, long ? REFINEMENT_BEFORE_LONG : REFINEMENT_BEFORE) ?? REFINEMENT_PRESERVE;
+    },
+    start.flow,
+  );
+  const analysis: ProfileAnalysis = {
+    ...ANALYSIS,
+    source: "model-comparison",
+    improvements: ANALYSIS.improvements.map((item) => item.id === "p1"
+      ? { ...item, refinementId: "p1", refinementDescription: "About what you built", refinementQuestions: start.questions }
+      : item),
+  };
+  const here = `${BASE}/refine?state=${state}`;
+  const edit = () => navigate(`${PROFILE_ROUTES.edit}?back=${encodeURIComponent(here)}#projects`);
+  return (
+    <>
+      <ProfileAnalysisView
+        state="ready"
+        data={data({ analysis })}
+        fields={CATALOG.fields}
+        skills={SAVED}
+        edited={[]}
+        notice={null}
+        starting={false}
+        focusStep={null}
+        routes={{ profile: `${BASE}/profile`, signIn: "/prototypes/001-user-auth/sign-in", skills: "", chooseFields: PROFILE_ROUTES.edit }}
+        comparison={{ controls: null, error: null, onRefine: () => setOpen(true) }}
+        onAnalyze={() => undefined}
+        onEdit={edit}
+        onReview={() => undefined}
+        onEditProjects={() => undefined}
+        onHide={() => undefined}
+        onShowHidden={() => undefined}
+        onGoTo={(to) => navigate(to)}
+        onRetryLoad={() => undefined}
+      />
+      <RefinementDialog
+        open={open}
+        questions={start.questions}
+        drafts={flow.state.drafts}
+        index={flow.state.index}
+        stage={flow.state.stage}
+        failure={flow.state.failure}
+        result={flow.state.result}
+        original={long ? REFINEMENT_BEFORE_LONG : REFINEMENT_BEFORE}
+        copy={flow.state.copy}
+        editLabel="Edit projects"
+        onDraftChange={flow.setDraft}
+        onBack={flow.back}
+        onNext={flow.next}
+        onChangeAnswers={flow.changeAnswers}
+        onCopy={(value) => void flow.copy(value)}
+        onEdit={() => { setOpen(false); edit(); }}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
+export function RefinePrototype() {
+  const state = useViewState(REFINE_STATES);
+  return (
+    <>
+      <RefineInner key={state} state={state} />
+      <StateSwitcher states={REFINE_STATES} />
     </>
   );
 }

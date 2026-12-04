@@ -25,10 +25,10 @@ export function focusReturn(source: string): string {
 }
 
 /** Edit profile for a step: `/app/profile/edit?back=<return>#<anchor>`. `back` is the analysis path, with a step context when there is one. */
-export function editUrl(section: AnalysisSection, back: string): string {
+export function editUrl(section: AnalysisSection | null | undefined, back: string): string {
   const url = new URL(EDIT_PATH, ORIGIN());
   url.searchParams.set("back", back);
-  url.hash = SECTION_TARGET[section].anchor;
+  if (section) url.hash = SECTION_TARGET[section].anchor;
   return url.pathname + url.search + url.hash;
 }
 

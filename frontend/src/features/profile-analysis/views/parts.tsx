@@ -1,4 +1,4 @@
-import { forwardRef } from "react";
+import { forwardRef, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, ThinkingLoader } from "@/components/ui";
 import type { Option } from "@/features/profiles/model";
@@ -6,7 +6,7 @@ import { useCompact } from "@/features/skills/views/parts";
 import { useElapsed } from "@/features/skills/views/waiting";
 import {
   ANALYSIS_LIMITS, SECTION_TARGET, runPhase, stepAnchor,
-  type AnalysisRun, type ProfileAnalysis, type ShownStep, type Strength,
+  type AnalysisRun, type FieldNote, type ShownStep, type Strength, type TemplatePart,
 } from "../model";
 import styles from "./analysis.module.css";
 
@@ -25,11 +25,11 @@ export function joinAnd(items: string[]) {
  * one under the line for a single blank field; with 2 or more blank fields each row keeps the short line and one shared
  * action follows the list (round 13). Screen readers hear "Shown:" / "Missing:".
  */
-export function ReadinessReadout({ analysis: a, fields, onEditProjects }: {
-  analysis: ProfileAnalysis; fields: Option[]; onEditProjects: (source: string) => void;
+export function ReadinessReadout({ notes, fields, isComparison, onEditProjects }: {
+  notes: FieldNote[]; fields: Option[]; isComparison: boolean; onEditProjects: (source: string) => void;
 }) {
   const size = useCompact() ? "md" : "sm";
-  const blank = a.notes.filter((n) => !n.shown && !n.missing);
+  const blank = isComparison ? [] : notes.filter((n) => !n.shown && !n.missing);
   const grouped = blank.length >= 2;
   const action = (source: string, label: string) => (
     <Button variant="secondary" size={size} icon={<Icon name="edit" />} className={styles.readAction} aria-label={label} onClick={() => onEditProjects(source)}>Edit projects</Button>
@@ -37,7 +37,7 @@ export function ReadinessReadout({ analysis: a, fields, onEditProjects }: {
   return (
     <>
       <ul className={styles.readList} aria-label="By field" data-testid="analysis-readout">
-        {a.notes.map((n) => (
+        {notes.map((n) => (
           <li key={n.field} id={`note-${n.field}`} tabIndex={-1} className={styles.readRow} data-field={n.field}>
             <span className={styles.readField}>{labelOf(fields, n.field)}</span>
             <span className={styles.readParts}>
@@ -56,9 +56,9 @@ export function ReadinessReadout({ analysis: a, fields, onEditProjects }: {
               {!n.shown && !n.missing && (
                 <>
                   <span className={styles.readText} data-empty="">
-                    {grouped ? "No feedback for this field yet." : "No feedback for this field yet. If you've done a project in this area, describe what you built."}
+                    {isComparison || grouped ? "No feedback for this field yet." : "No feedback for this field yet. If you've done a project in this area, describe what you built."}
                   </span>
-                  {!grouped && action(`note-${n.field}`, `Edit projects for ${labelOf(fields, n.field)}`)}
+                  {!isComparison && !grouped && action(`note-${n.field}`, `Edit projects for ${labelOf(fields, n.field)}`)}
                 </>
               )}
             </span>
@@ -161,12 +161,12 @@ export function RunningPanel({ running, serverNow }: { running: NonNullable<Anal
 /* ── The send footer: one per page (Analyze, Update analysis, Try again) ───── */
 
 export const SendFoot = forwardRef<HTMLButtonElement, {
-  button: string; onClick: () => void; loading?: boolean; compact: boolean;
-}>(function SendFoot({ button, onClick, loading, compact }, ref) {
+  button: string; onClick: () => void; loading?: boolean; compact: boolean; secondary?: boolean;
+}>(function SendFoot({ button, onClick, loading, compact, secondary }, ref) {
   return (
     <div className={styles.foot} data-testid="analysis-send">
       <span className={styles.footActions}>
-        <Button ref={ref} size={compact ? "md" : "sm"} loading={loading} onClick={onClick} data-send="">{button}</Button>
+        <Button ref={ref} variant={secondary ? "secondary" : "primary"} size={compact ? "md" : "sm"} loading={loading} onClick={onClick} data-send="">{button}</Button>
       </span>
     </div>
   );
@@ -176,23 +176,96 @@ export const SendFoot = forwardRef<HTMLButtonElement, {
 
 export type StepRowProps = {
   step: ShownStep;
-  onEdit: (step: ShownStep) => void;
-  onReview: (step: ShownStep) => void;
-  onHide: (step: ShownStep) => void;
+  onEdit?: (step: ShownStep) => void;
+  onReview?: (step: ShownStep) => void;
+  onHide?: (step: ShownStep) => void;
+  onRefine?: (step: ShownStep) => void;
 };
 
-export function StepRow({ step, onEdit, onReview, onHide, level = 4 }: StepRowProps & { level?: 3 | 4 }) {
+export const REFINEMENT_ACTION = "Answer AI questions";
+
+/**
+ * A sentence to finish. Default: each blank is a chip holding its hint. Pointer over the block, keyboard focus inside it, or a
+ * tap on a touch screen fills every blank with its example (the student's own value in regular text, an illustration in italics);
+ * leaving or tapping again goes back. Presentational: the parts arrive as props.
+ */
+export function TemplateBlock({ parts }: { parts: TemplatePart[] }) {
+  const [hover, setHover] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  const pointer = useRef("mouse");
+  const block = useRef<HTMLDivElement>(null);
+  const labelId = useId();
+  const revealed = hover || focus || tapped;
+  // the keyboard reveal follows the ring: whenever :focus-visible may have changed (focus, a key press), read it again
+  const syncFocus = (el: HTMLElement) => setFocus(el.matches(":focus-visible"));
+  // a tap latch ends with a tap anywhere outside the block (focus moving away ends it too, in onBlur)
+  useEffect(() => {
+    if (!tapped) return;
+    const away = (e: PointerEvent) => { if (!block.current?.contains(e.target as Node)) setTapped(false); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [tapped]);
+  return (
+    <div
+      ref={block}
+      className={styles.example} data-testid="analysis-template" data-revealed={revealed ? "" : undefined}
+      role="group" aria-labelledby={labelId} tabIndex={0}
+      onPointerDown={(e) => { pointer.current = e.pointerType; }}
+      onPointerEnter={(e) => { if (e.pointerType !== "touch") setHover(true); }}
+      onPointerLeave={() => setHover(false)}
+      onClick={() => { if (pointer.current === "touch") setTapped((value) => !value); }}
+      onFocus={(e) => syncFocus(e.currentTarget)}
+      onKeyDown={(e) => syncFocus(e.currentTarget)}
+      onKeyUp={(e) => syncFocus(e.currentTarget)}
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        setFocus(false);
+        setTapped(false);
+      }}
+    >
+      <span className={styles.templateHead}>
+        <span id={labelId} className={styles.exampleLabel}>Template:</span>
+        <span className={styles.templateNote} data-on={revealed ? "" : undefined} aria-hidden="true">
+          {revealed ? "example" : "Hover or tap to see an example"}
+        </span>
+      </span>
+      <p className={styles.exampleText}>
+        {parts.map((part, index) => "text" in part ? <span key={index}>{part.text}</span> : (
+          <span key={index} className={styles.blank} data-profile={part.from_profile ? "" : undefined}>
+            <span aria-hidden="true">{revealed ? part.example : part.hint}</span>
+            <span className="sr-only">{`blank: ${part.hint}, example: ${part.example}`}</span>
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
+
+export function StepRow({ step, onEdit, onReview, onHide, onRefine, level = 4 }: StepRowProps & { level?: 3 | 4 }) {
   const H = level === 3 ? "h3" : "h4";
   const size = useCompact() ? "md" : "sm";
   const target = step.section ? SECTION_TARGET[step.section] : null;
   const done = step.state !== "open";
   const title = step.state === "added" ? `${step.skill} added to Skills` : step.state === "edited" && target ? target.done : step.title;
+  const refine = step.refinementId ? onRefine : undefined;
+  const topicId = step.refinementDescription ? `${stepAnchor(step)}-refinement-topic` : undefined;
+  const actions = (onEdit || onReview || onHide) && (
+    <span className={styles.rowActions}>
+      {step.kind === "skill" && onReview ? (
+        <Button variant={refine ? "ghost" : "secondary"} size={size} icon={<Icon name="skill" />} onClick={() => onReview(step)}>{step.skill ? `Review ${step.skill} in Skills` : "Review Skills"}</Button>
+      ) : onEdit ? (
+        <Button variant={refine ? "ghost" : "secondary"} size={size} icon={<Icon name="edit" />} onClick={() => onEdit(step)}>{target?.action ?? "Edit profile"}</Button>
+      ) : null}
+      {onHide && <Button variant="ghost" size={size} aria-label={`Hide suggestion: ${step.title}`} onClick={() => onHide(step)}>Hide</Button>}
+    </span>
+  );
   return (
     <li className={styles.row} id={stepAnchor(step)} tabIndex={-1} data-testid="analysis-step" data-kind={step.kind} data-state={step.state}>
       <span className={styles.iconTile} data-tone={done ? "success" : undefined} aria-hidden="true">
         <Icon name={done ? "check" : step.kind === "skill" ? "skill" : (target?.icon ?? "edit")} size={20} />
       </span>
-      <span className={styles.rowText}>
+      <div className={styles.rowText}>
         <H className={styles.rowTitle}>{title}</H>
         {!done && step.evidence && (
           <blockquote className={styles.quote} data-testid="analysis-evidence">
@@ -201,23 +274,33 @@ export function StepRow({ step, onEdit, onReview, onHide, level = 4 }: StepRowPr
         )}
         {!done && <p className={styles.rowReason}>{step.issue ? `${step.issue} ${step.reason}` : step.reason}</p>}
         {!done && step.action && <p className={styles.rowDo} data-testid="analysis-action">{step.action}</p>}
-        {!done && step.example && (
+        {!done && step.template && step.template.length > 0 && <TemplateBlock parts={step.template} />}
+        {!done && !step.template && step.example && (
           <div className={styles.example} data-testid="analysis-example">
-            <span className={styles.exampleLabel}>Try writing:</span>
+            <span className={styles.exampleLabel}>{step.exampleLabel ?? "Try writing:"}</span>
             <p className={styles.exampleText}>{step.example}</p>
           </div>
         )}
-        {!done && (
-          <span className={styles.rowActions}>
-            {step.kind === "skill" ? (
-              <Button variant="secondary" size={size} icon={<Icon name="skill" />} onClick={() => onReview(step)}>Review {step.skill} in Skills</Button>
-            ) : target ? (
-              <Button variant="secondary" size={size} icon={<Icon name="edit" />} onClick={() => onEdit(step)}>{target.action}</Button>
-            ) : null}
-            <Button variant="ghost" size={size} aria-label={`Hide suggestion: ${step.title}`} onClick={() => onHide(step)}>Hide</Button>
-          </span>
-        )}
-      </span>
+        {!done && (refine ? (
+          <div className={styles.refinementFooter} data-testid="analysis-refinement-footer">
+            <div className={styles.refinementControls}>
+              <Button
+                className={styles.clarification}
+                data-testid="analysis-clarification"
+                variant="secondary"
+                size={size}
+                icon={<Icon name="messages" />}
+                aria-describedby={topicId}
+                onClick={() => refine(step)}
+              >
+                {REFINEMENT_ACTION}
+              </Button>
+              {topicId && <span id={topicId} className={styles.clarificationTopic}>{step.refinementDescription}</span>}
+            </div>
+            {actions}
+          </div>
+        ) : actions)}
+      </div>
     </li>
   );
 }

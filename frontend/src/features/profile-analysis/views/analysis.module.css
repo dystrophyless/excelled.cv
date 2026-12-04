@@ -22,6 +22,24 @@
   min-width: 0;
 }
 
+.comparisonControls {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.comparisonDetails {
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.comparisonDetails pre {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .divider {
   height: 1px;
   background: var(--color-line-subtle);
@@ -447,6 +465,7 @@
   line-height: var(--leading-sm);
   color: var(--color-muted-strong);
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .rowDo {
@@ -485,12 +504,107 @@
   overflow-wrap: anywhere;
 }
 
+/* Template: the sentence with each blank as a chip; the whole block reveals the examples (hover, focus, tap) */
+.example[tabindex]:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.templateHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-12);
+}
+
+.templateNote {
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  color: var(--color-muted);
+}
+
+.templateNote[data-on] {
+  padding: 0 var(--space-6);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted-strong);
+}
+
+.blank {
+  padding: 0 var(--space-6);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-tiny);
+  background: var(--color-surface);
+  display: inline-block;
+  max-width: 100%;
+  color: var(--color-muted-strong);
+  transition: color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+
+.example[data-revealed] .blank {
+  border-style: solid;
+  border-color: var(--color-line);
+  color: var(--color-ink);
+}
+
+/* a value the profile states is regular text; an illustration is italic */
+.example[data-revealed] .blank:not([data-profile]) {
+  font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blank {
+    transition: none;
+  }
+}
+
+.refinementFooter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin-top: var(--space-16);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--color-line-subtle);
+}
+
+.refinementControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-12);
+}
+
+@media (max-width: 639.98px) {
+  .refinementFooter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarification:global(.ui-button) {
+    min-height: var(--control-lg);
+  }
+}
+
+.clarificationTopic {
+  color: var(--color-muted-strong);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+
 .rowActions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
   margin-top: var(--space-12);
+}
+
+.refinementFooter > .rowActions {
+  margin-top: 0;
 }
 
 /* A very long skill name must not push the page wider: the button ends at the card edge and its label is cut with an ellipsis */

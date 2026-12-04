@@ -15,6 +15,11 @@ export type AnalysisSection = "about" | "projects" | "languages" | "studies" | "
 export type Strength = { title: string; evidence: string | null };
 
 export type Priority = "high" | "medium" | "low";
+/** `options`: 2-5 short ready-made answers written by the model for this question (absent on old saved runs: free text only) */
+export type RefinementQuestion = { question: string; dimension: string; options?: string[] };
+
+/** A piece of a template: fixed text, or a blank with a hint and an example (from_profile: the profile states the value). */
+export type TemplatePart = { text: string } | { hint: string; example: string; from_profile: boolean };
 
 export type Improvement = {
   /** proposed: stable id within the analysis (hide, return to the step) */
@@ -34,6 +39,12 @@ export type Improvement = {
   action?: string | null;
   /** an example rewrite in the student's language with [placeholders] for unknown facts; null for skill steps */
   example?: string | null;
+  exampleLabel?: string;
+  /** a sentence to finish: text parts and blanks (hint, example, from_profile); wins over `example`; null/absent for rewrites and legacy string templates */
+  template?: TemplatePart[] | null;
+  refinementId?: string;
+  refinementDescription?: string;
+  refinementQuestions?: RefinementQuestion[];
   /** proposed: kind = profile → the section to open */
   section?: AnalysisSection | null;
   /** proposed: kind = skill → the one skill to review in Skills */
@@ -46,6 +57,7 @@ export type FieldNote = { field: string; shown: string | null; missing: string |
 export type ProfileAnalysis = {
   madeAt: string;
   outOfDate: boolean;
+  source?: "model-comparison";
   /** what the profile shows per field (the readout; owner's choice, round 5) */
   notes: FieldNote[];
   strengths: Strength[];
