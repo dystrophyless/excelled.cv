@@ -1,8 +1,8 @@
 # UI spec: Profile analysis
 
 **Feature**: `008-profile-analysis` · **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **UX**: [ux-rationale.md](./ux-rationale.md) (§ 11–17; the data in § 10–12 is superseded by § 13–17 and [research.md](./research.md))
-**Status**: Approved (2026-12-04, revision 15; revision 14 approved 2026-12-01; revisions up to 13 approved 2026-11-30)
-**Prototype**: `/prototypes/008-profile-analysis/analysis` · `/prototypes/008-profile-analysis/profile`
+**Status**: Approved (2026-12-04, revision 16: the AI questions flow, S3; revision 15 approved 2026-12-04; revision 14 approved 2026-12-01; revisions up to 13 approved 2026-11-30)
+**Prototype**: `/prototypes/008-profile-analysis/analysis` · `/prototypes/008-profile-analysis/profile` · `/prototypes/008-profile-analysis/refine` (revision 16)
 
 ## 1. Screens
 
@@ -10,6 +10,7 @@
 |---|---|---|---|---|---|---|
 | S1 | The way to the analysis on My profile (adds to 003 S2) | `/app/profile` | Student / StudentLayout | Detail (own profile) | `/styleguide/templates/profile` | US1, US2 |
 | S2 | Profile analysis | `/app/profile/analysis` | Student / StudentLayout | Detail (own profile), one column at content width | templates.md note, patterns.md § 17 | US1, US2, US3 |
+| S3 | AI questions flow (revision 16), a dialog over S2 | `/app/profile/analysis` (no route of its own) | Student / StudentLayout | Detail (own profile) + `Modal` (patterns.md § 2, § 16) | `/prototypes/008-profile-analysis/refine` | dev comparison (refinement) |
 | — | Edit profile opened from a step (003) | `/app/profile/edit?back=…#section` | | Form | | US2 |
 | — | Skills opened from a step (007) | `/app/profile/skills?add=Docker&back=…` | | Detail (own profile) | | US2 |
 
@@ -154,12 +155,128 @@ length 836 (rounds 6-7: before the advisor fields and the raised limits of revis
 `analysis-failed`, `analysis-busy`, `analysis-limit`, `analysis-unavailable`, `analysis-start`, `analysis-steps`,
 `analysis-step` (`data-kind`, `data-state`), `analysis-example` (rewrite or legacy string), `analysis-template` (`data-revealed`), `analysis-hidden`, `analysis-strengths`, `analysis-strength`, `analysis-entry`.
 
+### S3 — AI questions flow (revision 16, redesigned from scratch by design-architect)
+
+Why this shape: [design/ux-rationale-s3.md](./design/ux-rationale-s3.md). Replaces the single-form pop-up (`ComparisonRefinement.tsx`) and the
+rejected Modal rounds. Behaviour that stays: the step's button **Answer AI questions** opens it; the questions come from `refinement_questions`;
+the answers go as **one batch** after the last question to `POST /comparison/refinements`; a skipped question is left out; the result is
+`generate_rewrite` (before, after, explanation) or `preserve_original` (original_text, guidance).
+
+**Container: kit `Modal`, `size="lg"` (560), owner's decision** (an inline version inside the step card was rejected: "they must be in a pop-up window").
+One dialog carries every stage. **No tray footer**: the buttons sit on the white card, at the bottom of the scrolling body, pinned (`position: sticky`) so the
+forward button is always in view; the dialog's tray shows only as its thin frame. No step title and no quote on the question screens.
+
+```
+card:  Question 1 of 3                                         [×]   ← dialog title: label line (sm, medium, muted)
+       How many city sensors does the dashboard read?                ← same title: --text-h2 (20/28) semibold, ink (--text-h3 below 480 px)
+       [ Fewer than 10 ] [ 10–30 ] [ More than 30 ]                  ← the model's answers (≤ 3), a scale
+       ○ I didn't measure this   ✎ Write your own   (Clear choice)   ← quieter ways out, same radio group
+       ← Back                                               [ Next ] ← on the white card, pinned to the bottom of the body
+```
+Result:
+```
+card:  Suggested wording                                       [×]
+       ┌ inset (--color-tray, --radius-control: the "Try writing:" inset) ┐
+       │ Built a dashboard that shows air quality data from 10–30 city    │ ← --text-reading (14/21), ink
+       │ sensors. Used by a city office or company.                       │
+       └──────────────────────────────────────────────────────────────────┘
+       Added how many sensors it reads and who uses it, as you answered.   ← the model's explanation, sm, muted
+       | Replaces: Built a dashboard that shows air quality data from …    ← quiet quote (2 px rule), lead medium
+       Change answers                     [✎ Edit projects] [⧉ Copy wording]
+```
+Spacing: kit card inset `--space-20`; `--space-16` between the stage content and the buttons; `--space-8` inside a stack; `--space-10` between the answers and the quiet row.
+
+**Answers**
+- **Scale** (≥ 1024 px, every option ≤ 16 characters, 2–3 options): `ChoiceCard size="sm"` side by side in equal columns.
+- **List** (any longer option, and every question below 1024 px): `ChoiceCard size="md"` one per row, label left, radio on the right.
+- At most 3 of the model's `options` (fewer is fine, no quota).
+- Under them, one quiet row in the same radio group: **I didn't measure this** as a kit `Radio` (measurement questions: `scale` and `quantification`; see the contract),
+  **Write your own** (ghost, icon `edit`) and **Clear choice** (ghost, only while an answer is chosen; a radio cannot be unselected, so Skip is reachable again).
+  Ghosts are sm at ≥ 1024 px, md below.
+- **Write your own** puts the field (`TextareaField`, 4 rows, max 4 000, "{n} characters left" from 400 left) in the place of the answers; the quiet row becomes
+  **Show choices** (ghost, icon `arrowLeft`); returning restores the previously chosen answer and keeps the typed draft.
+- **A question without options** (old saved runs): the field at once; on a measurement question a `Checkbox` "I didn't measure this" under it.
+- The group: `fieldset` named by the question (`aria-labelledby`); radios named by the answer text; the field named by the question.
+
+**Auto-advance (owner)**: a pointer tap on an answer (including "I didn't measure this") shows the selected state for 250 ms (none under reduced motion), then moves
+to the next question with focus on its chosen / first answer. Not on the last question (a tap only selects), not for "Write your own", not from the keyboard (arrow keys
+only select). The pending advance is cancelled by any key press in the answers, any new selection, typing, Back, Clear choice, a stage change and closing (×, Esc);
+it runs only when the same answer is still chosen in the same open question. A tap on the answer that is already chosen (after Back) advances again.
+
+**The one button**: **Skip** (secondary) while nothing is chosen; **Next** (primary) with a choice or own text; on the last question **Get wording** when any question holds an
+answer, otherwise **Skip**; **Try again** after a failure. Ctrl or Cmd + Enter in the field = the button. **Back** (ghost, icon `arrowLeft`) from question 2, on the left.
+One row at every width. **Skip everything is allowed**: with no usable fact (all skipped, or only "I didn't measure this") nothing is sent and the flow ends locally on
+"Keep your wording". With earlier facts, Get wording works on a blank last step.
+
+**Generating**: title "Suggested wording"; the inset with three `Skeleton` lines; the explanation slot reads "Writing your wording…" (`ShimmerText`); the result's buttons shown
+disabled in place (no spinner, no lone pill, no height jump). Focus moves to the generating container (`tabIndex=-1`, no outline); it carries `aria-busy`. Dialog `busy`:
+× is disabled, Esc and the backdrop do nothing until the request ends (owner).
+
+**Result: rewrite** (title "Suggested wording"): the wording in the inset; the model's `explanation` (one muted line); the original once, as the analysis page's quiet quote with
+the lead "Replaces: " (it tells the student what to overwrite); buttons ghost **Change answers** (left) · secondary **{the step's edit action}** (e.g. "Edit projects", icon `edit`:
+the same action as the step's own button, closes the dialog and opens Edit profile at the section with `?back=`) · primary **Copy wording** (icon `copy`, focused on arrival). After
+copying it reads **Copied** (icon `check`) for 3 s and the live line says "Wording copied.". No diff marks, no "Compare with original".
+If the clipboard refuses, the inset becomes a read-only, focused and selected field with the wording and the hint "Couldn't copy automatically. Select the text and copy it.".
+**Change answers** returns to the last question with every answer kept; sending the same answers again reuses the shown result (no request, no run spent).
+
+**Result: keep your wording** (title "Keep your wording"): one actionable sentence in ink (`--text-reading`): the server's `guidance`, or the local one; the original as the quiet
+quote with the lead "Your wording: "; buttons ghost **Change answers** · primary **Done** (closes).
+Local sentences: all skipped "You skipped every question, so your wording stays as it is."; only "not measured" "You haven't measured these yet, so your wording stays as it is. Add the numbers when you have them."
+
+**Failed** (provider or network): back on the last question, answers intact, `Alert tone=error` "Couldn't get suggested wording. Your answers are kept, try again." above the answers,
+focus on it, button **Try again**.
+**Unavailable** (404): title "Questions unavailable", `Alert tone=error` "This suggestion is no longer available. Update your analysis to get new questions.", secondary **Close**.
+
+**Owner (Sol round 2, kept)**: the question length stays as the model writes it (no short-question rule), and the question stays pinned in the dialog header.
+
+**Closing keeps everything**: the flow state (question, answers, result, the last request) lives in the page until the student leaves it; reopening resumes there. No confirmation
+on × or Esc. The native `<dialog>` returns focus to **Answer AI questions**.
+
+**Responsive and the kit Modal**: the dialog is capped at `100dvh` minus the gutters; its header (label, question, ×) stays in view and only the body scrolls; the buttons are
+pinned to the bottom of the body. At 320 × 640 nothing is clipped. Below 480 px the question is `--text-h3`; the result's two buttons share a row and stack when they do not fit
+(320), the primary last, "Change answers" on its own row above them. DOM order = visual order everywhere. Kit change kept from the earlier round (shared, checked on other dialogs):
+header and footer stay in view and only the body scrolls; `footerInset` stays available but this flow has no footer.
+
+**Copy** (exact): "Answer AI questions" (entry, unchanged) · "Question {n} of {N}" · "Skip" / "Next" / "Get wording" / "Try again" · "Back" · "Clear choice" · "I didn't measure this" ·
+"Write your own" · "Show choices" · "{n} characters left" · titles "Suggested wording", "Keep your wording", "Questions unavailable" · "Writing your wording…" · "Replaces: " /
+"Your wording: " · "Change answers" · the step's edit action ("Edit projects", "Edit About", …) · "Copy wording" / "Copied" · "Done" · "Close" · the sentences above.
+No subtitle, no caveat, no source label, no step title.
+
+**States** (`/prototypes/008-profile-analysis/refine?state=`, clickable end to end; `?fail=1` makes the first send fail): entry · question · question-picked · question-own ·
+question-measure · not-measured · no-options · last-question · character-limit · generating · failed · unavailable · rewrite · rewrite-contrary · rewrite-copied · copy-error ·
+preserve · nothing-to-add · nothing-measured · one-question · long · long-rewrite.
+Screenshots: `design/screens/rev16_{state}.{desktop|mobile|narrow}.png` (1440 × 900, 390 × 844, 320 × 640).
+
+**Focus and announcements**: opens on the chosen / first answer (or the field), not on ×; Next / Back / Show choices / Write your own → the same rule; Clear choice → the first answer;
+failed → the alert; generating → the wait; result → its main button (Copy wording / Done; the copy field when copying failed); close → Answer AI questions. One `role=status` line
+(sr-only) is mounted in the dialog body while it is open, outside `aria-busy`: "Writing suggested wording." · "Suggested wording is ready." · "Wording copied." · "Your wording stays as it is."; empty on questions.
+
+**Test hooks**: `refinement-flow` (the dialog, `data-stage`), `refinement-said`, `refinement-progress` (the label line of every stage), `refinement-next`, `refinement-own`, `refinement-clear`,
+`refinement-show-choices`, `refinement-generating`, `refinement-failed`, `refinement-unavailable`, `refinement-after`, `refinement-explanation`, `refinement-original`, `refinement-change`,
+`refinement-edit`, `refinement-copy`, `refinement-copy-field`, `refinement-guidance`, `refinement-done`. Roles: dialog named by its title, group named by the question, radios by the answer text,
+textbox named by the question, close button "Close".
+
+**Views' props contract**: `RefinementDialog`: `open`, `questions`, `drafts: {pick: none | option | own | not_measured, option, text, from}[]`, `index`,
+`stage: question | generating | result | unavailable`, `failure`, `result: generate_rewrite | preserve_original | nothing_to_add | null`, `original`, `copy: idle | copied | failed`,
+`editLabel`, callbacks `onDraftChange`, `onBack`, `onNext`, `onChangeAnswers`, `onCopy`, `onEdit`, `onClose`. State machine `useRefinementFlow` in `refinementFlow.ts` (unchanged): it takes
+`send(answers) => Promise<result>` (404 = unavailable), decides the local outcome and reuses the last result for identical answers. The page renders it next to `ProfileAnalysisView`
+(`comparison.onRefine` opens it); no change to the step card.
+
+**Contract change (proposed, like revision 15; backend schema, prompt and Pydantic follow after approval)**
+0. **Neutral, mutually exclusive options**: a question must not presuppose the answer (not "How much faster is it…?" but "Compared with checking the sensors by hand, how did the time change?"), and its options must not overlap and must include the negative and the unknown side where they exist ("Less time" / "About the same" / "More time"). Where the model cannot write such a set it gives no options (free text and the fallback tiles only); no metric tiles that guess.
+1. `refinement_questions[]` becomes `{question, dimension, options}`; `options` = 0 to 3 short answers (each at most 48 characters, no duplicates) written by the model for that question, mutually exclusive. **Honest answers**: an option is a category or a range and is carried through as such. The model may not turn
+   a range into an exact number ("10–30" never becomes "24"), a category into a named organisation or a frequency, or invent a figure. No speculative metric tiles (no "about 4 times faster" guessed for the student). "I didn't measure this" and "Write your own" are NOT in the list: the client adds them. `options` may be absent (old saved runs): free text only.
+2. **"I didn't measure this" on every measurement question**: dimensions `scale` AND `quantification`. The backend rule in `refinement._bind_answers` (`not_measured` only for `quantification`) must be widened to both; the client's `canMeasure` already is.
+3. **Binding**: the saved question keeps its `options`; the client sends the chosen tile as `{index, action:"answer", answer:<the option's exact text>}` (a typed answer is free text), so `_bind_answers` passes the saved question, its options and the verbatim answer to the model and precision is kept (a range stays a range). The rewrite output is validated against the answers and the profile: it may not contain a number, frequency or named organisation that neither states, and a negative or neutral answer ("About the same", "More time") is not turned into a claim.
+4. The answer batch is unchanged; a batch with no `answer` entries is never sent by this client. The rewrite prompt must state that ranges and categories stay ranges and categories.
+Frontend type: `RefinementQuestion.options?: string[]`. Prototype: the mock rewrite is built from the batch (`mocks.mockRewrite`): "10–30" appears as "10–30 city sensors", never as a number; a skipped question adds nothing; a neutral or negative speed answer adds no claim, and a typed contrary answer is quoted as given (state `rewrite-contrary`).
+
 ## 3. Components
 
 No new kit component. Feature: `features/profile-analysis/{model,mocks}.ts`, `views/{ProfileAnalysisView,AnalysisLink,parts}.tsx`,
 `analysis.module.css`; revision 15 adds `TemplateBlock` in `views/parts.tsx` (no new kit component). Shared changes: `StudentProfileView` optional `analysis` (button / link), `StudentProfileEditView`
 optional `backLabel`, `SkillsViewProps.backLabel`; the 003 and 007 prototypes accept `?back=` (and `?add=` in Skills).
-Icon name `analysis`. Pattern: `design-system/patterns.md` § 17 (revised).
+Revision 16 adds `refinementFlow.ts`, `views/RefinementDialog.tsx`, `views/refinementDialog.module.css` (no new kit component). The earlier Modal version (`RefinementFlowView.tsx`, `refinementDiff.ts`, `refinementFlow.module.css`) is removed; the kit `Modal` keeps its general fix from that round (header and footer stay in view, only the body scrolls; `footerInset`). Icon name `analysis`. Pattern: `design-system/patterns.md` § 17 (revised).
 
 ## 4. Data and contract changes
 
@@ -189,6 +306,8 @@ the round 7 copy rule above (plain concrete sentences about the profile, no bare
 | 13 | 2026-11-30 | ui-designer | owner's manual check (first version of the incomplete panel, a sentence plus footer buttons, rejected: "looks weird, not clear what is required"; replaced by the two-row requirements list described in the copy table, all five incomplete states use it): complete = 5 skills and 1 project; incomplete panel names what is missing (skills / project / both) with Edit projects; empty field note = fixed hint + Edit projects instead of "Not enough information."; new states incomplete-no-project, incomplete-no-project-saved, incomplete-both, empty-note, empty-notes. Sol review: empty note no longer claims anything about the profile (the model may simply have given no note), and **blank notes are grouped into one shared action when 2 or more fields are blank** (owner earlier accepted one button per field; changed because it pushed "Start here" below the fold on phones; one blank field keeps its own button); checklist copy "At least 5 saved skills" / "At least 1 project", "No projects added", sr-only "Done:" / "Not done:" before the label; markers aligned to the label's first line; h3 labels the list; `AnalysisData.projectsCount` and `onEditProjects(source)` are required props (no silent fallbacks); prototype save-and-return recomputes counts and completeness, no run on return, Back without saving changes nothing. Owner: hierarchy of the checklist: the lead-in is a quiet h3 (`--text-sm`, regular, `--color-muted-strong`), the requirement labels use the step-row title style (`--text-title`, medium, ink; owner: semibold was too heavy), status small below |
 | 14 | 2026-12-01 | ui-designer | advisor fields (T033): step card gets evidence quote, issue + reason paragraph, action line and a "Try writing:" example inset; strengths show `evidence`; priority not rendered (order carries it); legacy steps and strengths degrade to title + reason / evidence; new states `legacy`, `russian`; `long-texts` at the raised limits (invented realistic text, English and Russian). Limits raised the same day (owner): the readout name column stays 168 and each 120-character note line wraps to two lines beside it; at 1440 and 390 the long-texts page has no horizontal overflow (scrollWidth = viewport; 390: Start here ends at y 1499, page height 4904; 1440: 3548). No internal enum (`kind`, `section`, `priority`) is ever printed: they only choose the icon and the button label. Owner, same round: the readout rows of the AI feedback block are separated by a hairline divider (spacing above). Screens: `design/screens/` result, few, long-texts, legacy, russian at 1440 and 390 |
 | 15 | 2026-12-04 | ui-designer | owner: readable templates. The "Template:" block draws each blank as a chip with its hint (before: one string with [brackets]); hover / keyboard focus / tap fills all blanks at once with examples (profile values regular, illustrations italic, "example" marker); data `suggested_template.parts`; legacy string unchanged. New states `template`, `template-legacy`. Owner kept the hint "Hover or tap to see an example" and the "example" marker on the right of the head row. Screens: `design/screens/template_*` |
+| 16 | 2026-12-04 | ui-designer | owner: the AI questions pop-up redesigned from scratch, one question at a time (was one big form). New S3: a Modal flow. Same day: (1) generating shows the result's shape; (2) owner: ready-made answer tiles per question with "Write your own" and "I didn't measure this"; (3) owner decisions: a tap on a tile auto-advances (not on the last question, not for "Write your own", not from the keyboard), "Copy wording" stays primary, the step title stays out, × and Esc stay off while generating; (4) **Sol critique (FAIL, owner approved items 1-7)**: question as the focal point (plain "Question n of N", no progress bar, 20/28 semibold, Modal 440, footer aligned to the content edges), at most 3 tiles + "I didn't measure this" + "Write your own" last with the field directly under the question and "Show choices", the result is the wording in plain ink with a "Compare with original" disclosure (quiet quote, non-colour change marks, ratio fixed) and "Change answers" (identical answers reuse the result), generating as a skeleton of the same slot, preserve = one sentence + Change answers + Done, selectable copy fallback; kit `Modal` fixed so the header and footer stay in view (only the body scrolls) and `footerInset`; honest answers (ranges stay ranges, mock rewrite built from the batch, measurement questions = scale and quantification: proposed backend widening); auto-advance race fixed (cancel on any change, close or step), Clear choice, skip-all ends locally without a request, actual outcome announced. Items 8 (backend timeout) and 9 (prefilled editor draft) are out of scope here. Screens: `design/screens/rev16_*` (5) **Sol round 2** (the owner kept the question length and the pinned-question layout as they are): the auto-advance timer is cancelled by any key press; focus moves to the generating container and one live region stays mounted for the whole flow; neutral, mutually exclusive speed question and options with negative/unknown cases, the mock rewrite never claims more than the answer, binding and precision specified in the contract; Skip is no longer full width on phones, the two fallback tiles form their own group, the quote follows "Compare with original" and "Change answers" comes after it, the mobile footer's DOM order equals its visual order, the footer lines up with the card's content edges |
+| 16 (rework) | 2026-12-04 | design-architect | **redesigned from scratch by design-architect at the owner's request** ("have Opus create this design from scratch"): rationale in `design/ux-rationale-s3.md`. A first version inside the step card was rejected by the owner the same day ("they must be in a pop-up window"), so the design moved into the kit `Modal` (lg, 560): quiet "Question n of N" + the question as the focal point; short answers as a scale (desktop), longer ones and all answers on phones as a list; "I didn't measure this" a quiet radio and "Write your own" / "Clear choice" quiet text buttons under the answers; no tray footer: Back + one forward button on the white card, pinned to the bottom of the body; the result is the wording in the "Try writing:"-style inset, one line on what changed, the original once as a "Replaces:" quote (no diff marks, no "Compare with original"); buttons Change answers · {step edit action} · Copy wording; state `rewrite-compare` dropped. Behaviour (`refinementFlow.ts`) unchanged. Screens: `design/screens/rev16_*` (desktop, mobile, narrow) |
 
 ## 6. Approval
 
@@ -199,3 +318,9 @@ the round 7 copy rule above (plain concrete sentences about the profile, no bare
 - Revision 15 (readable templates: `template`, `template-legacy`) approved by the product owner on 2026-12-04, keeping the
   "Hover or tap to see an example" hint and the "example" marker on the right. Screenshots: `design/screens/template_*`
   (5 desktop, 4 mobile) and the full pages `prototypes_008-profile-analysis_analysis_state_template.*`.
+- Revision 16 (AI questions flow S3: a Modal with one question at a time, model answer options plus "I didn't measure
+  this" and "Write your own", tap auto-advance except on the last question, result in the example inset, "Copy wording"
+  primary with the step's own edit label as secondary) approved by the product owner on 2026-12-04, after two Sol
+  critiques and a from-scratch redesign by design-architect. Screenshots: `design/screens/rev16_*` (66 files: 22 states ×
+  1440 × 900 / 390 × 844 / 320 × 640). The `options` contract change (and widening `not_measured` to `scale`) is still
+  to be built in the backend.
