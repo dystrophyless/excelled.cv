@@ -17,6 +17,11 @@
   width: min(var(--width-form), calc(100vw - 2 * var(--gutter)));
 }
 
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
 .dialog::backdrop {
   background: var(--color-backdrop);
 }
@@ -30,10 +35,13 @@
 }
 
 .card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-6);
-  max-height: calc(100dvh - 2 * var(--gutter) - 70px);
-  overflow: auto;
+  /* the header and the footer tray stay in view: only .body scrolls (the dialog is capped at 100dvh minus gutters) */
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
   padding: var(--space-20);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
@@ -61,8 +69,18 @@
   color: var(--color-text);
 }
 
+.head,
+.description {
+  flex: none;
+}
+
+/* padding + negative margin: a focused field's halo is not clipped by the scrolling body */
 .body {
-  margin-top: var(--space-10);
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: calc(var(--space-10) - var(--space-4)) calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  padding: var(--space-4);
+  overflow: auto;
 }
 
 .close {
@@ -92,6 +110,7 @@
 }
 
 .footer {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -113,6 +132,12 @@
   .dialog[open], .dialog[open]::backdrop { animation: none; }
 }
 
-.dialog[data-overflow="visible"] .card {
+.dialog[data-overflow="visible"] .card,
+.dialog[data-overflow="visible"] .body {
   overflow: visible;
+}
+
+/* footer buttons line up with the card's content edges: the footer sits in the tray's padding, so it needs the card's border (1px) and padding */
+.footer[data-inset="content"] {
+  padding-inline: calc(var(--space-20) + 1px);
 }

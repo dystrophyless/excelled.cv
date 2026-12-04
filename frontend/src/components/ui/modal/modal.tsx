@@ -16,6 +16,8 @@ export type ModalProps = {
   /** Buttons, rendered on the tray below the card */
   footer?: ReactNode;
   size?: "md" | "lg";
+  /** "content": footer buttons align with the card's content edges (Novio, 008 flow) */
+  footerInset?: "default" | "content";
   /** Close on backdrop click (default true). Turn off for forms with unsaved input. */
   dismissible?: boolean;
   /** A request is running (Novio): Close X is disabled and Esc and the backdrop do nothing until it ends. Default false. */
@@ -26,7 +28,7 @@ export type ModalProps = {
 };
 
 export function Modal({
-  open, onClose, title, description, children, footer, size = "md", dismissible = true, busy = false, overflow = "auto", ...rest
+  open, onClose, title, description, children, footer, size = "md", footerInset = "default", dismissible = true, busy = false, overflow = "auto", ...rest
 }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -77,7 +79,7 @@ export function Modal({
             {description && <p id={descriptionId} className={styles.description}>{description}</p>}
             {children && <div className={styles.body}>{children}</div>}
           </div>
-          {footer && <div className={styles.footer}>{footer}</div>}
+          {footer && <div className={styles.footer} data-inset={footerInset === "content" ? "content" : undefined}>{footer}</div>}
         </>
       )}
     </dialog>
