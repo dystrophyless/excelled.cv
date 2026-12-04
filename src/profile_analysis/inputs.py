@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from sqlalchemy import distinct, func, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
@@ -35,7 +35,7 @@ _BARE_URL = (
 )
 # These exact bare technology names are overloaded as domain-shaped tokens. URLs with
 # a scheme, path, port or query are still masked, as are subdomains of these names.
-_DOTTED_TECH_NAMES = frozenset({'node.js', 'vue.js', 'asp.net', 'socket.io'})
+_DOTTED_TECH_NAMES = frozenset({'node.js', 'next.js', 'vue.js', 'asp.net', 'socket.io'})
 _PHONE_SEPARATORS = r"[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000()\[\]-]"
 _PHONE = rf"(?<![\w.+-])\+?[\[(]?(?=(?:\d{_PHONE_SEPARATORS}*){{6}}\d)\d(?:\d|{_PHONE_SEPARATORS})*\d[\])]?(?![\w+-]|\.\d)"
 _HANDLE = r"(?<![\w@])@\w+(?:[.-]\w+)*"
@@ -46,6 +46,7 @@ _CONTACTS = re.compile('|'.join(f'(?P<{name}>{pattern})' for name, pattern in _C
 class ProjectInput(TypedDict):
     title: str
     description: str | None
+    has_link: NotRequired[bool]
 
 
 class ProfileData(TypedDict):
@@ -139,7 +140,8 @@ def build_inputs(
         'about': _mask(about, pattern) if about is not None else None,
         'projects': [
             {'title': _mask(project['title'], pattern),
-             'description': _mask(project['description'], pattern) if project['description'] is not None else None}
+             'description': _mask(project['description'], pattern) if project['description'] is not None else None,
+             **({'has_link': project['has_link']} if 'has_link' in project else {})}
             for project in projects
         ],
         # The shared Skill table accepts employer-entered labels. Drop contact-like labels
@@ -151,15 +153,20 @@ def build_inputs(
     return AnalysisInputs(payload, fingerprint, tuple(skills))
 
 
-async def read_inputs(db: AsyncSession, profile_id: int, now: datetime, *, include_demand: bool = True) -> AnalysisInputs | None:
+async def read_inputs(
+    db: AsyncSession, profile_id: int, now: datetime, *, include_demand: bool = True,
+    include_project_link_status: bool = False,
+) -> AnalysisInputs | None:
     """Read one snapshot. The caller controls the transaction and takes the profile lock first for claims."""
     p = StudentProfile
     skills = select(func.array_agg(aggregate_order_by(StudentSkill.name, StudentSkill.position))).where(
         StudentSkill.profile_id == p.id
     )
+    project_fields = ['title', StudentProject.title, 'description', StudentProject.description]
+    if include_project_link_status:
+        project_fields.extend(['has_link', func.coalesce(func.btrim(StudentProject.url) != '', False)])
     projects = select(func.jsonb_agg(aggregate_order_by(
-        func.jsonb_build_object('title', StudentProject.title, 'description', StudentProject.description),
-        StudentProject.position,
+        func.jsonb_build_object(*project_fields), StudentProject.position,
     ))).where(StudentProject.profile_id == p.id)
     languages = select(func.jsonb_agg(aggregate_order_by(
         func.jsonb_build_array(StudentLanguage.language, StudentLanguage.level), StudentLanguage.position,
