@@ -1,5 +1,9 @@
 # Implementation Plan: Profile Analysis
 
+> **2026-12-04:** the section "Revision 2026-12-04" at the end is current. Where earlier text differs (NeuralDeep or
+> ScaleDown for analysis, fallback, 60 s, capacity 4, demand and position types, the old result fields, comparison
+> endpoints, the old 503 text, old manual rows and commands), it is historical.
+
 **Branch**: `008-profile-analysis` | **Date**: 2026-11-29 | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/008-profile-analysis/spec.md`
@@ -103,3 +107,22 @@ pyproject.toml, uv.lock, frontend/package.json, frontend/package-lock.json   # 0
 **Structure Decision**: a separate `profile_analysis` module with its own service on `app.state`; it reads profiles, skills
 and vacancies through their tables and changes none of them; the only change outside it is the opt-in
 `keep_suggestions` of the skills PUT.
+
+## Revision 2026-12-04: production on OpenRouter
+
+Spec Clarifications "Session 2026-12-04", research R16–R19, data-model and contract revisions of the same date.
+
+- **Summary**: the advisor analysis (quotes, priorities, templates, rewrites, AI questions) replaces the NeuralDeep /
+  ScaleDown analysis inside the existing run lifecycle; one model on OpenRouter; wording requests (US4, ui-spec S3) on the
+  stored analysis with their own limit.
+- **Technical context**: tables `profile_analyses` (+ `format`), `profile_analysis_runs`, `profile_refinement_calls`;
+  analysis deadline 330 s, wording 120 s; capacity 8; endpoints GET `/`, POST `/runs`, PUT `/hidden`, POST `/refinements`.
+- **Structure**: `src/profile_analysis/assets/` (prompt, schemas, route) + `assets.py`; `advisor.py` (models and
+  normalisation, from `comparison.py`); `openrouter.py` (replaces `client.py`); `refinement.py` on PostgreSQL. Removed:
+  `client.py`, `answer.py`, `comparison.py`, `comparison_history.py`, the comparison endpoints and settings
+  (`profile_analysis_compare`, `neuraldeep_*`); frontend `ModelComparison.tsx`, `ComparisonRefinement.tsx`, the
+  `LOCAL_MODEL_COMPARISON` gate. Kept: `scaledown_api_key` (CV skills, 007).
+- **Deploy**: `OPENROUTER_API_KEY` in `deploy/compose.yaml`, SSM parameter `/novio/production/openrouter-api-key` with
+  read permission and runtime env in `deploy/aws.yaml`.
+- **Constitution check (privacy)**: the provider changes to a US host with ZDR and data collection denied (owner
+  decision); data sent shrinks (no position types, no demand); answers are masked and never stored or logged.

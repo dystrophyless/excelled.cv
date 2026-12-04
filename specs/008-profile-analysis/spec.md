@@ -90,6 +90,39 @@ The design rationale is in [ux-rationale.md](./ux-rationale.md); screens and cop
   and a button to the projects section (wording after a design review: it claims nothing about the profile). Field lines and other AI lines that are a little too long are shortened at a word,
   not dropped, and a field is matched whatever its letter case.
 
+### Session 2026-12-04 (owner: production on OpenRouter, AI questions)
+
+These answers supersede earlier ones where they differ (provider, deadline, sent data, result shape, coaching scope).
+
+- Q: Which analysis ships? → A: The advisor analysis built on the local comparison page (quotes from the profile, steps
+  with priority, templates as parts, suggested rewrites, AI questions) becomes the analysis, run through the existing
+  analysis lifecycle (one saved analysis, 5 per 24 h, out of date, hide). The model picker, the local comparison history
+  and the NeuralDeep/ScaleDown analysis path are removed.
+- Q: Which model? → A: One: `deepseek/deepseek-v4.1-flash-1017` through OpenRouter, pinned to the provider
+  `sail-research/fp4/us` with Zero Data Retention, no fallback provider. Data location: the United States with ZDR; this
+  replaces the "NeuralDeep in Russia only" rule (research R15).
+- Q: Deadline? → A: DeepSeek took 75–291 s in local runs. An analysis ends within 330 seconds; a "Get wording" request
+  within 120 seconds. At most 8 analyses run at once per server.
+- Q: AI questions in 008? → A: Yes (ui-spec S3 revision 16): the student answers the AI's questions one at a time
+  (ready-made options, "I didn't measure this", own text) and gets suggested wording. Coaching beyond this stays in 009.
+- Q: Limit for "Get wording"? → A: 20 per student in any 24 hours, counted apart from analyses; a failed request does not
+  count, and reusing a result for identical answers sends nothing. When none are left, the dialog says so as soon as it
+  opens, with when it is possible again.
+- Q: AI questions on an out-of-date analysis? → A: No; the student updates the analysis first. No copy of the profile is
+  stored for this.
+- Q: A step without a profile section? → A: Shown, with "Edit profile".
+- Q: Earlier saved analyses in the old format? → A: Deleted by the upgrade (0.9.0 is unreleased); run records and limits
+  are kept.
+- Q: Prompt and schemas? → A: Kept in the repository under `src/`, loaded at startup.
+- Q: Skill steps? → A: Kept: the AI names the skill in its own answer field, the step opens Skills with it filled in but
+  not saved (FR-020); a step for a skill the student already lists is dropped.
+- Q: Quotes? → A: A step about existing text quotes it verbatim; a step about an empty section (e.g. no About) has no quote.
+  Steps are ordered by the AI's priority.
+- Q: Capacity for wording requests? → A: Separate from analyses: at most 8 wording requests at once per server.
+- Q: What does the server guarantee about wording? → A: Structure only: the original text matches the current profile and
+  evidence pointers are valid. Semantic grounding (ranges kept, nothing invented) is set by the instructions and measured
+  live (SC-008); no content filters.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See the analysis (Priority: P1)
@@ -164,6 +197,33 @@ is missing; add it and see that the analysis can start.
 4. **Given** a student with 5 or more skills and no project, **When** they view the analysis, **Then** no analysis is shown
    or offered, and a message says a project is needed with a button that opens the projects section of Edit profile.
 
+### User Story 4 - Answer AI questions to get wording (Priority: P2)
+
+A step whose text lacks facts (numbers, users, outcome) offers AI questions. The student answers them one at a time in a
+dialog and gets wording that uses only what they answered, to copy into their profile.
+
+**Why this priority**: it turns "add a result" into a ready sentence, but the analysis is useful without it.
+
+**Independent Test**: on a current analysis with a step that has questions, answer with an option, "I didn't measure
+this" and own text, get wording, copy it; check the limit, the out-of-date case and a failure.
+
+**Acceptance Scenarios**:
+
+1. **Given** a step with AI questions, **When** the student opens them, **Then** one question is shown at a time with up
+   to 3 ready-made answers, "I didn't measure this" on measurement questions, and "Write your own" (ui-spec S3).
+2. **Given** answers that include a range such as "10–30", **When** wording is made, **Then** it keeps the range and adds
+   no number, organisation, frequency or result the student did not give; a neutral or negative answer adds no claim.
+3. **Given** every question skipped or only "I didn't measure this", **When** the student finishes, **Then** nothing is
+   sent and the student is told their wording stays as it is.
+4. **Given** the same answers as the shown result, **When** the student asks again, **Then** the result is reused without
+   a request.
+5. **Given** a failed request, **When** the dialog returns, **Then** the answers are kept and the student can try again;
+   the request is not counted.
+6. **Given** 20 requests in the last 24 hours, **When** the student opens the questions, **Then** the dialog says when
+   wording is possible again, and nothing is sent.
+7. **Given** an out-of-date analysis, **When** the student tries to get wording, **Then** it is refused as no longer
+   available, and the page offers an update.
+
 ### Edge Cases
 
 - A student without a profile is led to create one; the analysis is not offered.
@@ -175,13 +235,16 @@ is missing; add it and see that the analysis can start.
   its share is measured by SC-002.
 - The analysis is started twice or in two tabs: one runs and it counts once.
 - The data changes while an analysis runs: the result is kept but shown as out of date at once.
-- No published opportunity is in the student's fields: the analysis is made without that demand.
 - The AI service is not configured or out of funds: analysis says it is unavailable, without technical details; an earlier
   analysis stays readable.
 - The page is closed during an analysis: a finished result is shown later; an unfinished one ends as failed by the
-  60-second limit and changes nothing.
+  330-second limit and changes nothing.
 - The analysis cannot be loaded: the rest of the profile is usable, with a retry.
 - The session ends: the student is led to sign in; the saved analysis is unchanged.
+- Two tabs request wording at the 20th use: exactly one is sent, the other is refused with the reset time.
+- The analysis is replaced while a wording request runs: the late result is not shown for the new analysis.
+- The AI service is slow: the analysis waits up to 330 seconds, a wording request up to 120; then it fails, changes
+  nothing and does not count (a wording request) or counts as sent (an analysis whose delivery is unknown).
 
 ## Requirements *(mandatory)*
 
@@ -196,33 +259,38 @@ is missing; add it and see that the analysis can start.
 - **FR-002**: No consent notice is shown (owner's decision, 2026-11-30). The tray label "AI feedback on your profile" says
   that AI is involved; nothing is sent before the student opens the analysis from its entry or selects an action that sends.
 - **FR-003**: At most 5 analyses per student MUST be sent in any 24 hours, one at a time, counted apart from CV skill
-  analyses. Analyses never sent MUST NOT count; one whose delivery is unknown counts.
-- **FR-004**: An analysis MUST end within 60 seconds from its start, as a success or an error, also when the server restarts
+  analyses. Analyses never sent MUST NOT count; one whose delivery is unknown counts. At most 8 analyses MAY run at once
+  per server, and at most 8 wording requests apart from them; more are refused as busy and not counted.
+- **FR-004**: An analysis MUST end within 330 seconds from its start, as a success or an error, also when the server restarts
   meanwhile; a failed one MUST change nothing.
 
 **What is sent**
 
-- **FR-005**: Only these MAY be sent: university, degree, major, year of study or graduated, GPA, the fields and position
-  types looked for, confirmed skills, project titles and descriptions, spoken languages with levels, the About text, and the skills most
-  often asked for by published opportunities in those fields (names and counts only).
+- **FR-005**: Only these MAY be sent: university, degree, major, year of study or graduated, GPA, the fields looked for,
+  confirmed skills, project titles and descriptions and whether each project has a link (not the link), spoken languages
+  with levels, and the About text; for a wording request also the step's questions, options and the student's answers.
+  Position types and opportunity demand are no longer sent (2026-12-04).
 - **FR-006**: Name, contacts, links, city, the CV, account data, and any employer or opportunity identity
   MUST NOT be sent. Email addresses, phone numbers, links and @handles written inside sent texts MUST be replaced before
   sending.
-- **FR-007**: Each feature MUST send data only to one configured AI service over an encrypted connection: NeuralDeep Hub
-  for profile analysis (ScaleDown only if the NeuralDeep key is absent), and ScaleDown for CV skill extraction. A failed
-  call MUST NOT trigger a call to the other provider. The AI's raw answer MUST NOT be stored or logged; logs carry only
+- **FR-007**: Each feature MUST send data only to one configured AI service over an encrypted connection: OpenRouter
+  model `deepseek/deepseek-v4.1-flash-1017`, pinned to provider `sail-research/fp4/us` with Zero Data Retention and data
+  collection denied, no fallback, for profile analysis and wording requests; ScaleDown for CV skill extraction. A failed
+  call MUST NOT trigger a call to another provider or model. The AI's raw answer MUST NOT be stored or logged; logs carry only
   operational metadata such as ids, outcomes, status codes, durations and error types.
 - **FR-008**: Handling of the AI's answer MUST be bounded in time and size.
 
 **The result**
 
-- **FR-009**: A successful analysis MUST have, for each field looked for, a "shows" and a "missing" line (each at most 120
-  characters or empty); 1 to 5 strengths; and 1 to 5 steps, each with a title of at most 80, evidence, issue and reason of
-  at most 220, an action of at most 260 and an example of at most 360 characters, and a target (a profile section or one skill). Duplicates and steps for skills the student already lists MUST be
-  dropped; a step without a valid target MUST NOT be shown. An answer without at least one strength and one step left MUST fail the analysis.
-  A line over its limit (up to 4 times it) MUST be shortened at a word boundary, not dropped; a field note MUST be matched
-  to its field regardless of letter case and surrounding spaces. A field with neither line MUST show a hint of what to add
-  and a button to the matching profile section, never only "Not enough information".
+- **FR-009** (revised 2026-12-04): A successful analysis MUST have, for each field looked for, a "shows" and a "missing"
+  line; 1 to 5 strengths; and 1 to 5 steps, each with a priority, a title, a quote from the profile it is based on (verbatim),
+  the reason, an action, and at most one of: a suggested rewrite or a template (text parts and blanks). A step's target is a
+  profile section or one skill; a step without one is shown with "Edit profile". A step about existing text quotes it
+  verbatim; a step about an empty section has no quote. Steps are ordered by priority. Length targets are set in the AI instructions and the
+  response schema; the server checks structure only (types, counts, lengths, quotes found in the profile) and applies no
+  content filters: an over-length required part drops the item, an over-length optional part is left out. An answer
+  without at least one strength and one step left MUST fail the analysis. A field with neither line MUST show a hint of
+  what to add and a button to the matching profile section, never only "Not enough information".
 - **FR-010**: Every line MUST be a plain, concrete statement about the student's profile (copy rule in the ui-spec); a missing
   skill is "not listed", never "you don't know it".
 - **FR-011**: The analysis MUST be labelled as AI feedback and shown as plain text only.
@@ -246,7 +314,25 @@ is missing; add it and see that the analysis can start.
   without a profile MUST be refused.
 - **FR-017**: Deleting an account or profile MUST delete its analysis and analysis records.
 - **FR-018**: All actions, progress, results and errors MUST be usable by keyboard and announced to screen readers.
-- **FR-019**: Without the AI service key, analysis MUST say it is unavailable; everything else MUST keep working.
+- **FR-019**: Without the AI service key (`OPENROUTER_API_KEY`), analysis and wording MUST say they are unavailable;
+  everything else MUST keep working.
+
+**AI questions and wording (US4)**
+
+- **FR-022**: A step MAY carry 1 or more AI questions, each with a kind of fact and 0 to 3 ready-made answers written by
+  the AI: short, neutral (the question does not presuppose the answer), mutually exclusive, covering the negative side
+  where it exists. "I didn't measure this" (measurement questions: scale and quantification) and "Write your own" are added
+  by the page, not the AI.
+- **FR-023**: Wording MUST use only the student's answers and profile: a chosen range stays a range, a category never
+  becomes a named organisation or a frequency, a neutral or negative answer adds no claim. This is set in the AI
+  instructions and checked live (SC-008); the server checks structure only.
+- **FR-024**: At most 20 wording requests per student MUST be sent in any 24 hours, counted apart from analyses, also with
+  two tabs. A failed request (error, invalid answer, time limit) MUST NOT count. A result reused for identical answers and a
+  finish with nothing to send MUST send nothing.
+- **FR-025**: A wording request MUST be refused (and not counted) for an analysis that is out of date, replaced, or has no questions for that
+  step, and when the limit is reached (with when it is possible again). It MUST end within 120 seconds.
+- **FR-026**: Answers, questions and options sent MUST have contacts replaced as in FR-006; answers MUST NOT be stored or
+  logged.
 
 ### Key Entities
 
@@ -254,6 +340,8 @@ is missing; add it and see that the analysis can start.
   when it was made, and a fingerprint of the data it was made from.
 - **Analysis record**: when an analysis was started, sent and finished, and its outcome; enforces the limit and holds no
   profile data.
+- **Wording request record**: when a wording request was started and finished; enforces its limit and holds no profile
+  data or answers.
 
 ## Success Criteria *(mandatory)*
 
@@ -268,15 +356,18 @@ is missing; add it and see that the analysis can start.
 - **SC-005**: 100% of students with incomplete data see the message, not an analysis or an error.
 - **SC-006**: 100% of access attempts by anyone but the owner are refused.
 - **SC-007**: Every acceptance scenario above passes.
+- **SC-008**: On invented profiles, 100% of wording results keep chosen ranges as ranges and add no number, organisation,
+  frequency or result the student did not give; 100% of questions with options have neutral, non-overlapping options.
 
 ## Assumptions
 
 - The academic part of a profile is always present, because a student profile cannot be saved without university, degree
   and major; "incomplete" therefore means fewer than 5 confirmed skills or no project.
 - The analysis is in English, like the rest of the platform.
-- The owner selects a NeuralDeep model hosted in Russia on NeuralDeep's own GPUs; models marked ‘abroad’ are not allowed (research R15).
-- Coaching the student to rewrite weak texts (projects, About, work experience) with AI questions and suggested texts is
-  feature 009, together with a new Work experience section. In 008, areas for improvement may only say that a text is weak.
+- The AI runs on OpenRouter in the United States with Zero Data Retention (owner, 2026-12-04; supersedes the NeuralDeep
+  rule of research R15).
+- AI questions with suggested wording for a step are part of 008 (US4). Further coaching (a Work experience section, a
+  writing coach) is feature 009.
 - The owner provides the key in the server's `.env`; it never reaches the browser, the repository or the logs.
 - Automated tests use a stand-in for the AI service. SC-002 is measured separately with the owner's key and invented profiles.
 - Cohort benchmarks, labour-market charts, matching (US-20, US-21) and career recommendations (US-22) are out of scope.

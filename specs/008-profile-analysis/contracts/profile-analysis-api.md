@@ -1,5 +1,9 @@
 # Contract: profile analysis API
 
+> **2026-12-04:** the section "Revision 2026-12-04" at the end is current. Where earlier text differs (NeuralDeep or
+> ScaleDown for analysis, fallback, 60 s, capacity 4, demand and position types, the old result fields, comparison
+> endpoints, the old 503 text, old manual rows and commands), it is historical.
+
 Base `/api/student/profile-analysis`. Session cookie, role `student`, profile required. Errors: `{"detail": {"code",
 "message", ...}}`. Every response under this base, including errors raised before the route, has `Cache-Control: no-store`
 (as in 007).
@@ -95,3 +99,41 @@ Return path built by the analysis page: `/app/profile/analysis?step=<id>&made=<e
 `note-<field>`, `notes`); a `focus` return marks nothing as edited, and an unknown or missing target focuses the tray heading. `back` is used only when, parsed
 against the app origin, it is same-origin with the exact path `/app/profile/analysis`; otherwise it is ignored (research R12).
 `?start=1` starts a run only together with the router state `{fromEntry: true}` set by the My profile entry (research R13).
+
+## Revision 2026-12-04 (production advisor, wording requests)
+
+### Changes to GET `/`, POST `/runs`, PUT `/hidden`
+
+Paths, bodies, codes and check order unchanged. In the state:
+
+- `improvements[]` gains `template: {parts: [{text} | {hint, example, from_profile}]} | null`, `category: string | null`,
+  `refinement: {topic: string | null, original_text: string | null, questions (1..5): [{question, dimension, options:
+  string[]}]} | null` (`original_text` = the student's current text the wording replaces, used by the dialog for the
+  "Replaces:"/"Your wording:" line, also when nothing is sent); `skill: string | null` (a skill step: opens Skills with it);
+  `issue` is null. `section` may be null (shown with "Edit profile"). Improvements are ordered by priority.
+- New `refinements: {remaining: int, resets_at: datetime | null}`; `limits.daily_refinements: 20`.
+- 503 `analysis_unavailable` means `OPENROUTER_API_KEY` is not set.
+- A run ends within 330 s; capacity 8 per process (503 `analysis_busy`, not counted).
+
+### POST `/refinements`
+
+Body (strict, extra fields forbidden, at most 128 KB — room for 5 answers of 4000 characters in any Unicode):
+`{account_id, made_at, recommendation_id (1..32 chars), answers: [{index, action: "answer", answer (1..4000)} |
+{index, action: "not_measured"}]}` with at most as many answers as questions.
+
+Check order: access (401/403) → account (409 `account_changed`) → key (503 `analysis_unavailable`) → completeness (409
+`profile_incomplete` + state) → stored analysis and `made_at` (409 `analysis_changed` + state) → step exists with questions
+and the analysis is not out of date (404 `refinement_unavailable`) → answers bind (422 `malformed`: index out of range or
+repeated, `not_measured` outside `scale`/`quantification`, no `answer` action) → limit (429 `refinement_limit` with
+`resets_at` + state) → wording capacity, 8 per process apart from analyses (503 `analysis_busy`, no reservation, not counted) → pending record, call without a held DB connection.
+
+200: `{action: "generate_rewrite", before, after, explanation}` or `{action: "preserve_original", original_text, guidance}`,
+plus `refinements: {remaining, resets_at}`.
+Failure of the provider, invalid output, the 120 s deadline (from the reservation) or a client disconnect: 502
+`refinement_failed` (or no response), reservation deleted, not counted. 503 `analysis_unavailable` (no key) is not retryable;
+503 `analysis_busy` and 502 are.
+
+### Removed
+
+`GET /comparison`, `GET /comparison/history`, `POST /comparison`, `POST /comparison/refinements` and the `comparison_*`
+error codes.

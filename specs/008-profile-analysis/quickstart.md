@@ -1,5 +1,9 @@
 # Quickstart: validating profile analysis
 
+> **2026-12-04:** the section "Revision 2026-12-04" at the end is current. Where earlier text differs (NeuralDeep or
+> ScaleDown for analysis, fallback, 60 s, capacity 4, demand and position types, the old result fields, comparison
+> endpoints, the old 503 text, old manual rows and commands), it is historical.
+
 ## Upgrade order
 
 1. Back up the database, then run `uv run python -m src.scripts.create_tables`. On a database already at 0.8.0 the 008
@@ -78,3 +82,21 @@ the table in the PR:
 
 A profile that produces zero items in a measure adds nothing to its numerator or denominator; a failed run counts as a miss
 for every measure.
+
+## Revision 2026-12-04 (production on OpenRouter)
+
+Upgrade order: back up the database → `uv run python -m src.scripts.create_tables` (deletes old-format analyses, adds
+`format` and `profile_refinement_calls`) → set `OPENROUTER_API_KEY` in `.env` (production: SSM parameter
+`/novio/production/openrouter-api-key`) → restart the backend.
+
+Manual rows (AI questions, ui-spec S3):
+
+- A step with AI questions: answer with an option, "I didn't measure this" and own text → wording keeps the range,
+  adds nothing invented; Copy wording.
+- Same answers again → the result is reused, no request (network panel).
+- Skip every question → "Keep your wording", no request.
+- Provider failure (no key or offline) → answers kept, Try again.
+- After 20 requests in 24 h → the dialog says when it is possible again as soon as it opens.
+- Edit the profile → the analysis is out of date → AI questions are no longer available until Update analysis.
+
+SC-002 and SC-008: `uv run python -m src.scripts.profile_analysis_check` on the invented profiles (OpenRouter, deepseek).

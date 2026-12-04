@@ -373,3 +373,71 @@ Precedence, top first; the saved result always stays beneath:
   ScaleDown uses the same budgeting with its 64 KiB limit. Requests still over the cap fail before dispatch. Admission caps active runs
   at 3 per backend process. The gateway enforces the remaining account-wide quotas. A 429 with `Retry-After` is a failed
   run with a rate-limit log reason; the header is not used to schedule another attempt.
+
+## Revision 2026-12-04: production on OpenRouter (supersedes R1, R2, R3 demand/position types, R4 location, R7 deadline, R15)
+
+Owner decisions are in spec Clarifications "Session 2026-12-04". Facts behind them: 0.9.0 is unreleased (no
+`src/profile_analysis` on `main`), so stored analyses exist only in dev databases; seven local DeepSeek runs took
+74.9–290.6 s and returned 3–6 recommendations; the production deploy (`deploy/compose.yaml`, `deploy/aws.yaml`) passes no
+AI key yet; the Docker image copies only `src/`.
+
+### R16. Provider and request
+
+- One route, kept in `src/profile_analysis/assets/openrouter-route.json`: model `deepseek/deepseek-v4.1-flash-1017`,
+  provider order `["sail-research/fp4/us"]`, `allow_fallbacks: false`, `zdr: true`, `data_collection: "deny"`,
+  `max_price` from the route. Response format: JSON schema (`response-schema.json`, refinement:
+  `refinement-response-schema.json`), strict.
+- Outcome map: 401/402/403/404 → unavailable; 429, 5xx, transport errors, timeout, an `error` object in a 200 body,
+  `finish_reason != "stop"`, unparsable or structurally invalid content → failed. No retry, no fallback. A connect error
+  before sending clears `sent_at` (not counted), as today.
+- Deadlines: analysis 330 s from the start (setting `profile_analysis_deadline_s`), wording 120 s (setting
+  `refinement_deadline_s`), each enforced with `asyncio.timeout` around the whole call; bounded body read kept
+  (`src/scaledown_http.read`). Capacity: 8 analyses and, separately, 8 wording requests per process.
+- Wire format: strict `json_schema` response format on the pinned route. The working comparison path used `json_object`
+  and a DeepSeek native-schema probe was inconclusive (429; `reference/advisor-study/openrouter/report.md`), so task
+  T044a proves both schemas on the exact pinned ZDR route with invented data before the client is built. If the route
+  cannot honour it, work stops and the owner decides; no silent fallback.
+- Logs: ids, outcome, status code, duration, error type only; never the key, inputs, answers or model output.
+
+### R17. Sent data and fingerprint
+
+The advisor receives the masked snapshot (`PROFILE_KEYS`): academic data, target field labels, confirmed skills (sorted),
+projects (title, description, `has_link`), languages (sorted), About. Position types and opportunity demand are not sent.
+The fingerprint is computed over exactly this masked snapshot (so an edit that only changes masked contact text, or a
+project URL that stays present, does not make it out of date), read by the same reader for state, claim and refinement (today
+`read_state` → `read_inputs` without `has_link` (`repository.py:54`), while the comparison sends it; using them unchanged would make
+every analysis out of date). Adding or removing a project link makes the analysis out of date; vacancies and position
+types do not.
+
+### R18. Assets in the repository
+
+`system-prompt.txt` (one prompt with ANALYSIS and REFINEMENT sections; the selected schema is appended per call),
+`response-schema.json`, `refinement-response-schema.json`, `openrouter-route.json` live in `src/profile_analysis/assets/`,
+are tracked in git and loaded once at import by `assets.py`; a broken checkout fails at startup and in tests. Schema adds
+`maxItems: 5` for recommendations and strengths, and `refinement_questions[].options` (0–3, 1–48 characters, unique).
+
+### R19. Wording requests (refinement)
+
+- Endpoint `POST /api/student/profile-analysis/refinements` on the stored analysis (`made_at`, recommendation id).
+  Refused (404 `refinement_unavailable`) when the analysis is out of date (fingerprint differs), the step has no questions or
+  is unknown; 409 `analysis_changed` when `made_at` is not the stored one.
+- Binding: answers by question index, at most one each; `not_measured` only for `scale` and `quantification` (422
+  otherwise); at least one `answer` action (a batch with only `not_measured` is finished on the client and never sent).
+  Outbound allowlist for a wording request: the step's title and action, the current original text of its target
+  (from the masked snapshot), and per question the question text, kind, options and the answer — nothing else of the
+  stored recommendation. All pass through the same profile-aware redactor as the analysis inputs (`inputs.py`). The model's rewrite is checked structurally (original text matches the current profile text, evidence
+  pointers valid); precision is enforced by the prompt and measured by SC-008 (owner rule: fix at the source).
+- Limit: table `profile_refinement_calls`; the quota is successes plus live reservations in the last 24 h (failed calls
+  are refunded, so it is not "20 sent"). Count and insert under `SELECT … FOR UPDATE` on the profile row. The 120 s clock
+  starts at the reservation insert; a reservation counts until it finishes or `started_at + 120 s + 30 s` passes; a failed,
+  timed-out or cancelled call (client disconnect) deletes its row; a success sets `finished_at`; a call cannot finish after
+  its deadline (`asyncio.timeout`), so an expired reservation is never resurrected; rows older than
+  24 h are pruned on insert. 429 `refinement_limit` carries `resets_at`. The state exposes `refinements.remaining` and
+  `resets_at`, so the dialog can warn on open.
+- No profile snapshot is stored: wording always uses the current masked profile, which equals the analysed one because
+  out-of-date analyses are refused.
+
+### Supersession note (2026-12-04)
+
+R1, R2, R4 (provider and location), R3 (demand, position types), R6 (filtering — now structural checks only, see FR-009),
+R7 (60 s deadline, capacity 4, NeuralDeep call rules) and R15 are historical where they differ from R16–R19.
