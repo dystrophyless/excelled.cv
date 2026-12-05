@@ -30,6 +30,8 @@ Agents live in `.claude/agents/`. Sol, Terra and Luna are ChatGPT models reached
 | Feature design; UI implementation | `ui-designer`; `ui-builder` | Sonnet |
 | New archetype; critique after two rejections | `design-architect` | Opus |
 | Design QA | `design-qa` (returns its report, the main session saves it) | Sol |
+| Adversarial design critique (owner dislikes a design, or asks to attack it); re-checks in rounds | `design-critic` | Sol (high) |
+| Adversarial critique of an AI prompt, schema and live outputs, before every prompt round | `prompt-critic` | Sol (high) |
 | Backend and other non-UI tasks | `implementer` | Terra |
 | Tasks marked **(sol)**: access, privacy, concurrency, database upgrades; tasks `implementer` failed twice | `implementer-sol` | Sol |
 | Extra API tests | `test-writer` | Terra |
