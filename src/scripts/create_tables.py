@@ -54,6 +54,7 @@ async def create_tables(*, reset_auth: bool = False) -> None:
     for vacancy_id, old_text in await upgrade_salary():
         print(f"vacancy {vacancy_id}: salary text {old_text!a} was not converted and stays in the old column")
     await widen_student_project_description()
+    await widen_student_skills_position()
     await async_engine.dispose()
 
 
@@ -68,6 +69,23 @@ async def widen_student_project_description() -> None:
         )
         if length is not None and length < 1500:
             await connection.execute(text("ALTER TABLE student_projects ALTER COLUMN description TYPE varchar(1500)"))
+
+
+async def widen_student_skills_position() -> None:
+    """007: allow positions 0 through 99 without changing existing skills."""
+    async with async_engine.begin() as connection:
+        # Take the ALTER TABLE lock up front to serialize the check and replacement.
+        await connection.execute(text("LOCK TABLE student_skills IN ACCESS EXCLUSIVE MODE"))
+        definition = await connection.scalar(text(
+            "SELECT pg_get_constraintdef(oid, true) FROM pg_constraint "
+            "WHERE conrelid = 'student_skills'::regclass AND conname = 'ck_student_skills_position' AND contype = 'c'"
+        ))
+        # PostgreSQL deparses BETWEEN as two comparisons and may quote the column name.
+        if definition is None or definition.replace('"', '') != "CHECK (position >= 0 AND position <= 99)":
+            await connection.execute(text(
+                "ALTER TABLE student_skills DROP CONSTRAINT IF EXISTS ck_student_skills_position, "
+                "ADD CONSTRAINT ck_student_skills_position CHECK (position BETWEEN 0 AND 99)"
+            ))
 
 
 async def upgrade_cv_pdf_only() -> int:

@@ -3,7 +3,7 @@
  * Shapes follow specs/007-cv-skills/contracts/skills-api.md (camelCase here). The server checks again (FR-016).
  */
 
-export const SKILL_LIMITS = { maxSkills: 30, maxLength: 40, maxPages: 10, dailyAnalyses: 5 } as const;
+export const SKILL_LIMITS = { maxSkills: 100, maxLength: 40, maxPages: 10, dailyAnalyses: 5 } as const;
 
 /** How the last analysis ended (`analysis.last.outcome` of the API). */
 export type SkillsOutcome = "found" | "nothing_found" | "protected" | "unreadable" | "too_long" | "cv_changed" | "unavailable" | "failed";

@@ -78,7 +78,7 @@ PageBody  (gap 16, bottom padding 16)
              h2 "Your skills"
              [Alert: changed elsewhere (warning) / save failed (error), dismissible]
              field  Combobox "Add a skill" + one hint line (its list floats over the card)
-             head   "6 of 30 skills" ............ dot "Not saved yet" (only while something is unsaved)
+             head   "6 of 100 skills" ............ dot "Not saved yet" (only while something is unsaved)
              chips  whole rows; scrolls inside on desktop when 30 long names do not fit; or the empty text
     aside: Tray "From your CV"  height = --skills-h (400 to 480), foot 88 (phone: 124)
              file row (CvFileRow) + divider, then one of
@@ -100,11 +100,11 @@ Modal S2a · Modal S2b
 
 **How suggestions and saved skills stay apart**: saved = plain grey chip with ✕. Not saved yet (typed, or taken from the CV) = the same chip with a small accent dot and an accent tint, and the legend "Not saved yet" in the head. Suggested = dashed "+ Docker" chip in the CV panel under "Found in your CV" with the tag "Not saved". Pressing one moves it from the panel into the list as an unsaved chip; the chip's ✕ puts it back into the panel. When every suggestion is in the list the panel shows "All 12 are in your list, not saved yet. Remove one with ✕ to put it back here." Nothing is preselected; "Select all" takes as many as there are free places ("Add n" when only n are left). With a full list the suggestions are disabled.
 
-**Counts**: the list head counts what the list holds ("8 of 30 skills", the number in ink); the panel counts what moved from the CV ("3 of 12 in your list", plus " · room for 3 more" when more suggestions exist than free places, or " · list full"); the save bar counts what Save will do ("adding 3, removing 1").
+**Counts**: the list head counts what the list holds ("8 of 100 skills", the number in ink); the panel counts what moved from the CV ("3 of 12 in your list", plus " · room for 3 more" when more suggestions exist than free places, or " · list full"); the save bar counts what Save will do ("adding 3, removing 1").
 
 **Waiting** (real facts only): the document is the anchor of the panel's middle in every state without suggestions or alert, so nothing moves when a search starts.
 - Ready: the drawn document (scaled to the middle, about 120 px wide on a phone) stands still beside "Choose which skills to keep. Nothing is added to your profile until you save." Reading: the same document comes alive. While the file is checked (`running.sent_at` null) its lines wake up in turn; once sent, a flat band sweeps down and back. Nothing fills, counts or promises a result.
-- Beside it: "Elapsed 0:39" (display type), then the two real phases. "Sent to the AI service, reading your CV" (+ "This takes up to a minute.") appears only after `sent_at`; before that the phase reads "Read your CV".
+- Beside it: "Elapsed 0:39" (display type), then the two real phases. "Sent to the AI service, reading your CV" (+ "This can take up to 3 minutes.") appears only after `sent_at`; before that the phase reads "Read your CV".
 - Elapsed counts from `running.started_at` against the server clock (`now`), so a reload continues it.
 - The notice is shown before starting, not while waiting; the list stays usable. Suggestions fade up once, as a block.
 - Screen readers: one `role=status` line per phase; the number is hidden from them; the result is announced ("12 skills found in your CV. Nothing is saved yet.").
@@ -121,16 +121,16 @@ Modal S2a · Modal S2b
 |---|---|
 | Headings | Skills (h1) · Your skills (h2) · From your CV (panel header) |
 | Field label / placeholder | Add a skill / Python, SQL, Figma… |
-| Field hint | Pick a known skill or type your own. Up to 30 skills, 40 characters each. · at 30: "You have 30 skills, the most a profile can hold. Remove one to add another." (field disabled) · text left in the field: "“kub” isn't added yet. Press Enter here to add it." |
+| Field hint | Pick a known skill or type your own. Up to 100 skills, 40 characters each. · at 100: "You have 100 skills, the most a profile can hold. Remove one to add another." (field disabled) · text left in the field: "“kub” isn't added yet. Press Enter here to add it." |
 | Create option / no known match | Add “Rust” as your own skill / No known skill matches. Keep typing to add your own. |
-| List head | `6 of 30 skills` · legend "Not saved yet" |
+| List head | `6 of 100 skills` · legend "Not saved yet" |
 | Empty list | No skills yet. Type one above, or find them in your CV. · without a CV, or after "nothing found": No skills yet. Type one above. |
-| Add errors (under the field, text stays) | duplicate "Python is already in your list." (the existing spelling) · too long "Use 40 characters or fewer. This name has 71." · limit "A profile holds up to 30 skills. Remove one to add another." · empty "Enter a skill name." (server code only; the field never sends it) |
+| Add errors (under the field, text stays) | duplicate "Python is already in your list." (the existing spelling) · too long "Use 40 characters or fewer. This name has 71." · limit "A profile holds up to 100 skills. Remove one to add another." · empty "Enter a skill name." (server code only; the field never sends it) |
 | CV in the panel | none — no file name, size or date (aside density, 2026-11-30; the CV is shown and managed on My profile) · `2 searches left today` on the panel header, right (only with 1 or 2 left, not while running) |
 | **Notice** (beside the button) | Your CV will be sent to an external AI service to find your skills. By selecting Find skills, you agree. |
 | Buttons | Find skills · Search again · Cancel · Replace CV · Upload a CV · Select all / Add 3 · Dismiss all · Discard · Save changes |
 | No CV | EmptyState: CV icon · "No CV uploaded yet" · "PDF only, up to 5 MB." · foot [Upload a CV] |
-| Waiting | Elapsed 0:39 (one secondary line, body-small) · Checking your file · Read your CV (pending) → Sent to the AI service, reading your CV (after sent) · This takes up to a minute. |
+| Waiting | Elapsed 0:39 (one secondary line, body-small) · Checking your file · Read your CV (pending) → Sent to the AI service, reading your CV (after sent) · This can take up to 3 minutes. |
 | Ready (document beside it) | Choose which skills to keep. Nothing is added to your profile until you save. |
 | Suggestions | one head row: `3 of 12 in your list` (+ ` · room for 3 more` / ` · list full`) · Select all / Add n · Dismiss all; then the chips · all in: "All 12 are in your list, not saved yet. Remove one with ✕ to put it back here." |
 | CV foot | notice + Find skills (+ Cancel) · Search again (alone) · Replace CV · "You can find skills again after 26 Nov, 09:40." (or "…again tomorrow." without a time) · "You can still add skills yourself." (not available) · "You can leave this page, or keep adding skills. The suggestions wait here." (running) · Upload a CV (no CV) |
@@ -168,7 +168,7 @@ No sentence promises matching, employers or vacancies; no levels, scores, confid
 | suggestions-only | suggestions, no saved skills | |
 | suggestions-many | 28 suggestions: the panel's region scrolls by whole rows; "Add 24"; "room for 24 more" | |
 | suggestions-50 | 50 suggestions, long names among them: the same region scrolls | |
-| skills-30-long | 30 long skills: the list's region scrolls by whole rows on desktop (the card grows on a phone) | 30 skills |
+| skills-30-long | 30 long skills (limit 100): the list's region scrolls by whole rows on desktop (the card grows on a phone) | 30 skills |
 | search-again | suggestions waiting and "Search again" opened: notice + Cancel + Find skills | |
 | long-names | 40-character and Cyrillic names; chips truncate with a title | |
 | running-early | waiting, the file is being checked (lines wake), timer near 0:02 | `running` with `sent_at: null` |
@@ -180,7 +180,7 @@ No sentence promises matching, employers or vacancies; no levels, scores, confid
 | limit | neutral outcome; foot with the reset time, no button | `remaining: 0` |
 | not-available | neutral outcome; foot hint, no button | `available: false` |
 | invalid-duplicate / invalid-too-long | error under the field | client check or 422 `skills_invalid` |
-| full-list | 30 chips, field disabled with hint | 30 skills |
+| full-list | 100 chips, field disabled with hint | 100 skills |
 | overflow | 24 saved, 14 suggestions, 3 picked; "Add n" adds exactly the free places, then the count reads "list full" | |
 | dirty | save bar with counts; accent-dot chips; "Not saved yet" legend | draft ≠ saved or selections |
 | saving | Save changes loading; controls disabled | PUT pending |

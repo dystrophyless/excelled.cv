@@ -5,7 +5,7 @@ import { toast } from "@/components/ui";
 import { CATALOG, ROUTES as PROFILE_ROUTES, STUDENT } from "@/features/profiles/mocks";
 import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
 import {
-  ANALYSIS_LIMIT, ANALYSIS_READY, KNOWN_SKILLS, NOW_ISO, SAVED, SAVED_24, SAVED_30, SAVED_30_LONG, SAVED_FEW, SAVED_LONG, SKILLS_CV, SUGGESTED, SUGGESTED_50, SUGGESTED_LOTS, SUGGESTED_MANY, SUGGESTED_NEXT,
+  ANALYSIS_LIMIT, ANALYSIS_READY, KNOWN_SKILLS, NOW_ISO, SAVED, SAVED_MAX, SAVED_MAX_LONG, SAVED_NEAR_FULL, SAVED_FEW, SAVED_LONG, SKILLS_CV, SUGGESTED, SUGGESTED_50, SUGGESTED_LOTS, SUGGESTED_MANY, SUGGESTED_NEXT,
 } from "@/features/skills/mocks";
 import {
   SKILL_LIMITS, checkSkill, cleanSkill, hasSkill, sameSkill,
@@ -84,7 +84,7 @@ function initial(s: SkillsPreviewState): Model {
     case "suggestions-only": return { ...base, saved: [], draft: [] };
     case "suggestions-many": return { ...base, suggestions: SUGGESTED_LOTS };
     case "suggestions-50": return { ...base, suggestions: SUGGESTED_50 };
-    case "skills-30-long": return { ...noSuggestions, saved: SAVED_30_LONG, draft: SAVED_30_LONG };
+    case "skills-30-long": return { ...noSuggestions, saved: SAVED_MAX_LONG, draft: SAVED_MAX_LONG };
     case "long-names": return { ...base, saved: SAVED_LONG, draft: SAVED_LONG, suggestions: ["Technical writing", "Prompt engineering for LLM apps"] };
     case "running-early": return { ...noSuggestions, analysis: runningFor(1500, null) };
     case "running-late": return { ...noSuggestions, analysis: runningFor(38000, 1500) };
@@ -101,8 +101,8 @@ function initial(s: SkillsPreviewState): Model {
     case "not-available": return { ...noSuggestions, analysis: { ...ANALYSIS_READY, available: false } };
     case "invalid-duplicate": return { ...noSuggestions, addError: { reason: "duplicate", name: "Python" } };
     case "invalid-too-long": return { ...noSuggestions, addError: { reason: "too_long", name: "Experience with building and operating large distributed data platforms" } };
-    case "full-list": return { ...base, saved: SAVED_30, draft: SAVED_30, suggestions: [] };
-    case "overflow": return { ...base, saved: SAVED_24, draft: SAVED_24, suggestions: SUGGESTED_MANY, picked: SUGGESTED_MANY.slice(0, 3) };
+    case "full-list": return { ...base, saved: SAVED_MAX, draft: SAVED_MAX, suggestions: [] };
+    case "overflow": return { ...base, saved: SAVED_NEAR_FULL, draft: SAVED_NEAR_FULL, suggestions: SUGGESTED_MANY, picked: SUGGESTED_MANY.slice(0, 3) };
     case "dirty": return { ...base, draft: [...SAVED.filter((x) => x !== "Linux"), "Docker"], picked: ["Redis", "Django"] };
     case "saving": return { ...base, draft: [...SAVED, "Docker"], picked: ["Redis", "Django"], busy: "saving" };
     case "save-failed": return { ...base, draft: [...SAVED, "Docker"], picked: ["Redis", "Django"], error: "save-failed" };
@@ -260,7 +260,7 @@ function profileInitial(s: ProfilePreviewState): ProfileModel {
     case "none": return { ...base, skills: [] };
     case "none-no-cv": return { ...base, skills: [], hasCv: false };
     case "few": return { ...base, skills: SAVED_FEW };
-    case "thirty": return { ...base, skills: SAVED_30 };
+    case "thirty": return { ...base, skills: SAVED_MAX };
     case "long-names": return { ...base, skills: SAVED_LONG };
     case "waiting": return { ...base, suggestionCount: SUGGESTED.length };
     case "waiting-none": return { ...base, skills: [], suggestionCount: SUGGESTED.length };

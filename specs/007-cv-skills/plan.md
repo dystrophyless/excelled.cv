@@ -27,7 +27,7 @@ stored DOCX files. Decisions: [research.md](./research.md).
 
 **Project Type**: Web application
 
-**Performance Goals**: an analysis ends within 60 s; reading skills never loads CV content
+**Performance Goals**: an analysis ends within 180 s (raised from 60 s on 2026-12-04: ScaleDown latency); reading skills never loads CV content
 
 **Constraints**: owner-only; nothing read from the CV is stored or logged; no database connection held during a call; the
 key stays on the server; English UI

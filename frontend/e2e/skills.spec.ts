@@ -183,7 +183,7 @@ test.describe("find skills", () => {
 
     server.markSent();
     await expect(page.getByTestId("skills-waiting")).toContainText("Sent to the AI service, reading your CV");
-    await expect(page.getByTestId("skills-waiting")).toContainText("This takes up to a minute.");
+    await expect(page.getByTestId("skills-waiting")).toContainText("This can take up to 3 minutes.");
 
     // the list stays usable meanwhile
     await page.getByRole("combobox", { name: "Add a skill" }).fill("Rust");
@@ -466,7 +466,7 @@ async function addByHand(page: Page, name: string) {
   await page.keyboard.press("Enter");
 }
 
-const THIRTY = Array.from({ length: 30 }, (_, i) => `Skill ${i + 1}`);
+const FULL = Array.from({ length: 100 }, (_, i) => `Skill ${i + 1}`);
 
 test.describe("US2 review", () => {
   test("pick two suggestions: unsaved chips, counts, Save stores saved + picked in order and clears the suggestions; a reload keeps them", async ({ page }) => {
@@ -523,15 +523,15 @@ test.describe("US2 review", () => {
 
   test("not enough room: Add n takes exactly the free places, the count says the list is full, focus goes to it", async ({ page }) => {
     const more = ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"];
-    await open(page, { skills: THIRTY.slice(0, 24), suggestions: more });
+    await open(page, { skills: FULL.slice(0, 94), suggestions: more });
     await expect(page.getByTestId("skills-picked-count")).toHaveText("0 of 8 in your list · room for 6 more");
     await page.getByRole("button", { name: "Add 6" }).click();
-    await expect(chips(page)).toHaveCount(30);
+    await expect(chips(page)).toHaveCount(100);
     await expect(page.getByTestId("skills-picked-count")).toHaveText("6 of 8 in your list · list full");
     await expect(page.getByTestId("skills-picked-count")).toBeFocused();
     await expect(field(page)).toBeDisabled();
     await expect(page.getByRole("button", { name: "Add A7" })).toBeDisabled();
-    await expect(card(page)).toContainText("You have 30 skills, the most a profile can hold. Remove one to add another.");
+    await expect(card(page)).toContainText("You have 100 skills, the most a profile can hold. Remove one to add another.");
   });
 
   test("a failed save keeps the draft and the choices; a retry saves them", async ({ page }) => {
@@ -817,10 +817,10 @@ test.describe("US2 the field", () => {
     await expect(card(page)).toContainText("This name has 41.");
   });
 
-  test("at 30 skills the field is disabled with its hint; removing one enables it", async ({ page }) => {
-    await open(page, { skills: THIRTY });
+  test("at 100 skills the field is disabled with its hint; removing one enables it", async ({ page }) => {
+    await open(page, { skills: FULL });
     await expect(field(page)).toBeDisabled();
-    await expect(card(page)).toContainText("You have 30 skills, the most a profile can hold. Remove one to add another.");
+    await expect(card(page)).toContainText("You have 100 skills, the most a profile can hold. Remove one to add another.");
     await page.getByRole("button", { name: "Remove Skill 30" }).click();
     await expect(field(page)).toBeEnabled();
   });
@@ -952,24 +952,24 @@ test.describe("US3 by hand, without a CV", () => {
     await expect(page.getByTestId("skills-empty")).toHaveText("No skills yet. Type one above.");
   });
 
-  test("30 skills typed one by one: the thirtieth disables the field, Save stores all 30, a reload shows them", async ({ page }) => {
+  test("100 skills typed one by one: the hundredth disables the field, Save stores all 100, a reload shows them", async ({ page }) => {
     const server = await open(page, { cv: null });
-    for (const name of THIRTY) await addByHand(page, name);
-    await expect(chips(page)).toHaveCount(30);
+    for (const name of FULL) await addByHand(page, name);
+    await expect(chips(page)).toHaveCount(100);
     await expect(field(page)).toBeDisabled();
     await expect(page.getByTestId("skills-count")).toBeFocused();
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(toast(page)).toContainText("Skills saved");
-    expect(server.puts[0].skills).toEqual(THIRTY);
+    expect(server.puts[0].skills).toEqual(FULL);
     await page.reload();
-    await expect(chips(page)).toHaveCount(30);
+    await expect(chips(page)).toHaveCount(100);
     await expect(field(page)).toBeDisabled();
   });
 
   for (const [reason, name, text] of [
     ["duplicate", "Python", "Python is already in your list."],
     ["too_long", "x".repeat(41), "Use 40 characters or fewer. This name has 41."],
-    ["too_many", "Rust", "A profile holds up to 30 skills. Remove one to add another."],
+    ["too_many", "Rust", "A profile holds up to 100 skills. Remove one to add another."],
     ["empty", "", "Enter a skill name."],
   ] as const) {
     test(`the server refuses a save with ${reason}: the message under the field, the draft stays, nothing is stored`, async ({ page }) => {

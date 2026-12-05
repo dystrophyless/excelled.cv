@@ -35,7 +35,7 @@ const err = (route: Route, status: number, code: string, extra: Record<string, u
   json(route, status, { detail: { code, message: `mock ${code}`, ...extra } });
 
 export const T0 = "2026-11-25T09:20:00Z"; // 14:20 in Almaty
-export const LIMITS_API = { max_skills: 30, max_length: 40, max_pages: 10, daily_analyses: 5 };
+export const LIMITS_API = { max_skills: 100, max_length: 40, max_pages: 10, daily_analyses: 5 };
 
 export const skillsCvFixture = (overrides: Partial<ApiSkillsCv> = {}): ApiSkillsCv => ({
   id: "cv-1", file_name: "Maya_Akhmetova_CV.pdf", size_bytes: 482 * 1024, uploaded_at: "2026-11-25T09:00:00Z", ...overrides,

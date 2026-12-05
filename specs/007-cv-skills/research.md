@@ -15,7 +15,7 @@
   A sanitized copy of these shapes is the test fixture (`tests/student_skills/fixtures/`).
 - **2026-12-02 host update**: ScaleDown’s documentation names the `.ai` host as the default. A check with an invented CV
   returned the same extraction result in 8.7 s on the current host versus 90.2 s on the previous host, beyond the app’s
-  60 s deadline. Both clients now use the shared constant in `src/scaledown_http.py`; the API key and request shape did not change.
+  then-60 s deadline (raised to 180 s on 2026-12-04: ScaleDown latency). Both clients now use the shared constant in `src/scaledown_http.py`; the API key and request shape did not change.
 - **Alternatives**: OpenRouter (paid balance for files); own dictionary; cleaned text (owner chose the file).
 
 ## R2. Key and availability
@@ -36,7 +36,7 @@
 - **Alternatives**: byte search for `/Encrypt` (unreliable); parsing in the API process; no check.
 
 ## R4. Running an analysis
-- **Decision**: `POST` validates, inserts a `cv_analyses` row with `deadline_at = started_at + 60 s`, commits, and only then
+- **Decision**: `POST` validates, inserts a `cv_analyses` row with `deadline_at = started_at + 180 s` (raised from 60 s on 2026-12-04: ScaleDown latency), commits, and only then
   schedules an in-process task; it returns 202. The task owns its own database session. Phases:
   1. **Check** (R3) on the CV bytes read for the analysed `cv_id`, outside any transaction.
   2. **Dispatch claim** — one short transaction with the common locks (R5): the job is still unfinished, `deadline_at` has not
@@ -47,7 +47,7 @@
      finished_at IS NULL AND deadline_at > now`; zero rows → the result is discarded. If the CV is no longer `cv_id` → outcome
      `cv_changed` and nothing else changes. On `found`, suggestions are recomputed against the current skills (R8) and replace
      the old ones; on `nothing_found` old suggestions are deleted; on any error they stay.
-- **Deadline** (FR-009): one limit of 60 s from `started_at` covers queueing, check, call and finish. A row unfinished after
+- **Deadline** (FR-009): one limit of 180 s (raised from 60 s on 2026-12-04: ScaleDown latency) from `started_at` covers queueing, check, call and finish. A row unfinished after
   `deadline_at` is terminal `failed`: `GET` reports it so, and the next `POST` (or the next state read that writes) retires it
   under the locks. Nothing else needs a sweeper; a server crash is recovered the same way.
 - **Admission**: at most 4 analyses run in the process at once; a fifth `POST` gets 503 `analysis_busy` (not counted, nothing

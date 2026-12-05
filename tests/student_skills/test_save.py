@@ -94,7 +94,7 @@ async def test_nul_characters_are_removed_and_a_name_of_only_nul_is_empty(client
 
 @pytest.mark.parametrize(("names", "reason"), [
     ([""], "empty"), (["Rust", "  "], "empty"), (["x" * 41], "too_long"),
-    (["Rust", "RUST"], "duplicate"), ([str(i) for i in range(31)], "too_many"),
+    (["Rust", "RUST"], "duplicate"), ([str(i) for i in range(101)], "malformed"),
 ])
 async def test_each_invalid_name_refuses_everything(client, student_with_profile, names, reason):
     account = student_with_profile
@@ -292,14 +292,14 @@ async def test_keep_suggestions_requires_a_json_boolean(client, student_with_pro
 async def test_keep_suggestions_does_not_bypass_save_guards(client, student_with_profile, cv_id, db):
     account = student_with_profile
     await add_suggestions(db, account, cv_id, ['Rust'])
-    names = [f'Skill {i}' for i in range(30)]
+    names = [f'Skill {i}' for i in range(100)]
     flags = {'keep_suggestions': True}
     response = await put(client, account, body(names, suggestions_version=2) | flags)
     assert response.status_code == 200, response.text
     assert response.json()['skills'] == names
     error(await put(client, account, body(['Rust'], suggestions_version=2) | flags), 409, 'skills_changed')
     too_many = await put(client, account, body(names + ['Rust'], 2, 2) | flags)
-    assert error(too_many, 422, 'skills_invalid')['reason'] == 'too_many'
+    assert error(too_many, 422, 'skills_invalid')['reason'] == 'malformed'
     current = await state(client, account)
     assert current['skills'] == names and current['skills_version'] == 2
     assert current['suggestions'] == ['Rust'] and current['suggestions_version'] == 2
