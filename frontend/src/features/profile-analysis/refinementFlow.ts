@@ -149,5 +149,11 @@ export function useRefinementFlow(
     }
   };
 
-  return { state, setDraft, next, back, submit, changeAnswers, copy };
+  /** A fresh read says wording is available again: the stored 429 goes, the answers stay */
+  const clearLimit = useCallback(
+    () => setState((previous) => (previous.failure === "limit" || previous.resetsAt ? { ...previous, failure: previous.failure === "limit" ? null : previous.failure, resetsAt: null } : previous)),
+    [],
+  );
+
+  return { state, setDraft, next, back, submit, changeAnswers, copy, clearLimit };
 }

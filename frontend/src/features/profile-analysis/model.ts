@@ -46,6 +46,8 @@ export type Improvement = {
   refinementDescription?: string;
   /** `refinement.original_text`: the student's current text the wording replaces; null = none (a skill step, or no text yet). Always mapped from the API */
   refinementOriginal?: string | null;
+  /** `refinement.placement` from GET: start / end = the wording is added to the text; used when the wording answer does not carry it */
+  refinementPlacement?: "start" | "end" | null;
   refinementQuestions?: RefinementQuestion[];
   /** proposed: kind = profile → the section to open */
   section?: AnalysisSection | null;

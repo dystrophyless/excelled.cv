@@ -59,6 +59,10 @@ export function StepRefinement({ scope, open, allowance, onClose, onEdit, onSess
       if (!mounted.current || liveAccountId(queryClient) !== accountId || cached()?.analysis?.madeAt !== madeAt) {
         throw { status: 409 } satisfies Refusal;
       }
+      // the wording's own placement wins; the bound step's GET placement fills in when the answer has none
+      if (result.action === "generate_rewrite" && !result.placement && step.refinementPlacement) {
+        return { ...result, placement: step.refinementPlacement };
+      }
       return result;
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
@@ -100,6 +104,23 @@ export function StepRefinement({ scope, open, allowance, onClose, onEdit, onSess
     setWasOpen(open);
     if (open) setLimitedOnOpen(allowance.remaining <= 0);
   }
+
+  // Opening a dialog that believes the limit is on reads the state: the quota may have come back since (the timer sleeps in a hidden tab)
+  const limited = allowance.remaining <= 0 || flow.state.failure === "limit";
+  useEffect(() => {
+    if (open && limited) void queryClient.invalidateQueries({ queryKey: key, exact: true });
+    // only when the dialog opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // A fresh read confirms wording is available again: the stored limit goes, the answers stay
+  const { clearLimit } = flow;
+  useEffect(() => {
+    if (allowance.remaining > 0) {
+      setLimitedOnOpen(false);
+      clearLimit();
+    }
+  }, [allowance.remaining, clearLimit]);
   const stage = limitedOnOpen && flow.state.stage === "question" ? "limit" : flow.state.stage;
 
   return (

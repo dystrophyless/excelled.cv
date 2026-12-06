@@ -73,16 +73,24 @@ export function useProfileAnalysis(enabled = true) {
 
   // The daily limit lifts at `resetsAt`: the state is read once more then, so the send button comes back without a reload
   const { data, dataUpdatedAt } = query;
-  const resetsAt = data && data.run.remaining <= 0 ? data.run.resetsAt : null;
   const serverNow = data?.now;
+  // two independent allowances (analyses, wording), one timer each; a new state with the same reset time must not push it back
+  const runResetsAt = data && data.run.remaining <= 0 ? data.run.resetsAt : null;
+  const refinementResetsAt = data && data.refinements.remaining <= 0 ? data.refinements.resetsAt : null;
   useEffect(() => {
-    if (!resetsAt || !serverNow) return;
-    const wait = Math.max(0, Date.parse(resetsAt) - Date.parse(serverNow) - (Date.now() - dataUpdatedAt));
+    if (!runResetsAt || !serverNow) return;
+    const wait = Math.max(0, Date.parse(runResetsAt) - Date.parse(serverNow) - (Date.now() - dataUpdatedAt));
     const id = window.setTimeout(() => void refetch(), wait);
     return () => window.clearTimeout(id);
-    // one timer per limit: a new state with the same reset time must not push it back
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resetsAt, refetch]);
+  }, [runResetsAt, refetch]);
+  useEffect(() => {
+    if (!refinementResetsAt || !serverNow) return;
+    const wait = Math.max(0, Date.parse(refinementResetsAt) - Date.parse(serverNow) - (Date.now() - dataUpdatedAt));
+    const id = window.setTimeout(() => void refetch(), wait);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refinementResetsAt, refetch]);
   return query;
 }
 

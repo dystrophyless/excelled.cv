@@ -1823,10 +1823,22 @@ test.describe("AI questions: the batch and the wording", () => {
     expect(errors).toEqual([]);
   });
 
+  /** The real API: a prepend / append step carries `refinement.placement` in GET and no original text */
+  const placedStep = (placement: "start" | "end") => withAnalysis({
+    analysis: analysisFixture({
+      improvements: [
+        apiStep({
+          id: "s1", kind: "profile", section: "projects", skill: null, priority: "high", category: "evidence_gap",
+          title: "Add a result to your air quality dashboard", reason: "One number shows the result.",
+          refinement: { topic: "what you built", original_text: null, placement, questions: QUESTIONS },
+        }),
+      ],
+    }),
+  });
+
   for (const [placement, where] of [["start", "start"], ["end", "end"]] as const) {
     test(`a wording that is added at the ${where} says where and never shows "Replaces" (revision 20)`, async ({ page }) => {
-      const { server } = await open(page, withAnalysis());
-      server.placeNext(placement);
+      await open(page, placedStep(placement));
       await openFlow(page);
       await answerAll(page);
       await nextButton(page).click();
@@ -1839,6 +1851,18 @@ test.describe("AI questions: the batch and the wording", () => {
       await expectNoA11yViolations(page);
     });
   }
+
+  test("the placement of the step's GET is used when the wording answer leaves it out", async ({ page }) => {
+    const { server } = await open(page, placedStep("start"));
+    server.omitPlacementNext();
+    await openFlow(page);
+    await answerAll(page);
+    await nextButton(page).click();
+    await expect(dialog(page)).toHaveAttribute("data-stage", "result");
+    await expect(page.getByTestId("refinement-placement")).toHaveText("Add at the start of your project description");
+    await expect(page.getByTestId("refinement-placement")).toHaveAttribute("data-placement", "start");
+    await expect(dialog(page)).not.toContainText("Replaces");
+  });
 
   test("a skipped question is left out of the batch and 'I didn't measure this' is sent as not_measured", async ({ page }) => {
     const { server } = await open(page, withAnalysis());
@@ -2149,6 +2173,31 @@ test.describe("AI questions: refusals and failures", () => {
     await expect(closeButton(page)).toBeFocused();
     await expectNoA11yViolations(page);
     expect(server.refinementPosts).toHaveLength(1);
+  });
+
+  test("429 and then the quota is back: reopening reads the state and the dialog sends again with the answers intact", async ({ page }) => {
+    const { server } = await open(page, withAnalysis());
+    server.failRefine("limit");
+    await openFlow(page);
+    await answerAll(page);
+    await nextButton(page).click();
+    await expect(page.getByTestId("refinement-limit")).toBeVisible();
+    await expect(nextButton(page)).toHaveText("Close");
+    await nextButton(page).click();
+    await expect(dialog(page)).not.toBeVisible();
+
+    server.elsewhere({ refinements: { remaining: 20, resets_at: null } }); // the quota is back; this tab does not know yet
+    const read = page.waitForResponse((r) => r.url().includes("/api/student/profile-analysis") && r.request().method() === "GET");
+    await ask(page).click();
+    await read;
+    await expect(dialog(page)).toHaveAttribute("data-stage", "question");
+    await expect(page.getByTestId("refinement-limit")).toHaveCount(0);
+    await expect(radio(page, "Less time")).toBeChecked(); // the answers are kept
+    await expect(nextButton(page)).toHaveText("Get wording");
+    await nextButton(page).click();
+    await expect(dialog(page)).toHaveAttribute("data-stage", "result");
+    expect(server.refinementPosts).toHaveLength(2);
+    expect(server.refinementPosts[1]).toEqual(server.refinementPosts[0]);
   });
 
   test("limit on open: its own screen, nothing to answer, no request", async ({ page }) => {

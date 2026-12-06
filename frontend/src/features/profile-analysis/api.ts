@@ -8,7 +8,7 @@ export type ApiImprovement = {
   id: string; kind: "skill" | "profile"; title: string; reason: string; section: AnalysisSection | null; skill: string | null;
   priority: Priority | null; category: string | null; evidence: string | null; issue: string | null; action: string | null; example: string | null;
   template: { parts: TemplatePart[] } | null;
-  refinement: { topic: string | null; original_text: string | null; questions: RefinementQuestion[] } | null;
+  refinement: { topic: string | null; original_text: string | null; placement?: Placement; questions: RefinementQuestion[] } | null;
 };
 
 export type ApiAnalysisState = {
@@ -72,6 +72,7 @@ const toImprovement = (i: ApiImprovement): Improvement => {
     refinementId: questions ? i.id : undefined,
     refinementDescription: questions ? refinementDescription(i.refinement?.topic ?? null, i.category) : undefined,
     refinementOriginal: i.refinement?.original_text ?? null,
+    refinementPlacement: questions ? i.refinement?.placement ?? null : null,
     refinementQuestions: questions,
   };
 };

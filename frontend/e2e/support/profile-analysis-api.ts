@@ -15,7 +15,8 @@ export type ApiNote = { field: string; assessment: string | null; shown: string 
 export type ApiPriority = "high" | "medium" | "low";
 export type ApiTemplatePart = { text: string } | { hint: string; example: string; from_profile: boolean };
 export type ApiQuestion = { question: string; dimension: string; options: string[] };
-export type ApiRefinement = { topic: string | null; original_text: string | null; questions: ApiQuestion[] };
+/** `placement`: start (prepend) / end (append) = the wording is added, `original_text` is then null; null = it replaces (as the real API: always present). */
+export type ApiRefinement = { topic: string | null; original_text: string | null; placement?: "start" | "end" | null; questions: ApiQuestion[] };
 /** Format 2 (revision 2026-12-04): `template` and `refinement` are null where the step has none; `evidence` / `example` are null on skill steps. */
 export type ApiImprovement = {
   id: string; kind: "skill" | "profile"; title: string; reason: string; section: ApiSection | null; skill: string | null;
@@ -88,7 +89,7 @@ export const analysisFixture = (overrides: Partial<ApiAnalysis> = {}): ApiAnalys
   improvements: [
     {
       id: "s1", kind: "profile", section: "projects", skill: null, priority: "high", category: "evidence_gap", template: null,
-      refinement: { topic: "what you built", original_text: ORIGINAL_S1, questions: QUESTIONS },
+      refinement: { topic: "what you built", original_text: ORIGINAL_S1, placement: null, questions: QUESTIONS },
       title: "Add a result to your air quality dashboard",
       evidence: "Air quality dashboard: shows readings from city sensors",
       issue: "It says what the project does, not how well.",
@@ -98,7 +99,7 @@ export const analysisFixture = (overrides: Partial<ApiAnalysis> = {}): ApiAnalys
     },
     {
       id: "s2", kind: "profile", section: "about", skill: null, priority: "medium", category: "ownership_gap", template: null,
-      refinement: { topic: null, original_text: ORIGINAL_S2, questions: [{ question: "Which tools do you build your APIs with?", dimension: "methodology", options: [] }] },
+      refinement: { topic: null, original_text: ORIGINAL_S2, placement: null, questions: [{ question: "Which tools do you build your APIs with?", dimension: "methodology", options: [] }] },
       title: "Say in About what you build with",
       evidence: "I build APIs for students",
       issue: "Your About says you build APIs but not with what.",
@@ -177,7 +178,8 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
     refineFailures: [] as RefineFailure[],
     /** The next wording answer is "keep the original" (preserve_original). */
     preserveNext: false,
-    placementNext: null as "start" | "end" | null,
+    /** The next rewrite answer leaves `placement` out (an older server): the page falls back to the step's GET placement. */
+    omitPlacement: false,
     /** Holds the wording answer AFTER the server computed it. */
     refineAnswerGate: null as Promise<void> | null,
     gate: null as Promise<void> | null,
@@ -309,14 +311,15 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
       tick();
       const original = target.refinement.original_text ?? "";
       const given = body.answers.flatMap((a) => (a.action === "answer" ? [a.answer] : []));
+      // as the real API: the placement is the bound step's, the same as in GET; an added text carries no original
+      const placement = target.refinement.placement ?? null;
       const answer = control.preserveNext || given.length === 0
         ? { action: "preserve_original", original_text: original, guidance: "Your answers give no fact to add yet.", refinements: state.refinements }
-        : control.placementNext
-          // revision 20: an added text says where it goes and carries no original
-          ? { action: "generate_rewrite", before: "", after: `Built with ${given.join("; ")}.`, explanation: "Added what you answered.", placement: control.placementNext, refinements: state.refinements }
+        : placement
+          ? { action: "generate_rewrite", before: "", after: `Built with ${given.join("; ")}.`, explanation: "Added what you answered.", ...(control.omitPlacement ? {} : { placement }), refinements: state.refinements }
           : { action: "generate_rewrite", before: original, after: `${original} (${given.join("; ")})`, explanation: "Added what you answered.", placement: null, refinements: state.refinements };
       control.preserveNext = false;
-      control.placementNext = null;
+      control.omitPlacement = false;
       if (control.refineAnswerGate) await control.refineAnswerGate;
       return json(route, 200, answer);
     }
@@ -330,7 +333,7 @@ export async function analysisServer(page: Page, initial: Partial<ApiAnalysisSta
     refinementPosts,
     failRefine: (...kinds: RefineFailure[]) => { control.refineFailures.push(...kinds); },
     preserveNext: () => { control.preserveNext = true; },
-    placeNext: (placement: "start" | "end") => { control.placementNext = placement; },
+    omitPlacementNext: () => { control.omitPlacement = true; },
     /** The wording is computed (and counted) at once but its answer is held until `release()`. */
     holdRefineAnswer: () => {
       let release!: () => void;
