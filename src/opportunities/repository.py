@@ -53,6 +53,11 @@ def _active(now: datetime, *columns) -> Select:
     )
 
 
+def active_vacancies(now: datetime, *columns) -> Select:
+    """Build a query with the same visibility rules as student search."""
+    return _active(now, *columns)
+
+
 def _word_matches(word: str):
     pattern = f"%{escape_like(word)}%"
     return or_(

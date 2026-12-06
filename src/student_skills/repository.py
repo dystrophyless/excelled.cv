@@ -14,7 +14,7 @@ from src.skills.normalize import MAX_NAME_LENGTH
 from src.student_skills.models import CvAnalysis, CvAnalysisOutcome, StudentSkill, StudentSkillState, StudentSkillSuggestion
 from src.student_skills.pdf_check import MAX_PAGES
 
-MAX_SKILLS = 30
+MAX_SKILLS = 100
 DAILY_ANALYSES = 5
 ANALYSIS_WINDOW = timedelta(hours=24)
 

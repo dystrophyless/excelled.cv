@@ -19,7 +19,7 @@ State = {
     "remaining": int,
     "resets_at": datetime | null
   },
-  "limits": {"max_skills": 30, "max_length": 40, "max_pages": 10, "daily_analyses": 5},
+  "limits": {"max_skills": 100, "max_length": 40, "max_pages": 10, "daily_analyses": 5},
   "now": datetime
 }
 ```

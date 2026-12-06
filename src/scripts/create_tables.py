@@ -15,6 +15,7 @@ from src.auth.models import (
 )
 from src.cv import models as cv_models  # noqa: F401
 from src.database import Base, async_engine
+from src.profile_analysis import models as profile_analysis_models  # noqa: F401
 from src.profiles import models as profile_models  # noqa: F401
 from src.skills import models as skill_models  # noqa: F401
 from src.student_skills import models as student_skill_models  # noqa: F401
@@ -52,7 +53,74 @@ async def create_tables(*, reset_auth: bool = False) -> None:
     await add_research_type()
     for vacancy_id, old_text in await upgrade_salary():
         print(f"vacancy {vacancy_id}: salary text {old_text!a} was not converted and stays in the old column")
+    await widen_student_project_description()
+    await widen_student_skills_position()
+    await upgrade_profile_analysis_v2()
+    await widen_profile_analysis_card_checks()
     await async_engine.dispose()
+
+
+async def widen_student_project_description() -> None:
+    """008: widen the legacy student project column without changing any values."""
+    async with async_engine.begin() as connection:
+        length = await connection.scalar(
+            text(
+                "SELECT character_maximum_length FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND table_name = 'student_projects' AND column_name = 'description'"
+            )
+        )
+        if length is not None and length < 1500:
+            await connection.execute(text("ALTER TABLE student_projects ALTER COLUMN description TYPE varchar(1500)"))
+
+
+async def widen_student_skills_position() -> None:
+    """007: allow positions 0 through 99 without changing existing skills."""
+    async with async_engine.begin() as connection:
+        # Take the ALTER TABLE lock up front to serialize the check and replacement.
+        await connection.execute(text("LOCK TABLE student_skills IN ACCESS EXCLUSIVE MODE"))
+        definition = await connection.scalar(text(
+            "SELECT pg_get_constraintdef(oid, true) FROM pg_constraint "
+            "WHERE conrelid = 'student_skills'::regclass AND conname = 'ck_student_skills_position' AND contype = 'c'"
+        ))
+        # PostgreSQL deparses BETWEEN as two comparisons and may quote the column name.
+        if definition is None or definition.replace('"', '') != "CHECK (position >= 0 AND position <= 99)":
+            await connection.execute(text(
+                "ALTER TABLE student_skills DROP CONSTRAINT IF EXISTS ck_student_skills_position, "
+                "ADD CONSTRAINT ck_student_skills_position CHECK (position BETWEEN 0 AND 99)"
+            ))
+
+
+async def widen_profile_analysis_card_checks() -> None:
+    """008: allow the advisor's full card budget without changing existing analyses."""
+    async with async_engine.begin() as connection:
+        await connection.execute(text("LOCK TABLE profile_analyses IN ACCESS EXCLUSIVE MODE"))
+        for name, condition in profile_analysis_models.CARD_COUNT_CHECKS.items():
+            definition = await connection.scalar(text(
+                "SELECT pg_get_constraintdef(oid, true) FROM pg_constraint "
+                "WHERE conrelid = 'profile_analyses'::regclass AND conname = :name AND contype = 'c'"
+            ), {"name": name})
+            if definition != f"CHECK ({condition})":
+                await connection.execute(text(
+                    f"ALTER TABLE profile_analyses DROP CONSTRAINT IF EXISTS {name}, "
+                    f"ADD CONSTRAINT {name} CHECK ({condition})"
+                ))
+
+
+async def upgrade_profile_analysis_v2() -> None:
+    """008: discard pre-release v1 analyses, preserving the run history and quota."""
+    async with async_engine.begin() as connection:
+        # Serialize the check and upgrade, and prevent v1 writes between DELETE and ALTER.
+        await connection.execute(text("LOCK TABLE profile_analyses IN ACCESS EXCLUSIVE MODE"))
+        has_format = await connection.scalar(text(
+            "SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'profile_analyses'::regclass "
+            "AND attname = 'format' AND NOT attisdropped)"
+        ))
+        if not has_format:
+            await connection.execute(text("DELETE FROM profile_analyses"))
+            await connection.execute(text(
+                "ALTER TABLE profile_analyses ADD COLUMN format smallint NOT NULL, "
+                "ADD CONSTRAINT ck_profile_analyses_format CHECK (format = 2)"
+            ))
 
 
 async def upgrade_cv_pdf_only() -> int:

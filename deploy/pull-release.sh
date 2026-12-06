@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Shared with refresh-openrouter.sh; keep the descriptor open through smoke/rollback.
+exec 9>>/run/novio-deploy.lock
+flock -x 9
+
 cd /opt/novio
 set -a
 source /var/lib/novio/runtime.env

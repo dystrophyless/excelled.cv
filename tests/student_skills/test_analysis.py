@@ -15,6 +15,7 @@ from src.cv.models import StudentCv
 from src.profiles.dependencies import student_profile_id
 from src.profiles.models import StudentProfile
 from src.skills.models import Skill
+from src.student_skills.analysis import _DEADLINE
 from src.student_skills.models import (
     CvAnalysis,
     StudentSkill,
@@ -202,7 +203,7 @@ async def test_late_finish_after_a_new_start_is_discarded(client, student_with_p
             break
         await asyncio.sleep(0.01)
     assert first
-    clock.now += timedelta(seconds=61)
+    clock.now += _DEADLINE + timedelta(seconds=1)
     assert (await start(client, account, cv_id)).status_code == 202
     release.set()
     await settle(service)
@@ -225,7 +226,7 @@ async def test_expired_row_is_failed_for_get_and_retired_by_post(client, student
     assert reported["running"]["id"] == str(row.id) and reported["last"] is None
     error(await start(client, account, cv_id), 409, "analysis_running")
 
-    clock.now = NOW + timedelta(seconds=50)  # exactly at the deadline
+    clock.now = row.started_at + _DEADLINE  # exactly at the deadline
     expired = (await state(client, account))["analysis"]
     assert expired["running"] is None
     assert expired["last"]["id"] == str(row.id) and expired["last"]["outcome"] == "failed"
@@ -346,7 +347,7 @@ async def test_removing_profile_or_account_removes_skills_data(
     other = await make_student_profile(await make_user("second@sdu.edu.kz"))
     db.add_all([StudentSkill(profile_id=other.id, key="own", name="Own", position=0),
                 CvAnalysis(id=uuid.uuid4(), profile_id=other.id, cv_id=uuid.uuid4(), started_at=NOW,
-                           deadline_at=NOW + timedelta(seconds=60), finished_at=NOW, outcome=Outcome.failed)])
+                           deadline_at=NOW + _DEADLINE, finished_at=NOW, outcome=Outcome.failed)])
     await db.commit()
     await db.execute(delete(User).where(User.id == other.user_id))
     await db.commit()

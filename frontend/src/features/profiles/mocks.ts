@@ -125,6 +125,23 @@ export const STUDENT_PARTIAL: StudentProfile = {
   contacts: NO_CONTACTS, projects: [], version: 4, updatedAt: "2026-11-21T12:00:00Z",
 };
 
+/** Long authored texts (2026-12-01): paragraphs, line breaks, a "- " list and a long project URL, plus a link-only project. */
+export const STUDENT_LONG_TEXT: StudentProfile = {
+  ...STUDENT,
+  about:
+    "Third-year CS student who likes building APIs.\nI interned at a local startup last summer and ship side projects in Python.\n\nWhat I am looking for:\n- a backend internship from June 2027\n- a team that reviews code\n- mentoring on testing and deployment\n\nOutside class I run the SDU programming club and help first-year students with their first projects.",
+  projects: [
+    {
+      title: "Campus timetable bot",
+      description:
+        "Telegram bot that sends SDU students their timetable and room changes.\nFastAPI + PostgreSQL, about 900 users.\n\nWhat I built:\n- a parser for the faculty timetable pages\n- daily and weekly digests\n- an admin command that announces room changes\n\nNext: push notifications for exam weeks.",
+      url: "https://github.com/maya-akh/campus-timetable-bot/tree/main/docs/architecture/overview?ref=portfolio#deployment",
+    },
+    { title: "Almaty air quality dashboard", description: "Course project: hourly AQI from public sensors on a map, with a daily summary.", url: null },
+    { title: "Open-source notes", description: null, url: "https://github.com/maya-akh/notes" },
+  ],
+};
+
 /** Saved in another tab meanwhile (version_conflict carries it). */
 export const STUDENT_NEWER: StudentProfile = { ...STUDENT, studyYear: 4, version: 3, updatedAt: "2026-11-22T07:05:00Z" };
 

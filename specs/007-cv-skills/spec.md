@@ -34,7 +34,7 @@ Proposed and approved with this spec:
 - Q: Replacing or removing the CV? → A: Confirmed skills stay; suggestions not reviewed yet are deleted.
 - Q: Where do skills live? → A: A Skills section on the profile page, and one page `/app/profile/skills` for review and
   editing, separate from the profile form.
-- Q: Can skills be added by hand? → A: Yes, also without a CV; at most 30 skills of at most 40 characters, no levels.
+- Q: Can skills be added by hand? → A: Yes, also without a CV; at most 100 skills of at most 40 characters, no levels.
 - Q: How is cost limited? → A: 5 analyses per student in 24 hours, one at a time; the owner also sets a spending limit on
   the ScaleDown key, if ScaleDown offers one.
 
@@ -136,12 +136,12 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - Text in the CV that tries to instruct the AI affects nothing but the suggestions; it cannot cause any other action.
 - A skill the AI names without support in the CV may be suggested; it starts unselected and is not saved unless selected.
 - Spoken languages are not suggested as skills: the profile has a Languages section.
-- More than 30 skills are found, or too few places are left: the student chooses which to keep and sees the limit.
+- More than 100 skills are found, or too few places are left: the student chooses which to keep and sees the limit.
 - The analysis is started twice, or in two tabs: one analysis runs, and it counts once.
 - The daily limit is reached: the student is told when analysis is available again; adding by hand still works.
 - The AI service is not configured or out of funds: analysis says it is unavailable, without technical details.
-- The page is closed during analysis: a finished result waits for review; an unfinished one ends as failed by the 60-second
-  limit and changes nothing.
+- The page is closed during analysis: a finished result waits for review; an unfinished one ends as failed by the 180-second limit (raised from 60 s on 2026-12-04: ScaleDown latency)
+  and changes nothing.
 - Skills cannot be loaded: the rest of the profile is usable, with a retry, without claiming there are none.
 - The session ends: the student is led to sign in; saved data is unchanged.
 
@@ -162,7 +162,9 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - **FR-006**: Local handling of the file and of the AI's answer MUST be bounded in time and memory, so that a malicious file
   or answer cannot harm the service.
 - **FR-007**: Suggestions MUST be 1 to 40 characters, unique regardless of letter case and spacing, not already in the profile,
-  at most 50, and unselected at first. Names of skills the platform knows MUST be used in their known form.
+  at most 50, and unselected at first. Names of skills the platform knows MUST be used in their known form. The extraction
+  request MUST instruct the provider to return only named skills as written in the CV, not contact or profile links,
+  achievement statements, paraphrases, or inferred skills.
 - **FR-008**: A file that cannot be opened (password, damaged) or is too long MUST have its own message, different from a
   service failure, and MUST change nothing; when this is known before sending, it MUST NOT be sent. A file the service reads
   without finding skills (for example a blank page) is "nothing found", not an error. A scan is not refused for lacking text.
@@ -170,7 +172,7 @@ A student sees, adds and removes skills in the profile, with or without a CV.
   names the accepted formats MUST say PDF only.
 - **FR-025**: The database upgrade of this version MUST permanently delete stored DOCX files and nothing else, report how
   many, and be safe to run again. The release notes MUST announce the deletion.
-- **FR-009**: An analysis MUST end within 60 seconds from its start, as a success or an error, also when the server restarts
+- **FR-009**: An analysis MUST end within 180 seconds from its start (raised from 60 s on 2026-12-04: ScaleDown latency), as a success or an error, also when the server restarts
   meanwhile; a failed one MUST change nothing.
 - **FR-010**: A student MUST be able to have at most 5 analyses sent in any 24 hours, one at a time. Analyses that were never
   sent to the AI service MUST NOT count; one whose delivery is unknown counts.
@@ -183,7 +185,7 @@ A student sees, adds and removes skills in the profile, with or without a CV.
 - **FR-013**: A new successful analysis MUST replace the earlier suggestions. Replacing or removing the CV MUST delete them.
 - **FR-014**: Skills MUST stay when the CV is replaced or removed.
 - **FR-015**: A student MUST be able to add and remove skills by hand, with suggestions of known skills or their own value.
-- **FR-016**: A profile MUST have at most 30 skills of 1 to 40 characters, unique regardless of letter case and spacing,
+- **FR-016**: A profile MUST have at most 100 skills of 1 to 40 characters, unique regardless of letter case and spacing,
   in the order the student sees, without levels. Both the form and the server MUST check this.
 - **FR-017**: Saving MUST be all-or-nothing and MUST be refused when based on an outdated view.
 - **FR-018**: Changing skills MUST NOT conflict with an open profile form, and the reverse.

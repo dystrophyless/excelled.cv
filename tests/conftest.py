@@ -13,6 +13,7 @@ if TEST_DATABASE_URL:
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
 os.environ.setdefault("RESEND_API_KEY", "re_test_key")
 os.environ["SCALEDOWN_API_KEY"] = ""
+os.environ["OPENROUTER_API_KEY"] = ""
 os.environ["FRONTEND_ORIGIN"] = "http://localhost:5173"
 os.environ["ENVIRONMENT"] = "development"  # plain-HTTP test client: no Secure cookie flag
 
@@ -26,6 +27,7 @@ from src.config import settings  # noqa: E402
 from src.database import Base, SessionMaker, async_engine  # noqa: E402
 from src.main import app  # noqa: E402
 from src.cv import models as cv_models  # noqa: F401, E402
+from src.profile_analysis import models as profile_analysis_models  # noqa: F401, E402
 from src.profiles import models as profile_models  # noqa: F401, E402
 from src.skills import models as skill_models  # noqa: F401, E402
 from src.student_skills import models as student_skill_models  # noqa: F401, E402

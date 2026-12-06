@@ -229,16 +229,17 @@ export const EMPTY_COMPANY: CompanyValues = { name: "", industry: "", size: "", 
 
 /* ── Limits and validation (R6) ──────────────────────────── */
 
+/** The one place for the text limits; the API's schemas must match (T035: About 2000, project description 1500). */
 export const LIMITS = {
   fullName: 80,
   university: 120,
   major: 120,
-  about: 1000,
+  about: 2000,
   companyName: 120,
   website: 200,
   description: 1000,
   projectTitle: 80,
-  projectDescription: 300,
+  projectDescription: 1500,
   language: 40,
   phone: 20,
   telegram: 33,
@@ -454,6 +455,12 @@ export function formatDate(iso: string) {
 
 /** The website as typed or stored, shown without the scheme: "https://kaspi.kz/" → "kaspi.kz" */
 export const displayWebsite = (url: string) => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+
+/** Visible label of a project link: host + path, without scheme, query, fragment or a trailing slash (the href stays as stored). */
+export const projectLinkLabel = (url: string) => {
+  const bare = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+  return bare || displayWebsite(url);
+};
 
 /** Exact strings of the toasts (ui-spec § copy). */
 export const PROFILE_TOASTS = {

@@ -75,7 +75,7 @@ export function DocumentHero({ running, serverNow }: { running: Running | null; 
               <span className={styles.mark}>{sent ? <span className={styles.dot} /> : null}</span>
               <span className={styles.text}>
                 {sent ? "Sent to the AI service, reading your CV" : "Read your CV"}
-                {sent && <span className={styles.note}>This takes up to a minute.</span>}
+                {sent && <span className={styles.note}>This can take up to 3 minutes.</span>}
               </span>
             </li>
           </ol>

@@ -44,12 +44,13 @@ e.g. `s1_10`) with labels in `src/catalog/enums.py`; `/api/catalog` adds `indust
 **Decision** (updated in design round 13, owner): full name 2–80; university 2–120; degree from the Kazakhstan levels
 (college, bachelor, master, doctoral, residency) with a year of study 1…max (4/4/2/3/4) or "graduated"; no graduation
 year; GPA optional 0.00–4.00 (the 4-point scale of Kazakhstan's credit system); looking-for fields 0–3 (0 = "I'm not sure yet") from the refined vacancy
-field list and position types 1–3 from the vacancy type list; projects (title 2–80, description ≤ 300, http(s) url) and
+field list and position types 1–3 from the vacancy type list; projects (title 2–80, description ≤ 1500, http(s) url) and
 languages (language 2–40, level native/fluent/intermediate/basic, each language once) up to 10 each; contacts optional
 (phone and WhatsApp 7–20 chars of digits/space/+-(), Telegram 5–32 `[A-Za-z0-9_]` stored without "@", LinkedIn/GitHub/website
-http(s) ≤ 200); city from the existing `City` list or null; about me ≤ 1000; company
+http(s) ≤ 200); city from the existing `City` list or null; about me ≤ 2000; company
 name 2–120; website ≤ 200 and `http://` or `https://` with a host (a bare `kaspi.kz` is accepted and stored with
-`https://` added); description ≤ 1000. Strings are trimmed; empty optional strings become null. Pydantic validation
+`https://` added); description ≤ 1000. **2026-12-01 (008):** Only the two student text limits increased. Strings are trimmed; empty
+optional strings become null; interior LF/CRLF are preserved in student About and project descriptions. Pydantic validation
 returns 422 with the field location; the SPA mirrors the rules for instant feedback and maps 422 locations to fields.
 **Rationale**: the backlog asks for validation of "invalid academic data"; ranges allow last year's graduates.
 

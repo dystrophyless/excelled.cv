@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { meKey, type Account } from "@/features/auth/api";
 import { useAccountId } from "@/features/auth/hooks";
+import { dropAnalysis } from "@/features/profile-analysis/api";
 import { ApiError } from "@/lib/api";
 import {
   companyProfileKey, createCompany, createStudent, getCompany, getStudent, profileCatalog, profileCatalogKey, studentProfileKey,
@@ -69,7 +70,10 @@ export function useUpdateStudentProfile() {
   const accountId = useAccountId();
   return useMutation({
     mutationFn: ({ values, version }: { values: StudentValues; version: number }) => updateStudent(values, version),
-    onSuccess: (profile) => queryClient.setQueryData(studentProfileKey(accountId), profile),
+    onSuccess: (profile) => {
+      queryClient.setQueryData(studentProfileKey(accountId), profile);
+      dropAnalysis(queryClient, accountId); // 008: completeness may have changed
+    },
   });
 }
 

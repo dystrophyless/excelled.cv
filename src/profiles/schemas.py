@@ -121,7 +121,7 @@ class Contacts(BaseModel):
 
 class ProjectIn(BaseModel):
     title: Required(2, 80)
-    description: Optional(300) = None
+    description: Optional(1500) = None
     url: Url = None
 
 
@@ -143,7 +143,7 @@ class StudentProfileIn(BaseModel):
     ] = Field(default_factory=list)
     position_types: Annotated[list[VacancyType], Field(min_length=1, max_length=4), AfterValidator(_distinct)]
     city: City | None = None
-    about: Optional(1000) = None
+    about: Optional(2000) = None
     contacts: Contacts = Field(default_factory=Contacts)
     projects: list[ProjectIn] = Field(default_factory=list, max_length=10)
     languages: list[LanguageIn] = Field(default_factory=list, max_length=10)

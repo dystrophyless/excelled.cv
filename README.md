@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.8.0-2f6bff)
+![Version](https://img.shields.io/badge/version-0.9.0-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.9.0** | Profile analysis and AI wording via OpenRouter, with per-field feedback, guided steps, rewrites or templates; 5 analyses per 24 hours |
 | **0.8.0** | CV skills: find skills in the PDF CV, review and save them, or add them by hand; CV uploads are PDF only |
 | **0.7.0** | Student CV: upload, download, replace and remove one private PDF or DOCX |
 | **0.6.0** | Public landing page; the role is chosen explicitly at the start of sign-up |
@@ -34,8 +35,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 | **0.2.0** | Sign up, sign in and password reset for students and employers |
 | **0.1.0** | Design system, reference page templates and the design workflow |
 
-Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): the profile analysis, then
-matching. See [CHANGELOG.md](CHANGELOG.md).
+Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): editing the student profile by section, then matching. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -62,6 +62,12 @@ matching. See [CHANGELOG.md](CHANGELOG.md).
 - Skills can also be added and removed by hand (up to 30, 40 characters each, with suggestions of known skills). My profile shows them.
 - Limits: 5 analyses per rolling 24 hours, CV of at most 10 pages. Password-protected, unreadable or too long PDFs are refused before sending and not counted.
 - Replacing or removing the CV clears its suggestions; saved skills stay.
+
+**Profile analysis** (`specs/008-profile-analysis`)
+- Analysis uses NeuralDeep when configured (`qwen3.6-fp8-noreason` by default); otherwise it uses ScaleDown. NeuralDeep is limited to models hosted in Russia on its own GPUs. CV skill extraction remains on ScaleDown.
+- Feedback includes evidence quoted from the student's own text, issues, reasons and actions; profile steps also include an example rewrite with placeholders. Strengths cite evidence. Old analyses continue to show their title and reason. The advice never asks for work experience, and internal ids and keys are not shown.
+- At least 5 saved skills and 1 project are required; the page lists missing requirements, and an analysis is hidden while either requirement is unmet. Typed contacts, including bare domains, are masked and contact-like demanded skill labels are dropped; names, contacts, links, city and CV are never sent.
+- Limits: notes 120 characters; titles 80; evidence, issues and reasons 220; actions 260; examples 360. Limited to 5 analyses per rolling 24 hours.
 
 **Student opportunities** (`specs/004-student-opportunities`)
 - One list of active internships, vacancies and research opportunities, with a details page for each.
@@ -133,7 +139,15 @@ Open <http://localhost:5173/sign-up>, choose a role and register. The verificati
 | `RESEND_FROM_EMAIL` | sender address (default: Resend's test sender) |
 | `ENVIRONMENT` | `development` allows the session cookie over plain HTTP on localhost; default is `production` |
 | `FRONTEND_ORIGIN` | origin allowed to make state-changing requests (default `http://localhost:5173`) |
-| `SCALEDOWN_API_KEY` | optional; key for the ScaleDown Extract service. Without it, CV analysis is unavailable and skills can still be edited by hand |
+| `SCALEDOWN_API_KEY` | optional; key for ScaleDown CV skill extraction, and for profile analysis only if no NeuralDeep key is set. Both features use `https://api.scaledown.ai/v1`. CV skills can still be edited by hand without this key |
+| `NEURALDEEP_API_KEY` | optional; enables NeuralDeep for profile analysis. Without either provider key, profile analysis is unavailable |
+| `NEURALDEEP_MODEL` | profile analysis model (default `qwen3.6-fp8-noreason`). Only use models served in Russia on NeuralDeep's own GPUs; do not configure models marked “abroad” |
+| `NEURALDEEP_BASE_URL` | NeuralDeep OpenAI-compatible HTTPS API base URL (default `https://api.neuraldeep.tech/v1`) |
+
+NeuralDeep Free supports `qwen3.6-fp8`, `qwen3.6-fp8-noreason`, `qwen3.6-35b-a3b` and `qwen3.6-35b-a3b-noreason`.
+Its limits are 46,112 input tokens per request including the schema, 5 requests/minute, 3 in parallel, 100 per 3 hours
+and 500 per week. Profile analysis caps NeuralDeep requests at 40 KiB and admits at most 3 concurrent runs per process.
+If a provider limit is reached, the run fails without automatic retry or provider failover.
 
 Upgrading from an older checkout: `uv run python -m src.scripts.create_tables` adds new tables and migrates data
 (0.8.0: four skills tables, and **stored DOCX CVs are deleted** because CVs are PDF only — back up first and follow the upgrade order in the [changelog](CHANGELOG.md); 0.7.0: the `student_cvs` table; 0.4.0: profile tables; vacancies with the old "Data" field move to "Data Analytics"; 0.5.0: the "Research" opportunity type; vacancy salaries become monthly amounts with a currency, and an old text salary that is a plain number such as "200 000 ₸" becomes that amount in tenge, other texts stay in the old column and are listed in the output); it is safe to run again. Add

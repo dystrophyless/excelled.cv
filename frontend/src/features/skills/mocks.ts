@@ -12,12 +12,20 @@ export const SAVED_LONG: string[] = [
   "Машинное обучение", "SQL", "Git", "Test-driven development", "Continuous integration and delivery",
 ];
 
-/** Exactly 30: the limit. */
-export const SAVED_30: string[] = [
+/** 30 real names; SAVED_MAX continues them to the limit. */
+const SAVED_BASE: string[] = [
   "Python", "FastAPI", "Django", "Flask", "SQL", "PostgreSQL", "Redis", "Docker", "Kubernetes", "Git",
   "Linux", "Bash", "REST APIs", "GraphQL", "Celery", "RabbitMQ", "Pandas", "NumPy", "Scikit-learn", "Jupyter",
   "Data analysis", "Statistics", "Unit testing", "pytest", "CI/CD", "GitHub Actions", "Agile", "Scrum", "Technical writing", "Public speaking",
 ];
+
+/** Generated names "Skill 31" … up to `total`, after the given list. */
+const filled = (base: string[], total: number): string[] => [
+  ...base, ...Array.from({ length: total - base.length }, (_, i) => `Skill ${base.length + i + 1}`),
+];
+
+/** Exactly 100: the limit. */
+export const SAVED_MAX: string[] = filled(SAVED_BASE, 100);
 
 /** Found in the CV; none of them is in SAVED. */
 export const SUGGESTED: string[] = [
@@ -27,15 +35,16 @@ export const SUGGESTED: string[] = [
 /** A second analysis finds a different set (the prototype alternates). */
 export const SUGGESTED_NEXT: string[] = ["Docker", "Kubernetes", "NumPy", "Statistics", "Scrum", "Bash", "GraphQL", "pytest"];
 
-/** More suggestions than free places when SAVED_24 is saved (24 + 14 > 30). */
-export const SAVED_24: string[] = SAVED_30.slice(0, 24);
+/** More suggestions than free places when SAVED_NEAR_FULL is saved (94 + 14 > 100). */
 export const SUGGESTED_MANY: string[] = [
   "CI/CD", "GitHub Actions", "Agile", "Scrum", "Technical writing", "Public speaking", "MySQL", "MongoDB", "Terraform", "Airflow", "Spark",
   "Tableau", "Matplotlib", "Selenium",
 ];
+/** 94 saved, none of them in SUGGESTED_MANY: room for 6. */
+export const SAVED_NEAR_FULL: string[] = filled(SAVED_BASE.filter((x) => !SUGGESTED_MANY.includes(x)), 94);
 
-/** Exactly 30, all long (30 to 40 characters): the list scrolls inside its card. */
-export const SAVED_30_LONG: string[] = [
+/** 30 long names (30 to 40 characters), continued to 100: the list scrolls inside its card. */
+const LONG_BASE: string[] = [
   "Distributed systems reliability", "Large language model fine-tuning", "Natural language processing in Kazakh", "Test-driven development practice",
   "Continuous integration and delivery", "Relational database schema design", "Data pipeline orchestration", "Cloud infrastructure cost control",
   "Machine learning model evaluation", "REST and GraphQL API design", "Container orchestration with Kubernetes", "Technical documentation writing",
@@ -44,6 +53,9 @@ export const SAVED_30_LONG: string[] = [
   "Feature engineering for tabular data", "Dashboard design for analytics", "Browser automation testing", "Agile sprint planning and retrospectives",
   "Unix shell scripting and tooling", "Version control branching strategies", "Observability, logging and tracing", "Асинхронное программирование на Python",
   "Анализ требований и документация", "Public speaking and presentations",
+];
+export const SAVED_MAX_LONG: string[] = [
+  ...LONG_BASE, ...Array.from({ length: 100 - LONG_BASE.length }, (_, i) => `Long skill name for the scroll check ${LONG_BASE.length + i + 1}`),
 ];
 
 /** 28 suggestions: more than the panel shows at once (it scrolls inside). */

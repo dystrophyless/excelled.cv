@@ -94,7 +94,7 @@ async def test_nul_characters_are_removed_and_a_name_of_only_nul_is_empty(client
 
 @pytest.mark.parametrize(("names", "reason"), [
     ([""], "empty"), (["Rust", "  "], "empty"), (["x" * 41], "too_long"),
-    (["Rust", "RUST"], "duplicate"), ([str(i) for i in range(31)], "too_many"),
+    (["Rust", "RUST"], "duplicate"), ([str(i) for i in range(101)], "malformed"),
 ])
 async def test_each_invalid_name_refuses_everything(client, student_with_profile, names, reason):
     account = student_with_profile
@@ -244,3 +244,62 @@ async def test_profile_edit_and_skills_save_in_either_order(client, student_with
     assert again.status_code == 200
     assert (await state(client, account))["skills"] == ["Rust"]
     assert (await put(client, account, body(["Go"], skills_version=2))).status_code == 200
+
+
+@pytest.mark.parametrize(('keep', 'draft_version', 'names', 'remaining', 'version'), [
+    (False, 2, ['Own'], [], 3),
+    (False, 1, ['sql', 'Own'], ['Rust'], 3),
+    (True, 2, ['sql', 'Own'], ['Rust'], 3),
+    (True, 2, ['Own'], ['Rust', 'SQL'], 2),
+])
+async def test_keep_suggestions_save_policy(
+    client, student_with_profile, cv_id, db, keep, draft_version, names, remaining, version,
+):
+    account = student_with_profile
+    await add_suggestions(db, account, cv_id, ['Rust', 'SQL'])
+    payload = body(names, suggestions_version=draft_version) | {'keep_suggestions': keep}
+    response = await put(client, account, payload)
+    assert response.status_code == 200, response.text
+    saved = response.json()
+    assert saved['skills'] == names and saved['skills_version'] == 2
+    assert saved['suggestions'] == remaining and saved['suggestions_version'] == version
+
+
+async def test_keep_suggestions_preserves_suggestions_arriving_during_edit(client, student_with_profile, cv_id, runner):
+    service, _ = runner
+    service.checker = no_check
+    service.transport = httpx.MockTransport(lambda _: answer('Python', 'SQL'))
+    account = student_with_profile
+    draft = await state(client, account)
+    assert draft['suggestions'] == []
+    assert (await start(client, account, cv_id)).status_code == 202
+    await settle(service)
+    current = await state(client, account)
+    assert current['suggestions'] == ['Python', 'SQL']
+    payload = body(['python'], draft['skills_version'], draft['suggestions_version']) | {'keep_suggestions': True}
+    response = await put(client, account, payload)
+    assert response.status_code == 200, response.text
+    assert response.json()['suggestions'] == ['SQL']
+    assert response.json()['suggestions_version'] == current['suggestions_version'] + 1
+
+
+@pytest.mark.parametrize('value', ['true', 1, None])
+async def test_keep_suggestions_requires_a_json_boolean(client, student_with_profile, value):
+    response = await put(client, student_with_profile, body(['Rust']) | {'keep_suggestions': value})
+    assert error(response, 422, 'skills_invalid')['reason'] == 'malformed'
+
+
+async def test_keep_suggestions_does_not_bypass_save_guards(client, student_with_profile, cv_id, db):
+    account = student_with_profile
+    await add_suggestions(db, account, cv_id, ['Rust'])
+    names = [f'Skill {i}' for i in range(100)]
+    flags = {'keep_suggestions': True}
+    response = await put(client, account, body(names, suggestions_version=2) | flags)
+    assert response.status_code == 200, response.text
+    assert response.json()['skills'] == names
+    error(await put(client, account, body(['Rust'], suggestions_version=2) | flags), 409, 'skills_changed')
+    too_many = await put(client, account, body(names + ['Rust'], 2, 2) | flags)
+    assert error(too_many, 422, 'skills_invalid')['reason'] == 'malformed'
+    current = await state(client, account)
+    assert current['skills'] == names and current['skills_version'] == 2
+    assert current['suggestions'] == ['Rust'] and current['suggestions_version'] == 2

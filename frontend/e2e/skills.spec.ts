@@ -4,6 +4,7 @@ import { account, mockSignOut, signedInAs as signedIn } from "./support/auth-api
 import { mockProfileCatalog, mockStudentProfile, studentProfileFixture } from "./support/profiles-api";
 import { cvFixture, cvServer } from "./support/cv-api";
 import { mockOpportunities } from "./support/opportunities-api";
+import { stateFixture as analysisState } from "./support/profile-analysis-api";
 import { skillsServer, skillsCvFixture, stateFixture, T0, type ApiOutcome, type ApiSkillsState } from "./support/skills-api";
 
 /*
@@ -87,11 +88,13 @@ test.describe("states of the page", () => {
     await expect(page).toHaveURL(/\/app\/profile$/);
   });
 
-  test("a CV and no suggestions: the file, the notice beside Find skills, saved skills as chips", async ({ page }) => {
+  test("a CV and no suggestions: no CV file line, the notice beside Find skills, saved skills as chips", async ({ page }) => {
     const errors = trackConsoleErrors(page);
     await open(page, { skills: ["Python", "SQL"] });
-    await expect(page.getByTestId("skills-file")).toContainText("Maya_Akhmetova_CV.pdf");
-    await expect(page.getByTestId("skills-file")).toContainText("PDF · 482 KB · Uploaded 25 Nov 2026");
+    // aside density (2026-11-30): the panel names no file, size or date; the CV lives on My profile
+    await expect(page.getByTestId("skills-find")).not.toContainText("Maya_Akhmetova_CV.pdf");
+    await expect(page.getByTestId("skills-find")).not.toContainText("482 KB");
+    await expect(page.getByTestId("skills-file")).toHaveCount(0);
     await expect(page.getByTestId("skills-how")).toContainText("Choose which skills to keep. Nothing is added to your profile until you save.");
     await expect(page.getByTestId("skills-notice")).toHaveText(
       "Your CV will be sent to an external AI service to find your skills. By selecting Find skills, you agree.",
@@ -105,10 +108,14 @@ test.describe("states of the page", () => {
     expect(errors).toEqual([]);
   });
 
-  test("suggestions waiting: Found in your CV with Not saved chips; Search again is folded; saved skills stay saved", async ({ page }) => {
+  test("suggestions waiting: one head row with the count and both actions; Search again is folded; saved skills stay saved", async ({ page }) => {
     await open(page, { skills: ["Python"], suggestions: SUGGESTED });
-    await expect(page.getByRole("heading", { name: "Found in your CV" })).toBeVisible();
-    await expect(page.getByTestId("skills-suggestions")).toContainText("Not saved");
+    // aside density: no "Found in your CV" heading, no "Not saved" tag, no hint; the panel is titled "From your CV"
+    await expect(page.getByRole("heading", { name: "From your CV" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Found in your CV" })).toHaveCount(0);
+    await expect(page.getByTestId("skills-suggestions")).not.toContainText("Not saved");
+    await expect(page.getByTestId("skills-suggestions").getByRole("button", { name: "Select all" })).toBeVisible();
+    await expect(page.getByTestId("skills-suggestions").getByRole("button", { name: "Dismiss all" })).toBeVisible();
     for (const name of SUGGESTED) await expect(page.getByRole("button", { name: `Add ${name}`, exact: true })).toBeVisible();
     await expect(page.getByTestId("skills-picked-count")).toHaveText("0 of 5 in your list");
     await expect(page.getByTestId("skills-list").getByRole("listitem")).toHaveCount(1); // nothing preselected
@@ -176,7 +183,7 @@ test.describe("find skills", () => {
 
     server.markSent();
     await expect(page.getByTestId("skills-waiting")).toContainText("Sent to the AI service, reading your CV");
-    await expect(page.getByTestId("skills-waiting")).toContainText("This takes up to a minute.");
+    await expect(page.getByTestId("skills-waiting")).toContainText("This can take up to 3 minutes.");
 
     // the list stays usable meanwhile
     await page.getByRole("combobox", { name: "Add a skill" }).fill("Rust");
@@ -236,7 +243,7 @@ test.describe("find skills", () => {
     server.elsewhere({ cv: skillsCvFixture({ id: "cv-2", file_name: "Maya_Akhmetova_CV_2026.pdf" }) });
     server.failStart("cv-changed");
     await find(page).click();
-    await expect(page.getByTestId("skills-file")).toContainText("Maya_Akhmetova_CV_2026.pdf");
+    await expect(page.getByTestId("skills-file")).toHaveCount(0); // the panel names no file
     await expect(page.getByTestId("skills-waiting")).toHaveCount(0);
     await expect(find(page)).toBeEnabled();
   });
@@ -295,7 +302,7 @@ test.describe("outcomes", () => {
       const alert = page.getByTestId("skills-outcome");
       await expect(alert).toHaveAttribute("data-outcome", c.outcome);
       await expect(alert).toContainText(c.title);
-      await expect(page.getByTestId("skills-file")).toContainText("Maya_Akhmetova_CV.pdf");
+      await expect(page.getByTestId("skills-file")).toHaveCount(0); // the outcome says "Your CV", no file name
       await expect(page.getByTestId("skills-list")).toContainText("Python");
       await expect(page.getByTestId("skills-how")).toHaveCount(0); // the document is not shown with an outcome
       if (c.foot === "replace") {
@@ -459,7 +466,7 @@ async function addByHand(page: Page, name: string) {
   await page.keyboard.press("Enter");
 }
 
-const THIRTY = Array.from({ length: 30 }, (_, i) => `Skill ${i + 1}`);
+const FULL = Array.from({ length: 100 }, (_, i) => `Skill ${i + 1}`);
 
 test.describe("US2 review", () => {
   test("pick two suggestions: unsaved chips, counts, Save stores saved + picked in order and clears the suggestions; a reload keeps them", async ({ page }) => {
@@ -516,15 +523,15 @@ test.describe("US2 review", () => {
 
   test("not enough room: Add n takes exactly the free places, the count says the list is full, focus goes to it", async ({ page }) => {
     const more = ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"];
-    await open(page, { skills: THIRTY.slice(0, 24), suggestions: more });
+    await open(page, { skills: FULL.slice(0, 94), suggestions: more });
     await expect(page.getByTestId("skills-picked-count")).toHaveText("0 of 8 in your list · room for 6 more");
     await page.getByRole("button", { name: "Add 6" }).click();
-    await expect(chips(page)).toHaveCount(30);
+    await expect(chips(page)).toHaveCount(100);
     await expect(page.getByTestId("skills-picked-count")).toHaveText("6 of 8 in your list · list full");
     await expect(page.getByTestId("skills-picked-count")).toBeFocused();
     await expect(field(page)).toBeDisabled();
     await expect(page.getByRole("button", { name: "Add A7" })).toBeDisabled();
-    await expect(card(page)).toContainText("You have 30 skills, the most a profile can hold. Remove one to add another.");
+    await expect(card(page)).toContainText("You have 100 skills, the most a profile can hold. Remove one to add another.");
   });
 
   test("a failed save keeps the draft and the choices; a retry saves them", async ({ page }) => {
@@ -810,10 +817,10 @@ test.describe("US2 the field", () => {
     await expect(card(page)).toContainText("This name has 41.");
   });
 
-  test("at 30 skills the field is disabled with its hint; removing one enables it", async ({ page }) => {
-    await open(page, { skills: THIRTY });
+  test("at 100 skills the field is disabled with its hint; removing one enables it", async ({ page }) => {
+    await open(page, { skills: FULL });
     await expect(field(page)).toBeDisabled();
-    await expect(card(page)).toContainText("You have 30 skills, the most a profile can hold. Remove one to add another.");
+    await expect(card(page)).toContainText("You have 100 skills, the most a profile can hold. Remove one to add another.");
     await page.getByRole("button", { name: "Remove Skill 30" }).click();
     await expect(field(page)).toBeEnabled();
   });
@@ -945,24 +952,24 @@ test.describe("US3 by hand, without a CV", () => {
     await expect(page.getByTestId("skills-empty")).toHaveText("No skills yet. Type one above.");
   });
 
-  test("30 skills typed one by one: the thirtieth disables the field, Save stores all 30, a reload shows them", async ({ page }) => {
+  test("100 skills typed one by one: the hundredth disables the field, Save stores all 100, a reload shows them", async ({ page }) => {
     const server = await open(page, { cv: null });
-    for (const name of THIRTY) await addByHand(page, name);
-    await expect(chips(page)).toHaveCount(30);
+    for (const name of FULL) await addByHand(page, name);
+    await expect(chips(page)).toHaveCount(100);
     await expect(field(page)).toBeDisabled();
     await expect(page.getByTestId("skills-count")).toBeFocused();
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(toast(page)).toContainText("Skills saved");
-    expect(server.puts[0].skills).toEqual(THIRTY);
+    expect(server.puts[0].skills).toEqual(FULL);
     await page.reload();
-    await expect(chips(page)).toHaveCount(30);
+    await expect(chips(page)).toHaveCount(100);
     await expect(field(page)).toBeDisabled();
   });
 
   for (const [reason, name, text] of [
     ["duplicate", "Python", "Python is already in your list."],
     ["too_long", "x".repeat(41), "Use 40 characters or fewer. This name has 41."],
-    ["too_many", "Rust", "A profile holds up to 30 skills. Remove one to add another."],
+    ["too_many", "Rust", "A profile holds up to 100 skills. Remove one to add another."],
     ["empty", "", "Enter a skill name."],
   ] as const) {
     test(`the server refuses a save with ${reason}: the message under the field, the draft stays, nothing is stored`, async ({ page }) => {
@@ -1151,7 +1158,8 @@ test.describe("session and account", () => {
 
     await page.goto("/app/profile/skills");
     await expect(page.getByTestId("skills-list")).toContainText("Python-A-Only");
-    await expect(page.getByTestId("skills-file")).toContainText("A_private_CV.pdf");
+    await expect(page.getByTestId("skills-find")).not.toContainText("A_private_CV.pdf"); // no file name in the panel
+    await expect(page.getByTestId("skills-card")).toBeVisible();
 
     await page.getByTestId("account-menu").click();
     await page.getByRole("menuitem", { name: /log out|sign out/i }).click();
@@ -1369,6 +1377,9 @@ test.describe("the account changes on the same tab", () => {
       if (expired) return r.fulfill(json({ detail: { code: "not_signed_in", message: "x" } }, 401));
       return r.fulfill(json(stateFixture({ skills: ["Python-A-Only"], cv: skillsCvFixture({ file_name: "A_private_CV.pdf" }) })));
     });
+    // 008: My profile also reads the profile analysis of whoever is signed in (the entry's target)
+    await page.route(/\/api\/student\/profile-analysis(\?.*)?$/, (r) =>
+      r.fulfill(json(analysisState({ account_id: current?.id ?? 0, complete: false, skills_count: 0, fields: [] }))));
 
     await page.goto("/app/profile");
     await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");

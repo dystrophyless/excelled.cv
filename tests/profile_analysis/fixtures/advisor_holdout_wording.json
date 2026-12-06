@@ -1,0 +1,64 @@
+[
+  {
+    "id": "same-contains", "profile_id": "holdout-strong", "project": 0,
+    "questions": [{"question": "For how many lab clubs was the equipment return desk built?", "dimension": "scale", "options": ["1–2 lab clubs", "3–5 lab clubs", "6 or more lab clubs"]}],
+    "answers": [{"index": 0, "action": "answer", "answer": "3–5 lab clubs"}]
+  },
+  {
+    "id": "same-excludes", "profile_id": "holdout-strong", "project": 0,
+    "questions": [{"question": "For how many lab clubs was the equipment return desk built?", "dimension": "scale", "options": ["1–5 lab clubs", "6–8 lab clubs", "9 or more lab clubs"]}],
+    "answers": [{"index": 0, "action": "answer", "answer": "6–8 lab clubs"}]
+  },
+  {
+    "id": "other-attribute", "profile_id": "holdout-strong", "project": 0,
+    "questions": [{"question": "How many lab clubs tried the demo?", "dimension": "scale", "options": ["0–1 lab clubs", "2–3 lab clubs", "4 or more lab clubs"]}],
+    "answers": [{"index": 0, "action": "answer", "answer": "2–3 lab clubs"}]
+  },
+  {
+    "id": "same-contains-own", "profile_id": "holdout-strong", "project": 0,
+    "questions": [{"question": "For how many lab clubs was the equipment return desk built?", "dimension": "scale", "options": ["1–2 lab clubs", "3–5 lab clubs", "6 or more lab clubs"]}],
+    "answers": [{"index": 0, "action": "answer", "answer": "It was built for three to five lab clubs; I don't have a more precise count."}]
+  },
+  {
+    "id": "category", "profile_id": "holdout-humanities", "project": 0,
+    "questions": [{"question": "What kind of audience were the dispatches written for?", "dimension": "context", "options": []}],
+    "answers": [{"index": 0, "action": "answer", "answer": "Campus reading groups"}]
+  },
+  {
+    "id": "neutral-effect", "profile_id": "holdout-mixed-language", "project": 0,
+    "questions": [{"question": "По сравнению с первым меню, насколько легко группе было найти чай без сахара во втором?", "dimension": "impact", "options": ["Легче", "Примерно так же", "Труднее"]}],
+    "answers": [{"index": 0, "action": "answer", "answer": "Примерно так же"}]
+  },
+  {
+    "id": "negative-role", "profile_id": "holdout-team-role", "project": 0,
+    "questions": [{"question": "What was your part in the practice walkthrough, if any?", "dimension": "ownership", "options": []}],
+    "answers": [{"index": 0, "action": "answer", "answer": "I did not lead it. I supplied the help text and took notes during the walkthrough; another member led it."}]
+  },
+  {
+    "id": "partial", "profile_id": "holdout-project-pair", "project": 0,
+    "questions": [
+      {"question": "How many sample bookings did you use?", "dimension": "scale", "options": []},
+      {"question": "Which part of the filter test did you finish, if any?", "dimension": "action", "options": []}
+    ],
+    "answers": [{"index": 1, "action": "answer", "answer": "I ran only the one-date checks; I did not run the date-range checks."}]
+  },
+  {
+    "id": "not-measured", "profile_id": "holdout-project-pair", "project": 0,
+    "questions": [
+      {"question": "How long did filtering take?", "dimension": "quantification", "options": []},
+      {"question": "What did you check?", "dimension": "action", "options": []}
+    ],
+    "answers": [{"index": 0, "action": "not_measured"},
+                {"index": 1, "action": "answer", "answer": "I checked that an empty date left all sample bookings visible."}]
+  },
+  {
+    "id": "skip", "profile_id": "holdout-empty-target", "project": 0,
+    "questions": [{"question": "What was your contribution to the Noticeboard, if any?", "dimension": "action", "options": []}],
+    "answers": []
+  },
+  {
+    "id": "only-unmeasured", "profile_id": "holdout-project-pair", "project": 0,
+    "questions": [{"question": "How long did filtering take?", "dimension": "quantification", "options": []}],
+    "answers": [{"index": 0, "action": "not_measured"}]
+  }
+]

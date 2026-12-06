@@ -132,6 +132,8 @@ shown and the stored value is unchanged.
   - extras (optional, added on the profile page): projects (title, short description, optional link; up to 10),
     languages (language + level: Native, Fluent, Intermediate, Basic; up to 10, each language once) and contacts
     (phone, WhatsApp, Telegram, LinkedIn, GitHub, personal website; the sign-in email is already known).
+  **2026-12-01 (008):** Optional student About allows up to 2000 characters; an optional project description allows
+  up to 1500. Both preserve interior line breaks. The company description limit is unchanged.
   The expected graduation year is not asked: the owner chose year of study as the more useful fact for employers
   (design round 13); the two together were confusing.
 - **FR-003**: The year of study MUST fit the degree: College 1–4, Bachelor's 1–4, Master's

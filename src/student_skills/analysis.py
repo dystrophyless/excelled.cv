@@ -24,7 +24,7 @@ from src.student_skills.names import filter_suggestions, normalize
 from src.student_skills.pdf_check import check_pdf
 
 _LOG = logging.getLogger(__name__)
-_DEADLINE = timedelta(seconds=60)
+_DEADLINE = timedelta(seconds=180)
 _FINISH_MARGIN = timedelta(seconds=3)
 
 

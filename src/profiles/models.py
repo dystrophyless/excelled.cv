@@ -96,7 +96,7 @@ class StudentProject(Base):
     profile_id: Mapped[int] = mapped_column(ForeignKey("student_profiles.id", ondelete="CASCADE"), index=True)
     position: Mapped[int] = mapped_column(SmallInteger)
     title: Mapped[str] = mapped_column(String(80))
-    description: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(1500), nullable=True)
     url: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 

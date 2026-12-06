@@ -45,6 +45,10 @@ errors are FastAPI's 422 list with `loc` = `["body", "<field>"]`. State-changing
 `StudentProfile`: the same + `version`, `created_at`, `updated_at` (UTC, `Z`). `projects` and `languages` are whole lists:
 every POST/PUT replaces them (order = array order). Onboarding sends `[]` and empty contacts.
 
+**2026-12-01 (008):** After trimming outer whitespace, `about` accepts up to 2000 characters and each
+`projects[].description` up to 1500. Interior LF and CRLF are returned unchanged by save and read.
+Company `description` still accepts up to 1000 characters.
+
 Validation codes in the 422 body come from pydantic (`loc` e.g. `["body", "study_year"]`,
 `["body", "projects", 0, "url"]`); cross-field rules raise `value_error` on the field they concern:
 `study_year` out of range for the degree, `study_year` given with `graduated: true` (or missing without it),

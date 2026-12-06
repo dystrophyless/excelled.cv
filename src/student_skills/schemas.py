@@ -23,6 +23,7 @@ class SaveSkillsIn(BaseModel):
     skills_version: StrictInt
     suggestions_version: StrictInt
     skills: Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=100)]
+    keep_suggestions: bool = False
 
 
 class CvOut(BaseModel):

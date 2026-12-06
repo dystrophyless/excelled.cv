@@ -15,6 +15,8 @@ from src.catalog.router import router as catalog_router
 from src.config import settings
 from src.cv.router import router as cv_router
 from src.opportunities.router import router as opportunities_router
+from src.profile_analysis.router import router as profile_analysis_router
+from src.profile_analysis.service import ProfileAnalysisService
 from src.profiles.router import router as profiles_router
 from src.database import async_engine
 from src.skills.router import router as skills_router
@@ -24,7 +26,7 @@ from src.users.router import router as users_router
 from src.vacancies.router import router as vacancies_router
 
 STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-STUDENT_SKILLS_BASE = "/api/student/skills"
+PRIVATE_BASES = ("/api/student/skills", "/api/student/profile-analysis")
 
 
 @asynccontextmanager
@@ -33,24 +35,25 @@ async def lifespan(application: FastAPI):
         yield
     finally:
         # Analysis tasks use the engine: cancel and await them before it is disposed (007 research R4).
-        await application.state.skill_analysis.shutdown()
+        await asyncio.gather(application.state.skill_analysis.shutdown(), application.state.profile_analysis.shutdown())
         await async_engine.dispose()
 
 
 app = FastAPI(lifespan=lifespan)
 # Created at import so that clients which skip the lifespan (tests) also have it.
 app.state.skill_analysis = AnalysisService()
+app.state.profile_analysis = ProfileAnalysisService()
 
 
-def _is_student_skills(path: str) -> bool:
-    return path == STUDENT_SKILLS_BASE or path.startswith(STUDENT_SKILLS_BASE + "/")
+def _is_private(path: str) -> bool:
+    return any(path == base or path.startswith(base + "/") for base in PRIVATE_BASES)
 
 
 @app.exception_handler(Exception)
 async def server_error(request: Request, _: Exception):
-    # Same body as Starlette's default; only adds no-store under the skills base. The error is still logged.
+    # Same body as Starlette's default; only adds no-store on private feature routes. The error is still logged.
     response = PlainTextResponse("Internal Server Error", status_code=500)
-    if _is_student_skills(request.url.path):
+    if _is_private(request.url.path):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -89,8 +92,8 @@ async def check_origin(request: Request, call_next):
     else:
         response = await call_next(request)
 
-    # Private data: no response under the skills base may be stored, whatever produced it (007 contract).
-    if _is_student_skills(request.url.path):
+    # Private data: no response on private feature routes may be stored, whatever produced it (007 contract).
+    if _is_private(request.url.path):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -115,6 +118,7 @@ app.include_router(profiles_router, prefix="/api", tags=["profiles"])
 app.include_router(opportunities_router, prefix="/api", tags=["opportunities"])
 app.include_router(cv_router, prefix="/api", tags=["cv"])
 app.include_router(student_skills_router, prefix="/api", tags=["student skills"])
+app.include_router(profile_analysis_router, prefix="/api", tags=["profile analysis"])
 
 
 @app.get("/")

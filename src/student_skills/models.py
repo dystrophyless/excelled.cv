@@ -12,7 +12,7 @@ from src.database import Base
 
 class StudentSkill(Base):
     __tablename__ = "student_skills"
-    __table_args__ = (CheckConstraint("position BETWEEN 0 AND 29", name="ck_student_skills_position"),)
+    __table_args__ = (CheckConstraint("position BETWEEN 0 AND 99", name="ck_student_skills_position"),)
 
     profile_id: Mapped[int] = mapped_column(ForeignKey("student_profiles.id", ondelete="CASCADE"), primary_key=True)
     key: Mapped[str] = mapped_column(String(80), primary_key=True)  # skill_key(name)

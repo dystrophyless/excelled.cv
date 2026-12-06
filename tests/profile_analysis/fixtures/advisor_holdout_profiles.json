@@ -1,0 +1,91 @@
+[
+  {
+    "id": "holdout-strong",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Computing", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": ["backend"],
+    "skills": ["Python", "Flask", "SQLite", "pytest", "Git", "Docker"],
+    "projects": [{"title": "Equipment return desk", "has_link": true,
+      "description": "I wrote a Flask service that records equipment loans and returns in SQLite. It rejects duplicate returns. I tested missing and duplicate checkout IDs with pytest and used Docker to run the demo on a lab server. It was built for 4 lab clubs."}],
+    "languages": [["English", "fluent"]],
+    "about": "I build small back-end tools for campus groups. For the equipment return desk, I focused on preventing duplicate records and giving clear error messages. I am looking for a back-end internship."
+  },
+  {
+    "id": "holdout-empty-target",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Computing", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": [], "skills": ["Python", "Git", "Figma", "HTML", "CSS"],
+    "projects": [{"title": "Noticeboard", "description": null, "has_link": false}],
+    "languages": [], "about": null
+  },
+  {
+    "id": "holdout-skill-delta",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Information Studies", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": ["data_analytics"], "skills": ["Excel", "Pivot tables", "Data visualisation", "CSV", "Data entry"],
+    "projects": [{"title": "Clothing swap inventory", "has_link": false,
+      "description": "I used OpenRefine to group spelling variants of clothing labels in the practice inventory. I then used Excel pivot tables to count items by the cleaned categories."}],
+    "languages": [], "about": "Looking for a data analytics internship. I like cleaning up messy tables and making simple reports."
+  },
+  {
+    "id": "holdout-team-role",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Media Studies", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": ["frontend", "design"], "skills": ["Figma", "React", "Git", "Copy editing", "HTML"],
+    "projects": [{"title": "Quiet-room finder", "has_link": false,
+      "description": "Our team made a React app to find free rooms. I wrote the help text for the filters and led one practice walkthrough; I did not write the React code. Another team member designed the screens."}],
+    "languages": [], "about": "Working with a club team on clearer information for campus visitors."
+  },
+  {
+    "id": "holdout-project-pair",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Computing", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": ["qa", "frontend"], "skills": ["JavaScript", "HTML", "CSS", "Git", "Manual testing"],
+    "projects": [
+      {"title": "Greenhouse calendar — desktop", "has_link": true,
+       "description": "I tested the desktop calendar's date filter with sample bookings. My teammate built the filter."},
+      {"title": "Greenhouse calendar — mobile", "has_link": false,
+       "description": "I built the mobile calendar's compact list view. My teammate tested it with sample bookings."}
+    ],
+    "languages": [], "about": "I am interested in testing and making small web pages."
+  },
+  {
+    "id": "holdout-humanities",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Comparative Literature", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": ["other"], "skills": ["Copy editing", "Interviewing", "Close reading", "Proofreading", "Transcription"],
+    "projects": [{"title": "An imaginary town in six dispatches", "has_link": false,
+      "description": "For a seminar anthology, I edited six student dispatches. I made a style sheet covering punctuation and place names and applied it to the final drafts."}],
+    "languages": [["English", "fluent"], ["Spanish", "intermediate"]],
+    "about": "I am looking for editorial work, especially editing short pieces for a general audience."
+  },
+  {
+    "id": "holdout-mixed-language",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Visual Communication", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": ["design"], "skills": ["Figma", "Paper prototyping", "Layout", "Typography", "Copy editing"],
+    "projects": [{"title": "Tea kiosk / Киоск чая", "has_link": true,
+      "description": "В Figma собрала два варианта меню для учебного киоска. Попросила одногруппников найти чай без сахара. The group found the label in both versions; I did not time them."}],
+    "languages": [["Russian", "native"], ["English", "intermediate"]], "about": "Ищу стажировку по дизайну интерфейсов. I like making menus easier to read."
+  },
+  {
+    "id": "holdout-period-conflict",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Information Studies", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": ["data_analytics"], "skills": ["Excel", "Charts", "Data entry", "CSV", "Counting"],
+    "projects": [{"title": "Reading-room visits notebook", "has_link": false,
+      "description": "I made a bar chart from the sign-in sheet. Across all of April 2025, the room had exactly 18 visits; this includes repeat visits. The March 2025 total was 12 visits."}],
+    "languages": [],
+    "about": "For my reading-room visits project, the total across all of April 2025 was exactly 24 visits, including repeat visits."
+  },
+  {
+    "id": "holdout-period-change",
+    "university": "Tinsel Basin College",
+    "degree": "bachelor", "major": "Information Studies", "study_year": 2, "graduated": false, "gpa": null,
+    "fields": ["data_analytics"], "skills": ["Excel", "Charts", "Data entry", "CSV", "Counting"],
+    "projects": [{"title": "Reading-room visits notebook", "has_link": true,
+      "description": "I made a bar chart from the sign-in sheet. Across all of April 2025, the room had exactly 18 visits; this includes repeat visits."}],
+    "languages": [],
+    "about": "For my reading-room visits project, the total across all of May 2025 was exactly 24 visits, including repeat visits."
+  }
+]

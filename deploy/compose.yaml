@@ -31,6 +31,8 @@ services:
       FRONTEND_ORIGIN: ${NOVIO_FRONTEND_ORIGIN:?}
       RESEND_API_KEY: ${RESEND_API_KEY:?}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}
+      # The image owns the endpoint order and caps; inject only the key.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/catalog', timeout=3)"]
       interval: 3s
