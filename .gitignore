@@ -1,7 +1,7 @@
 .env
+/local/
 __pycache__/
 .serena/
 .pytest_cache/
-/output/novio-model-compare/history.sqlite3*
-/output/.comparison-history-test/
-/output/novio-model-compare/test-history-*/
+/output/
+/test-results/
