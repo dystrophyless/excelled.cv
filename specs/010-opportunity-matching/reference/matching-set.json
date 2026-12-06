@@ -1,0 +1,105 @@
+{
+  "labelling_rule": "for each live-set student, `best` is the opportunity a careful human reviewer would pick as the one the student should apply to first, judged from the student's profile text, goals, seniority and skills as a whole. It is NOT the highest percent: the percent only counts shared skill names and the field, so the label is written down here, by hand, before any run and is never adjusted to the scores afterwards.",
+  "students": [
+    {
+      "email": "liveset-student-01@fictional.example",
+      "name": "Aigerim Sample",
+      "best_fit": {
+        "key": "backend-python",
+        "title": "Backend Developer Intern (Python)",
+        "company": "Brightfield Systems"
+      },
+      "why": "Python backend with FastAPI and Docker, third-year student seeking an internship."
+    },
+    {
+      "email": "liveset-student-02@fictional.example",
+      "name": "Bekzat Sample",
+      "best_fit": {
+        "key": "backend-java",
+        "title": "Junior Java Backend Developer",
+        "company": "Brightfield Systems"
+      },
+      "why": "Graduated, wants full-time, Java and Spring Boot are the core of the role."
+    },
+    {
+      "email": "liveset-student-03@fictional.example",
+      "name": "Camila Sample",
+      "best_fit": {
+        "key": "react-junior",
+        "title": "Junior React Developer",
+        "company": "Quillmark Studio"
+      },
+      "why": "Graduate who wants a full-time job and has React and TypeScript projects: the junior React role fits, not the frontend internship."
+    },
+    {
+      "email": "liveset-student-04@fictional.example",
+      "name": "Dias Sample",
+      "best_fit": {
+        "key": "android-intern",
+        "title": "Android Developer Intern",
+        "company": "Quillmark Studio"
+      },
+      "why": "Kotlin and Android projects, second year, internship wanted."
+    },
+    {
+      "email": "liveset-student-05@fictional.example",
+      "name": "Elmira Sample",
+      "best_fit": {
+        "key": "data-analyst",
+        "title": "Junior Data Analyst",
+        "company": "Northgate Data Works"
+      },
+      "why": "Dashboard and SQL work, near graduation and open to full-time: the junior analyst role matches her seniority better than a reporting internship."
+    },
+    {
+      "email": "liveset-student-06@fictional.example",
+      "name": "Farhat Sample",
+      "best_fit": {
+        "key": "ml-research",
+        "title": "Machine Learning Research Intern",
+        "company": "Northgate Data Works"
+      },
+      "why": "Master's student with forecasting work, research track."
+    },
+    {
+      "email": "liveset-student-07@fictional.example",
+      "name": "Gulnara Sample",
+      "best_fit": {
+        "key": "data-engineer",
+        "title": "Junior Data Engineer",
+        "company": "Northgate Data Works"
+      },
+      "why": "Airflow, Docker and SQL pipeline project matches the data engineer role almost exactly."
+    },
+    {
+      "email": "liveset-student-08@fictional.example",
+      "name": "Hamza Sample",
+      "best_fit": {
+        "key": "design-intern",
+        "title": "UI/UX Design Intern",
+        "company": "Quillmark Studio"
+      },
+      "why": "Third-year design student seeking an internship; prototype testing is the day-to-day of the design role, a product internship is a side step."
+    },
+    {
+      "email": "liveset-student-09@fictional.example",
+      "name": "Inara Sample",
+      "best_fit": {
+        "key": "qa-intern",
+        "title": "QA Engineer Intern",
+        "company": "Brightfield Systems"
+      },
+      "why": "Manual testing and Selenium experience, internship wanted."
+    },
+    {
+      "email": "liveset-student-10@fictional.example",
+      "name": "Jarkyn Sample",
+      "best_fit": {
+        "key": "product-intern",
+        "title": "Product Management Intern",
+        "company": "Quillmark Studio"
+      },
+      "why": "User interviews and prioritisation are the core of the product intern role."
+    }
+  ]
+}
