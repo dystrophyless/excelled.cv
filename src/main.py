@@ -14,6 +14,8 @@ from src.auth.router import router as auth_router
 from src.catalog.router import router as catalog_router
 from src.config import settings
 from src.cv.router import router as cv_router
+from src.matching.reasons import ReasonService
+from src.matching.router import router as matching_router
 from src.opportunities.router import router as opportunities_router
 from src.profiles.router import router as profiles_router
 from src.database import async_engine
@@ -32,14 +34,16 @@ async def lifespan(application: FastAPI):
     try:
         yield
     finally:
-        # Analysis tasks use the engine: cancel and await them before it is disposed (007 research R4).
+        # Background workers use the engine: cancel and await them before disposing it.
         await application.state.skill_analysis.shutdown()
+        await application.state.match_reasons.shutdown()
         await async_engine.dispose()
 
 
 app = FastAPI(lifespan=lifespan)
 # Created at import so that clients which skip the lifespan (tests) also have it.
 app.state.skill_analysis = AnalysisService()
+app.state.match_reasons = ReasonService()
 
 
 def _is_student_skills(path: str) -> bool:
@@ -113,6 +117,7 @@ app.include_router(skills_router, prefix="/api", tags=["skills"])
 app.include_router(vacancies_router, prefix="/api", tags=["vacancies"])
 app.include_router(profiles_router, prefix="/api", tags=["profiles"])
 app.include_router(opportunities_router, prefix="/api", tags=["opportunities"])
+app.include_router(matching_router, prefix="/api", tags=["matching"])
 app.include_router(cv_router, prefix="/api", tags=["cv"])
 app.include_router(student_skills_router, prefix="/api", tags=["student skills"])
 

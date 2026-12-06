@@ -354,7 +354,11 @@ async def test_an_old_database_without_the_new_columns_is_upgraded(db, employer)
         assert await _stored(db, vacancy_id) == (300000, 300000, "KZT", None)
         assert await _stored(db, other_id) == (None, None, "KZT", "by agreement")
         constraints = (
-            await db.execute(text("SELECT conname FROM pg_constraint WHERE conname LIKE 'ck_vacancies_salary%'"))
+            await db.execute(text(
+                "SELECT conname FROM pg_constraint "
+                "WHERE connamespace = current_schema()::regnamespace "
+                "AND conname LIKE 'ck_vacancies_salary%'"
+            ))
         ).scalars().all()
         await db.rollback()
         assert sorted(constraints) == [
@@ -371,7 +375,8 @@ async def test_an_old_database_without_the_new_columns_is_upgraded(db, employer)
 async def test_a_fresh_database_has_nothing_to_convert(db):
     columns = (
         await db.execute(
-            text("SELECT column_name FROM information_schema.columns WHERE table_name = 'vacancies'")
+            text("SELECT column_name FROM information_schema.columns "
+                 "WHERE table_schema = current_schema() AND table_name = 'vacancies'")
         )
     ).scalars().all()
     await db.rollback()

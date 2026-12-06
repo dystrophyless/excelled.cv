@@ -21,5 +21,12 @@ def test_scaledown_key_is_optional_and_secret(monkeypatch, tmp_path):
     assert Settings(_env_file=None).scaledown_api_key is None
 
 
+def test_openrouter_key_is_optional(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert Settings(_env_file=None).openrouter_api_key == ""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "invented-test-key")
+    assert Settings(_env_file=None).openrouter_api_key == "invented-test-key"
+
+
 def test_database_parameters_are_hidden():
     assert async_engine.sync_engine.hide_parameters is True

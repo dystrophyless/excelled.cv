@@ -4,10 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import event
 
+from src.catalog.enums import VacancyType
 from src.database import async_engine
+from src.opportunities import repository
 from src.vacancies.deadlines import closes_at_for
 from src.vacancies.models import VacancyStatus
 
+from tests.opportunities.test_match import save_skills
 from tests.vacancies.helpers import day
 
 LIST = "/api/student/opportunities"
@@ -18,7 +21,11 @@ NOW = datetime.now(UTC)
 async def fetch(client, account, **params):
     response = await client.get(LIST, params=params, headers=account.headers)
     assert response.status_code == 200, response.text
-    return response.json()
+    body = response.json()
+    for item in body["items"]:
+        assert item["match"]["status"] in {"scored", "not_enough_data", "no_skills"}
+        assert item["match"]["reason"] is None
+    return body
 
 
 def titles(body):
@@ -88,31 +95,43 @@ async def test_changes_by_the_employer_show_on_the_next_read(
 
 
 async def test_newest_first_with_a_stable_order(client, student_with_profile, employer, make_vacancy):
+    await save_skills(client, student_with_profile, ["Python"])
     same = NOW - timedelta(days=2)
-    await make_vacancy(employer, title="First", status=S.open, published_at=same)
+    await make_vacancy(employer, title="First", status=S.open, published_at=same, required=["Python"])
     await make_vacancy(employer, title="Second", status=S.open, published_at=same)
-    await make_vacancy(employer, title="Fresh", status=S.open, published_at=NOW)
-    assert titles(await fetch(client, student_with_profile)) == ["Fresh", "Second", "First"]
+    await make_vacancy(employer, title="Fresh", status=S.open, published_at=NOW, required=["Docker"])
+    body = await fetch(client, student_with_profile)
+    assert titles(body) == ["Fresh", "Second", "First"]
+    assert [item["match"]["percent"] for item in body["items"]] == [10, 55, 100]
 
 
 async def test_closing_soonest_first(client, student_with_profile, employer, make_vacancy):
-    await make_vacancy(employer, title="Later", status=S.open, apply_by=day(20))
+    await save_skills(client, student_with_profile, ["Python"])
+    await make_vacancy(employer, title="Later", status=S.open, apply_by=day(20), required=["Python"])
     await make_vacancy(employer, title="Soon A", status=S.open, apply_by=day(2))
-    await make_vacancy(employer, title="Soon B", status=S.open, apply_by=day(2))
-    assert titles(await fetch(client, student_with_profile, sort="closing")) == ["Soon B", "Soon A", "Later"]
+    await make_vacancy(employer, title="Soon B", status=S.open, apply_by=day(2), required=["Docker"])
+    body = await fetch(client, student_with_profile, sort="closing")
+    assert titles(body) == ["Soon B", "Soon A", "Later"]
+    assert [item["match"]["percent"] for item in body["items"]] == [10, 55, 100]
 
 
 async def test_pages_of_ten_never_repeat_or_skip(client, student_with_profile, employer, make_vacancy):
+    await save_skills(client, student_with_profile, ["Python"])
     same = NOW - timedelta(days=1)
     for n in range(23):
-        await make_vacancy(employer, title=f"Job {n}", status=S.open, published_at=same)
+        await make_vacancy(
+            employer, title=f"Job {n}", status=S.open, published_at=same, required=["Python"] if n % 2 else [],
+        )
+    await make_vacancy(employer, title="Research assistant", status=S.open)
+    await make_vacancy(employer, title="Research Job", status=S.open, type=VacancyType.research)
 
-    pages = [await fetch(client, student_with_profile, page=n) for n in (1, 2, 3)]
+    pages = [await fetch(client, student_with_profile, q="Job", type="internship", page=n) for n in (1, 2, 3)]
     assert [len(p["items"]) for p in pages] == [10, 10, 3]
     assert {p["total"] for p in pages} == {23}
     assert {p["page_size"] for p in pages} == {10}
-    ids = [item["id"] for p in pages for item in p["items"]]
-    assert len(set(ids)) == 23
+    items = [item for page in pages for item in page["items"]]
+    assert [item["title"] for item in items] == [f"Job {n}" for n in reversed(range(23))]
+    assert [item["match"]["status"] for item in items] == ["not_enough_data", "scored"] * 11 + ["not_enough_data"]
 
 
 async def test_a_page_beyond_the_last_is_the_last(client, student_with_profile, employer, make_vacancy):
@@ -134,24 +153,41 @@ async def test_the_empty_list(client, student_with_profile):
 
 
 async def test_the_number_of_queries_does_not_grow_with_the_items(
-    client, student_with_profile, employer, make_vacancy
+    client, student_with_profile, employer, make_vacancy, monkeypatch,
 ):
+    account = student_with_profile
+    saved = await client.put(
+        "/api/student/skills", headers=account.headers,
+        json={"account_id": account.id, "skills": ["Python"], "skills_version": 1, "suggestions_version": 1},
+    )
+    assert saved.status_code == 200
     statements: list[str] = []
+    scored = []
+    original_score = repository.score
+
+    def record_score(*args):
+        scored.append(1)
+        return original_score(*args)
+
+    monkeypatch.setattr(repository, "score", record_score)
 
     def record(conn, cursor, statement, *args):
         statements.append(statement)
 
-    async def count() -> int:
+    async def count(expected_items: int) -> int:
         statements.clear()
-        await fetch(client, student_with_profile)
+        scored.clear()
+        assert len((await fetch(client, account))["items"]) == expected_items
+        assert len(scored) == expected_items
+        assert sum("JOIN student_skills " in sql for sql in statements) == 1
         return len(statements)
 
     await make_vacancy(employer, status=S.open)
     event.listen(async_engine.sync_engine, "before_cursor_execute", record)
     try:
-        one = await count()
-        for _ in range(8):
+        one = await count(1)
+        for _ in range(10):
             await make_vacancy(employer, status=S.open)
-        assert await count() == one
+        assert await count(10) == one
     finally:
         event.remove(async_engine.sync_engine, "before_cursor_execute", record)

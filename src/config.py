@@ -13,6 +13,7 @@ class Settings(BaseSettings):
 
     database_url: str
 
+    openrouter_api_key: str = ""
     scaledown_api_key: SecretStr | None = None
 
     @field_validator("scaledown_api_key", mode="before")

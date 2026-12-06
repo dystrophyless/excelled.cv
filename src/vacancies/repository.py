@@ -22,22 +22,35 @@ async def get_own(db: AsyncSession, vacancy_id: int, employer_id: int) -> Vacanc
     ).scalar_one_or_none()
 
 
-async def load_skills(db: AsyncSession, vacancy_ids: list[int]) -> dict[int, tuple[list[str], list[str]]]:
-    """vacancy id → (required names, nice names), in the order they were entered."""
+async def load_skill_rows(
+    db: AsyncSession, vacancy_ids: list[int]
+) -> dict[int, list[tuple[str, str, SkillKind]]]:
+    """Vacancy id → (canonical key, display name, kind), in entry order."""
     if not vacancy_ids:
         return {}
     rows = (
         await db.execute(
-            select(VacancySkill.vacancy_id, VacancySkill.kind, Skill.name)
+            select(VacancySkill.vacancy_id, Skill.key, Skill.name, VacancySkill.kind)
             .join(Skill, Skill.id == VacancySkill.skill_id)
             .where(VacancySkill.vacancy_id.in_(vacancy_ids))
             .order_by(VacancySkill.vacancy_id, VacancySkill.position)
         )
     ).all()
-    grouped: dict[int, tuple[list[str], list[str]]] = defaultdict(lambda: ([], []))
-    for vacancy_id, kind, name in rows:
-        grouped[vacancy_id][0 if kind == SkillKind.required else 1].append(name)
+    grouped: dict[int, list[tuple[str, str, SkillKind]]] = defaultdict(list)
+    for vacancy_id, key, name, kind in rows:
+        grouped[vacancy_id].append((key, name, kind))
     return grouped
+
+
+async def load_skills(db: AsyncSession, vacancy_ids: list[int]) -> dict[int, tuple[list[str], list[str]]]:
+    """Vacancy id → (required names, nice names), in entry order."""
+    return {
+        vacancy_id: (
+            [name for _, name, kind in skills if kind == SkillKind.required],
+            [name for _, name, kind in skills if kind == SkillKind.nice],
+        )
+        for vacancy_id, skills in (await load_skill_rows(db, vacancy_ids)).items()
+    }
 
 
 def to_out(vacancy: Vacancy, required: list[str], nice: list[str]) -> VacancyOut:

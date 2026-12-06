@@ -7,7 +7,7 @@ from src.vacancies.models import VacancyStatus
 LIST = "/api/student/opportunities"
 ITEM_KEYS = {
     "id", "title", "type", "field", "city", "format", "duration", "salary", "apply_by", "published_at",
-    "required_skills", "nice_skills", "company",
+    "required_skills", "nice_skills", "company", "match",
 }  # fmt: skip
 
 
