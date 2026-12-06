@@ -13,6 +13,7 @@ import {
 } from "../model";
 import { formatSalary } from "@/lib/money";
 import { optionLabel } from "@/features/company-vacancies/model";
+import { matchSummary, percentOf } from "./matchParts";
 import styles from "./opportunities.module.css";
 
 /*
@@ -43,8 +44,6 @@ export type OpportunitiesListViewProps = {
   syncKey?: string;
   /** Opens the mobile filters sheet on first render (prototype state) */
   initialFiltersOpen?: boolean;
-  /** Later feature — match percent per opportunity and the skills the student has. Never passed by the application. */
-  match?: { have: string[]; scores: Record<string, number> };
   /** Later feature — bookmark per card. Never passed by the application. */
   save?: { saved: ReadonlySet<string>; onToggle: (item: OpportunityItem) => void };
 };
@@ -112,7 +111,7 @@ function summaryOf(o: OpportunityItem, p: OpportunitiesListViewProps): VacancySu
     postedAgo: postedAgo(o.publishedOn, p.today),
     // the list shows the Required skills; Nice to have are on the details page
     skills: o.requiredSkills.map((name) => ({ name, required: true })),
-    match: p.match?.scores[o.id],
+    match: percentOf(o.match),
   };
 }
 
@@ -141,6 +140,8 @@ export function OpportunitiesListView(p: OpportunitiesListViewProps) {
   // the sheet's own title says "Filters"; the menu's header reports the choice instead of repeating it
   const menu = (title?: string) => <FilterMenu groups={groups} value={value} onChange={setFilters} defaultOpen={["format", "city"]} hints={false} title={title} />;
 
+  const sortOptions = SORT_OPTIONS;
+  const sortValue = sortOptions.some((o) => o.value === query.sort) ? query.sort : "newest";
   const pageCount = p.data ? Math.max(1, Math.ceil(p.data.total / p.data.pageSize)) : 1;
   const noneYet = p.state !== "loading" && p.state !== "error" && p.data && total === 0 && !narrowed;
   const noResults = p.state !== "loading" && p.state !== "error" && p.data && total === 0 && narrowed;
@@ -199,8 +200,8 @@ export function OpportunitiesListView(p: OpportunitiesListViewProps) {
                   label="Sort by"
                   hideLabel
                   size="sm"
-                  options={SORT_OPTIONS}
-                  value={query.sort}
+                  options={sortOptions}
+                  value={sortValue}
                   onChange={(sort) => p.onQueryChange({ sort: sort as OpportunitySort, page: 1 })}
                 />
               </>
@@ -272,10 +273,11 @@ export function OpportunitiesListView(p: OpportunitiesListViewProps) {
                         <VacancyCard
                           key={o.id}
                           vacancy={summaryOf(o, p)}
-                          have={p.match?.have}
+                          insight={matchSummary(o.match)}
                           to={p.detailHref(o.id)}
                           linkState={p.detailState}
                           deadline={deadlineInfo(o.applyBy, p.today)}
+                          matchNote={o.match?.status === "not_enough_data" ? "Not enough data to match — the employer listed no skills" : undefined}
                           actions={
                             p.save && (
                               <Button

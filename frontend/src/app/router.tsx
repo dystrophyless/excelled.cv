@@ -12,6 +12,7 @@ import { NewVacancyPage } from "@/features/company-vacancies/NewVacancyPage";
 import { VacanciesListPage } from "@/features/company-vacancies/VacanciesListPage";
 import { VacancyPage } from "@/features/company-vacancies/VacancyPage";
 import { LandingPage } from "@/features/landing/LandingPage";
+import { MatchesPage } from "@/features/matches/MatchesPage";
 import { OpportunitiesPage } from "@/features/opportunities/OpportunitiesPage";
 import { OpportunityPage } from "@/features/opportunities/OpportunityPage";
 import { CompanyOnboardingPage } from "@/features/profiles/CompanyOnboardingPage";
@@ -34,6 +35,7 @@ import { PrototypeRoute } from "@/prototypes/prototype-route";
  *   - company-vacancies (002): /company/vacancies, /new, /:id, /:id/edit;
  *   - cv skills (007): /app/profile/skills;
  *   - profiles (003): /onboarding, /app/profile, /app/profile/edit, /company/onboarding, /company/profile;
+ *   - matching (010): /app/matches;
  *   - student opportunities (004): /app/opportunities and /app/opportunities/:id. The student's old demo paths /app, /app/vacancies,
  *     /app/applications, /app/saved redirect there, /app/vacancies/:id to /app/opportunities/:id (research R10); their
  *     reference templates live on under /styleguide/templates/<id>.
@@ -80,6 +82,7 @@ export const router = createBrowserRouter([
   // S1: only for a signed-in student without a profile; the View has its own wizard bar
   { path: "/onboarding", element: <RequireOnboarding role="student"><StudentOnboardingPage /></RequireOnboarding> },
   // Student
+  { path: "/app/matches", element: <RequireRole role="student"><MatchesPage /></RequireRole> },
   { path: "/app/opportunities", element: <RequireRole role="student"><OpportunitiesPage /></RequireRole> },
   { path: "/app/opportunities/:id", element: <RequireRole role="student"><OpportunityPage /></RequireRole> },
   ...["/app", "/app/vacancies", "/app/applications", "/app/saved"].map((path) => ({ path, element: <ToOpportunities /> })),

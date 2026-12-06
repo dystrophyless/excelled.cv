@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { Icon } from "@/components/icons";
 import { AppShell, Avatar, Button, NotificationCenter, ProfileMenu, type NavItem } from "@/components/ui";
 import { useMe, useSignOut } from "@/features/auth/hooks";
@@ -13,9 +13,20 @@ import styles from "./layouts.module.css";
  */
 
 // 004: Home, Applications and Saved stay hidden until their features are real (the templates keep them as references)
+// 010: Matches comes first
 export const STUDENT_NAV: NavItem[] = [
+  { to: "/app/matches", label: "Matches", icon: "match" },
   { to: "/app/opportunities", label: "Opportunities", icon: "vacancy" },
 ];
+
+/** Details opened from Matches carry `?from=matches`: "Matches" stays the current section there (FR-011e). */
+export function studentNavFor(pathname: string, search: string): NavItem[] {
+  if (!pathname.startsWith("/app/opportunities/") || new URLSearchParams(search).get("from") !== "matches") return STUDENT_NAV;
+  return [
+    { ...STUDENT_NAV[0], also: [pathname] },
+    { ...STUDENT_NAV[1], end: true },
+  ];
+}
 
 export const EMPLOYER_NAV: NavItem[] = [
   { to: "/company", label: "Home", icon: "home", end: true },
@@ -97,10 +108,12 @@ export function StudentLayout({ children }: { children: ReactNode }) {
   const profile = useStudentProfile({ enabled: me?.role === "student" && me.has_profile });
   const account = menuAccount(me, me?.role === "student" ? profile.data?.fullName : undefined, STUDENT);
   const signOut = useSignOut();
+  const { pathname, search } = useLocation();
+  const nav = studentNavFor(pathname, search);
   return (
     <AppShell
-      home="/app/opportunities"
-      nav={STUDENT_NAV}
+      home={nav[0].to}
+      nav={nav}
       actions={
         <>
           {/* no demo bell for students: its items point to hidden pages (004) */}

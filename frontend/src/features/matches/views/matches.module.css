@@ -1,0 +1,357 @@
+/* 010 — Matches page, direction B as approved in round 3. Tokens only. */
+
+.narrowColumn {
+  max-width: 760px;
+}
+
+.split {
+  display: grid;
+  grid-template-columns: 400px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-24);
+}
+
+/* ── Index ──────────────────────────────────────────────── */
+
+.indexList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.indexRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+  width: 100%;
+  padding: var(--space-10) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.indexRow:hover {
+  background: var(--color-row-hover);
+}
+
+.indexRow[data-selected] {
+  background: var(--color-tray);
+}
+
+.indexRow[data-selected] .indexTitle {
+  color: var(--color-ink);
+}
+
+.indexRow:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+}
+
+.indexRow[data-skeleton] {
+  cursor: default;
+}
+
+.indexRow[data-skeleton]:hover {
+  background: transparent;
+}
+
+.indexScore {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.indexPercent {
+  flex: none;
+  width: 36px;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+
+/* the top of the list carries the weight, the tail recedes: >= 75 ink semibold, 50-74 body grey, below muted */
+.indexPercent[data-tier="high"] {
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+.indexPercent[data-tier="mid"] {
+  color: var(--color-text);
+}
+
+.indexMain {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.indexTitle {
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.indexMeta {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Pane ───────────────────────────────────────────────── */
+
+.pane {
+  position: sticky;
+  top: 84px;
+}
+
+.panel:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.paneHead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+.paneCompany {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-body);
+  color: var(--color-text);
+}
+
+.paneBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+}
+
+.focusTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+/* the title/facts child may shrink so a long unbroken title wraps inside the card; the percent keeps its size */
+.focusTop > :first-child {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.focusTop > :not(:first-child) {
+  flex-shrink: 0;
+}
+
+.paneTitle {
+  margin: 0;
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+/* all facts in body grey, one line */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.facts > span + span::before {
+  content: "·";
+  margin-right: var(--space-8);
+  color: var(--color-faint);
+}
+
+.bigPercent {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+  color: var(--color-ink);
+}
+
+.bigNumber {
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.bigLabel {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-muted);
+}
+
+.paneReason {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-reading);
+  line-height: var(--leading-reading);
+  color: var(--color-text);
+}
+
+/* the reason block: label, then the sentence */
+.why {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: var(--space-8);
+}
+
+.whyLabel {
+  margin: 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-regular);
+  color: var(--color-muted);
+}
+
+.skillLines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-10);
+  margin: 0;
+}
+
+.skillLine {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-12);
+}
+
+.skillLine dt {
+  padding-top: var(--space-4);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+}
+
+.chips {
+  min-inline-size: 0;
+}
+
+.chips > span {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-weight: var(--weight-regular); /* the reason and the facts outweigh the chips */
+}
+
+/* The reason: its own strip on the grey tray, between the card and the deadline + button */
+.footerStack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  flex: 1 1 100%;
+  gap: var(--space-8);
+}
+
+.footerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-10);
+}
+
+/* a hairline keeps the explanation apart from the action row below it */
+.whyStrip {
+  padding: var(--space-8) var(--space-8) var(--space-12) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+/* the Modal has no tray, so the strip is a tray-grey block */
+.whyBox {
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-card);
+  background: var(--color-tray);
+}
+
+/* the label is led by the match icon (accent) and one grey step stronger than other captions */
+.why .whyLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--color-text);
+}
+
+.why .whyLabel svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.deadline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-body);
+  color: var(--color-text);
+}
+
+.deadline[data-soon] {
+  color: var(--color-ink);
+}
+
+.deadline[data-soon] svg {
+  color: var(--color-warning);
+}
+
+/* ── Responsive ─────────────────────────────────────────── */
+
+@media (max-width: 1023.98px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pane {
+    display: none;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .skillLine {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .skillLine dt {
+    padding-top: 0;
+  }
+}

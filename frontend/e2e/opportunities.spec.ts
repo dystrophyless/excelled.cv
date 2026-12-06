@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectNoA11yViolations, trackConsoleErrors } from "./support/a11y";
 import { mockSignIn, signedInAs, signedOut } from "./support/auth-api";
 import {
-  detailFixture, manyOpportunities, mockOpportunities, mockOpportunity, opportunityFixture, signedInStudent, type ApiOpportunity,
+  detailFixture, manyOpportunities, mockOpportunities, mockOpportunity, noSkillsMatch, notEnoughData, opportunityFixture, scoredMatch,
+  signedInStudent, type ApiOpportunity,
 } from "./support/opportunities-api";
 import {
   mockProfileCatalog, mockStudentProfile, newStudent, studentProfileFixture, studentServer,
@@ -34,6 +35,9 @@ const titles = (page: Page) => cards(page).getByRole("link").allTextContents();
 async function expectNoHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
+
+/** The deadline of the details page: in the decision panel on wide screens, in the job summary on phones (the other one is hidden). */
+const detailsDeadline = (page: Page) => page.getByTestId(isDesktop(page) ? "decision-panel" : "mobile-summary").getByTestId("opportunity-deadline");
 
 /** The date in UTC+5 (what the app calls today), `days` from now. */
 const kzDay = (days: number) => new Date(Date.now() + 5 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
@@ -283,7 +287,8 @@ test.describe("US1 list (S1)", () => {
       await expect(page.getByText(/^(Home|Applications|Saved)$/)).toHaveCount(0);
       if (info.project.name === "desktop") {
         const nav = page.getByRole("navigation", { name: "Main" });
-        await expect(nav.getByRole("link")).toHaveCount(1);
+        // 010: the student menu is Matches, then Opportunities
+        await expect(nav.getByRole("link")).toHaveText(["Matches", "Opportunities"]);
         await expect(nav.getByRole("link", { name: "Opportunities" })).toHaveAttribute("aria-current", "page");
       }
     }
@@ -344,7 +349,7 @@ test.describe("US2 details (S2)", () => {
     await expect(panel).toContainText("Almaty · Hybrid");
     await expect(panel).toContainText("3 months");
     await expect(panel).toContainText("200 000 – 300 000 ₸ / month");
-    await expect(page.getByTestId("opportunity-deadline")).toHaveText("Apply by 15 Dec 2099");
+    await expect(detailsDeadline(page)).toHaveText("Apply by 15 Dec 2099");
 
     const company = page.getByTestId("company-card");
     await expect(company).toContainText("Kaspi.kz");
@@ -356,7 +361,7 @@ test.describe("US2 details (S2)", () => {
   test("the last week before the deadline is called out with the date", async ({ page }) => {
     await mockOpportunity.ok(page, detailFixture({ apply_by: kzDay(3) }));
     await page.goto(`${LIST}/7`);
-    await expect(page.getByTestId("opportunity-deadline")).toHaveText(/^Closes in 3 days · \d{1,2} \w{3}$/);
+    await expect(detailsDeadline(page)).toHaveText(/^Closes in 3 days · \d{1,2} \w{3}$/);
   });
 
   test("minimal: absent optional values leave no rows, sections or placeholders", async ({ page }) => {
@@ -523,6 +528,250 @@ test.describe("US2 details (S2)", () => {
     await expect(page.getByTestId("decision-panel")).toBeVisible();
     await expectNoA11yViolations(page);
   });
+});
+
+/* ── 010 US2 · match in the catalogue (S2) and the details (S3) ──────────── */
+
+test.describe("010 US2 match (S2, S3)", () => {
+  const listMatch = (id: number, match: ApiOpportunity["match"], overrides: Partial<ApiOpportunity> = {}) =>
+    opportunityFixture({ id, title: `Role ${id}`, published_at: `2026-11-2${id}T08:00:00Z`, match, ...overrides });
+  const panel = (page: Page) => page.getByTestId("decision-panel");
+
+  test("card: percent and the one-line summary; chips stay neutral", async ({ page }) => {
+    await mockOpportunities.serve(page, [listMatch(1, scoredMatch())]);
+    await page.goto(LIST);
+    const card = cards(page).first();
+    await expect(card.getByTestId("match-percent")).toHaveAttribute("data-score", "73");
+    await expect(card).toContainText("73% match");
+    await expect(card).toContainText("2 of 3 required skills on your profile");
+    await expect(card.getByTestId("match-note")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("card: optional-only role says no required skills are listed", async ({ page }) => {
+    const match = scoredMatch({ percent: 40, required: { have: [], lack: [] }, nice: { have: ["Docker"], lack: ["Redis"] } });
+    await mockOpportunities.serve(page, [listMatch(1, match, { required_skills: [], nice_skills: ["Docker", "Redis"] })]);
+    await page.goto(LIST);
+    await expect(cards(page).first()).toContainText("No required skills listed · 1 of 2 nice to have on your profile");
+  });
+
+  test("card: not enough data shows the note and no percent", async ({ page }) => {
+    await mockOpportunities.serve(page, [listMatch(1, notEnoughData(), { required_skills: [], nice_skills: [] })]);
+    await page.goto(LIST);
+    const card = cards(page).first();
+    await expect(card.getByTestId("match-note")).toHaveText("Not enough data to match — the employer listed no skills");
+    await expect(card.getByTestId("match-percent")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("card: a student without saved skills sees no percent and no summary", async ({ page }) => {
+    await mockOpportunities.serve(page, [listMatch(1, noSkillsMatch()), listMatch(2, noSkillsMatch())]);
+    await page.goto(LIST);
+    await expect(cards(page)).toHaveCount(2);
+    await expect(page.getByTestId("match-percent")).toHaveCount(0);
+    await expect(page.getByTestId("match-note")).toHaveCount(0);
+    await expect(page.getByText(/required skills on your profile/)).toHaveCount(0);
+  });
+
+  test("details: percent, caption, breakdown with counts, field line, no reason line without a sentence", async ({ page }) => {
+    await mockOpportunity.ok(page, detailFixture({ id: 7, match: scoredMatch() }));
+    await page.goto(`${LIST}/7`);
+    await expect(panel(page).getByTestId("match-percent")).toHaveAttribute("data-score", "73");
+    await expect(panel(page).getByTestId("match-caption")).toHaveText("Based on the skills on your profile and the fields you look for. Not a hiring estimate.");
+    const required = panel(page).getByTestId("breakdown-required");
+    await expect(required).toContainText("2 of 3");
+    await expect(required).toContainText("On your profile");
+    await expect(required).toContainText("Not on your profile");
+    await expect(required).toContainText("Git");
+    await expect(panel(page).getByTestId("breakdown-nice")).toContainText("0 of 1");
+    await expect(panel(page).getByTestId("field-match")).toHaveText("In a field you are looking for");
+    await expect(page.getByTestId("match-reason")).toHaveCount(0);
+    await expect(page.getByText("Why it fits")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("details: zero required skills on the profile reads 0 of 2 and the field line can say no", async ({ page }) => {
+    const match = scoredMatch({ percent: 0, field_match: false, required: { have: [], lack: ["Python", "SQL"] }, nice: { have: [], lack: [] } });
+    await mockOpportunity.ok(page, detailFixture({ id: 7, required_skills: ["Python", "SQL"], nice_skills: [], match }));
+    await page.goto(`${LIST}/7`);
+    await expect(panel(page).getByTestId("breakdown-required")).toContainText("0 of 2");
+    await expect(panel(page).getByTestId("breakdown-nice")).toContainText("No nice-to-have skills listed");
+    await expect(panel(page).getByTestId("field-match")).toHaveText("Not in a field you are looking for");
+  });
+
+  test("details: the AI sentence shows under Why it fits when there is one", async ({ page }) => {
+    const reason = "Your Library API project is built with FastAPI and Python, the two skills this role asks for.";
+    await mockOpportunity.ok(page, detailFixture({ id: 7, match: scoredMatch({ reason }) }));
+    await page.goto(`${LIST}/7`);
+    const why = panel(page).getByTestId("match-reason");
+    await expect(why).toContainText("Why it fits");
+    await expect(why).toContainText(reason);
+    await expectNoA11yViolations(page);
+  });
+
+  test("details: not enough data shows the note, no percent", async ({ page }) => {
+    await mockOpportunity.ok(page, detailFixture({ id: 7, required_skills: [], nice_skills: [], match: notEnoughData() }));
+    await page.goto(`${LIST}/7`);
+    await expect(page.getByTestId("match-note").locator("visible=true").first()).toHaveText("Not enough data to match — the employer listed no skills");
+    await expect(page.getByTestId("match-percent")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("details: no saved skills shows the note with Add skills, the plain skills and no percent", async ({ page }) => {
+    await mockOpportunity.ok(page, detailFixture({ id: 7, match: noSkillsMatch() }));
+    await page.goto(`${LIST}/7`);
+    const note = page.getByTestId("no-skills-note").locator("visible=true").first();
+    await expect(note).toContainText("Add your skills to see how well you match.");
+    await expect(note.getByRole("link", { name: "Add skills" })).toHaveAttribute("href", "/app/profile/skills");
+    await expect(page.getByTestId("match-percent")).toHaveCount(0);
+    await expect(panel(page).getByTestId("skill-breakdown")).toContainText("Python");
+    await expectNoA11yViolations(page);
+  });
+
+  test("details at 390 px: the job first, then the percent with See match breakdown, then the description and the tray", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await mockOpportunity.ok(page, detailFixture({ id: 7, match: scoredMatch() }));
+    await page.goto(`${LIST}/7`);
+    const summary = page.getByTestId("mobile-summary");
+    await expect(summary.getByTestId("opportunity-deadline")).toBeVisible();
+    await expect(summary.getByTestId("match-percent")).toHaveAttribute("data-score", "73");
+    const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
+    const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!.y;
+    expect(title).toBeLessThan(await y("mobile-summary"));
+    expect(await y("mobile-summary")).toBeLessThan(await y("opportunity-description"));
+    expect(await y("opportunity-description")).toBeLessThan(await y("decision-panel"));
+    await summary.getByRole("button", { name: "See match breakdown" }).click();
+    // the tray is brought into view (its top is on the screen, not far below it)
+    await expect.poll(async () => (await page.getByTestId("decision-panel").boundingBox())!.y).toBeLessThan(page.viewportSize()!.height / 2);
+    await expectNoHorizontalScroll(page);
+    await expectNoA11yViolations(page);
+  });
+
+  test("details at 390 px: See match breakdown moves focus to the breakdown, the next Tab continues from there", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await mockOpportunity.ok(page, detailFixture({ id: 7, match: scoredMatch() }));
+    await page.goto(`${LIST}/7`);
+    const jump = page.getByTestId("mobile-summary").getByRole("button", { name: "See match breakdown" });
+    await jump.focus();
+    await page.keyboard.press("Enter");
+    const breakdown = page.getByRole("region", { name: "Match breakdown" });
+    await expect(breakdown).toBeFocused();
+    await page.keyboard.press("Tab");
+    // the next stop continues from the breakdown (inside it, after it, or past the end of the page), never back before it
+    const continues = await page.evaluate(() => {
+      const tray = document.getElementById("match-breakdown")!;
+      const now = document.activeElement!;
+      return now === document.body || tray.contains(now) || !!(tray.compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(continues).toBe(true);
+  });
+
+  test("details at 390 px: with a tall tray the jump brings the tray top below the sticky header", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    const req = Array.from({ length: 10 }, (_, i) => `Required skill ${i + 1}`);
+    const nice = Array.from({ length: 10 }, (_, i) => `Nice skill ${i + 1}`);
+    const match = scoredMatch({ required: { have: req.slice(0, 4), lack: req.slice(4) }, nice: { have: nice.slice(0, 3), lack: nice.slice(3) } });
+    await mockOpportunity.ok(page, detailFixture({ id: 7, required_skills: req, nice_skills: nice, match }));
+    await page.goto(`${LIST}/7`);
+    await page.getByTestId("mobile-summary").getByRole("button", { name: "See match breakdown" }).click();
+    const header = page.locator("header").first();
+    await expect.poll(async () => {
+      const tray = (await page.getByTestId("decision-panel").boundingBox())!;
+      const head = (await header.boundingBox())!;
+      return head.height > 40 && tray.y >= head.y + head.height - 1;
+    }).toBe(true);
+  });
+
+  test("details at 390 px: with reduced motion the jump does not animate", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize(PHONE);
+    await mockOpportunity.ok(page, detailFixture({ id: 7, match: scoredMatch() }));
+    await page.goto(`${LIST}/7`);
+    await page.evaluate(() => {
+      (window as unknown as { __behaviors: unknown[] }).__behaviors = [];
+      const orig = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (arg?: boolean | ScrollIntoViewOptions) {
+        (window as unknown as { __behaviors: unknown[] }).__behaviors.push(typeof arg === "object" ? arg.behavior : undefined);
+        return orig.call(this, arg as ScrollIntoViewOptions);
+      };
+    });
+    await page.getByTestId("mobile-summary").getByRole("button", { name: "See match breakdown" }).click();
+    expect(await page.evaluate(() => (window as unknown as { __behaviors: unknown[] }).__behaviors)).toEqual(["auto"]);
+  });
+
+  test("card footer: a dot between the percent and the deadline only when both exist", async ({ page }) => {
+    await mockOpportunities.serve(page, [listMatch(1, scoredMatch()), listMatch(2, notEnoughData(), { required_skills: [], nice_skills: [] })]);
+    await page.goto(LIST);
+    const scored = cards(page).filter({ hasText: "Role 1" });
+    await expect(scored.getByTestId("vacancy-deadline")).toBeVisible();
+    await expect(scored.getByText("·", { exact: true })).toHaveCount(1);
+    expect(await scored.locator("[data-testid=vacancy-deadline]").evaluate((el) => (el.previousElementSibling as HTMLElement | null)?.textContent)).toBe("·");
+    await expect(cards(page).filter({ hasText: "Role 2" }).getByText("·", { exact: true })).toHaveCount(0);
+  });
+
+  // every free-text field at its allowed maximum (src/vacancies/schemas.py, src/profiles/schemas.py), unbroken
+  const MAX = {
+    title: "T".repeat(120),
+    company: "C".repeat(120),
+    duration: "D".repeat(60),
+    description: `${"W".repeat(5000 - 40)} ${"V".repeat(39)}`,
+    companyDescription: "K".repeat(1000),
+    website: `https://www.${"w".repeat(170)}.kz/`,
+    reason: `You know ${"S".repeat(40)} and SQL; ${"X".repeat(500)} is the gap.`,
+    skills: (p: string) => Array.from({ length: 10 }, (_, i) => `${p}${i}`.padEnd(40, p)),
+  };
+  const maxMatch = () => scoredMatch({
+    required: { have: MAX.skills("R").slice(0, 5), lack: MAX.skills("R").slice(5) },
+    nice: { have: MAX.skills("N").slice(0, 5), lack: MAX.skills("N").slice(5) },
+    reason: MAX.reason,
+  });
+  const contained = async (page: Page, root: Locator, width: number) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const out = await root.evaluate((r) => {
+      const edge = r.getBoundingClientRect().right + 1;
+      return Array.from(r.querySelectorAll("*"))
+        .filter((e) => !e.closest(".sr-only") && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > edge)
+        .map((e) => `${e.tagName}.${e.className}`);
+    });
+    expect(out).toEqual([]);
+    const squeezed = await root.evaluate((r) =>
+      Array.from(r.querySelectorAll("svg[focusable=false]"))
+        .filter((e) => !e.closest(".ui-button__icon")) // button icons animate in
+        .filter((e) => e.getBoundingClientRect().width > 0 && Math.abs(e.getBoundingClientRect().width - Number(e.getAttribute("width"))) > 0.5)
+        .map((e) => e.getAttribute("width") + "→" + e.getBoundingClientRect().width));
+    expect(squeezed).toEqual([]);
+  };
+
+  for (const width of [1440, 1024, 390]) {
+    test(`S2 every free-text field at its maximum stays contained at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockOpportunities.serve(page, [listMatch(1, maxMatch(), {
+        title: MAX.title, company: { name: MAX.company }, duration: MAX.duration,
+        required_skills: MAX.skills("R"), nice_skills: MAX.skills("N"),
+      })]);
+      await page.goto(LIST);
+      await expect(cards(page)).toHaveCount(1);
+      await contained(page, page.locator("main"), width);
+      await contained(page, cards(page).first(), width);
+    });
+
+    test(`S3 every free-text field at its maximum stays contained at ${width} px (direct and from Matches)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockOpportunity.ok(page, detailFixture({
+        id: 7, title: MAX.title, duration: MAX.duration, description: `${MAX.description}
+Second paragraph.`,
+        required_skills: MAX.skills("R"), nice_skills: MAX.skills("N"), match: maxMatch(),
+        company: { name: MAX.company, industry: "finance", size: "1000_plus", city: "almaty", website: MAX.website, description: MAX.companyDescription },
+      }));
+      for (const url of [`${LIST}/7`, `${LIST}/7?from=matches`]) {
+        await page.goto(url);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expect(page.getByTestId("opportunity-description").locator("p")).toHaveCount(2);
+        await expect(page.getByTestId("company-card").getByRole("link")).toHaveAttribute("href", MAX.website);
+        await contained(page, page.locator("main"), width);
+      }
+    });
+  }
 });
 
 /* ── US3 · search and filters ────────────────────────────────────────────── */

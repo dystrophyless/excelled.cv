@@ -86,6 +86,26 @@ export function toSearchParams(query: OpportunityQuery, into = new URLSearchPara
 
 export type OpportunityCompany = { name: string };
 
+/* ── Match (010-opportunity-matching) ─────────────────────────────────────────── */
+
+/** Skill names as the opportunity shows them, split into those on the student's profile and those not. */
+export type SkillSplit = { have: string[]; lack: string[] };
+
+/**
+ * One signal: the percent, based on the skills on the profile (not a hiring chance). `reason` is the AI's one sentence, set only
+ * when a checked review is ready; the views never show anything about AI otherwise.
+ */
+export type OpportunityMatch = {
+  /** scored · not_enough_data (the opportunity lists no skills) · no_skills (the student has none saved) */
+  status: "scored" | "not_enough_data" | "no_skills";
+  percent: number | null;
+  /** null when there is no comparison (no saved skills) */
+  fieldMatch: boolean | null;
+  required: SkillSplit | null;
+  nice: SkillSplit | null;
+  reason: string | null;
+};
+
 /** One row of the list (GET /api/student/opportunities → items[]). */
 export type OpportunityItem = {
   id: string;
@@ -105,6 +125,8 @@ export type OpportunityItem = {
   requiredSkills: string[];
   niceSkills: string[];
   company: OpportunityCompany;
+  /** Added by the matching feature; absent while the application has no match yet */
+  match?: OpportunityMatch;
 };
 
 export type OpportunityCompanyDetail = {

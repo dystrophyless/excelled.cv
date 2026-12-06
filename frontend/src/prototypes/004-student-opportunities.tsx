@@ -4,8 +4,9 @@ import { StateSwitcher, useViewState } from "@/components/dev";
 import { Stack } from "@/components/layout";
 import { Button, Modal, TextareaField, toast } from "@/components/ui";
 import {
-  CATALOG, DETAILS_PATH, LIST_PATH, LONG_SALARY, MINIMAL_DETAIL, MOCK_TODAY, OPPORTUNITIES, STUDENT_HAS, detailOf, previewScore, searchOpportunities,
+  CATALOG, DETAILS_PATH, LIST_PATH, LONG_SALARY, MINIMAL_DETAIL, MOCK_TODAY, OPPORTUNITIES, detailOf, searchOpportunities,
 } from "@/features/opportunities/mocks";
+import { matchOf, withMatch } from "@/features/opportunities/matchMocks";
 import { DEFAULT_QUERY, hasFilters, parseQuery, toSearchParams, type OpportunityItem, type OpportunityQuery } from "@/features/opportunities/model";
 import { OpportunitiesListView, type OpportunitiesListState } from "@/features/opportunities/views/OpportunitiesListView";
 import { OpportunityDetailsView, type OpportunityDetailsState } from "@/features/opportunities/views/OpportunityDetailsView";
@@ -79,9 +80,9 @@ function ListInner({ state }: { state: (typeof LIST_STATES)[number] }) {
   const stress = state === "long-numbers";
   // salary stress test: the longest range the form accepts on the first and the fourth card
   const data = useMemo(() => {
-    const found = searchOpportunities(none ? [] : OPPORTUNITIES, shown);
+    const found = searchOpportunities(none ? [] : preview ? withMatch(OPPORTUNITIES) : OPPORTUNITIES, shown);
     return stress ? { ...found, items: found.items.map((o) => (o.id === "o1" || o.id === "o4" ? { ...o, salary: LONG_SALARY } : o)) } : found;
-  }, [none, stress, shown]);
+  }, [none, stress, shown, preview]);
 
   const viewState: OpportunitiesListState = state === "loading" ? "loading" : state === "error" ? "error" : busy ? "updating" : "ready";
 
@@ -116,7 +117,6 @@ function ListInner({ state }: { state: (typeof LIST_STATES)[number] }) {
       detailHref={(id) => `${DETAILS_PATH}?id=${id}${here ? `&from=${encodeURIComponent(here)}` : ""}${preview ? "&state=with-match" : ""}`}
       onRetry={retry}
       initialFiltersOpen={state === "filters-open" && typeof window !== "undefined" && window.matchMedia("(max-width: 1023.98px)").matches}
-      match={preview ? { have: STUDENT_HAS, scores: Object.fromEntries(OPPORTUNITIES.map((o) => [o.id, previewScore(o)])) } : undefined}
       save={preview ? { saved, onToggle: toggleSave } : undefined}
     />
   );
@@ -144,7 +144,8 @@ function DetailsInner({ state }: { state: (typeof DETAILS_STATES)[number] }) {
   const [applyOpen, setApplyOpen] = useState(false);
 
   const found = detailOf(id);
-  const opportunity = state === "minimal" ? MINIMAL_DETAIL : state === "long-numbers" && found ? { ...found, salary: LONG_SALARY } : found;
+  const plain = state === "minimal" ? MINIMAL_DETAIL : state === "long-numbers" && found ? { ...found, salary: LONG_SALARY } : found;
+  const opportunity = preview && plain ? { ...plain, match: matchOf(plain) } : plain;
   const viewState: OpportunityDetailsState =
     state === "loading" ? "loading" : state === "error" ? "error" : state === "unavailable" || !opportunity ? "unavailable" : "ready";
 
@@ -169,7 +170,6 @@ function DetailsInner({ state }: { state: (typeof DETAILS_STATES)[number] }) {
         backTo={backTo}
         onCopyLink={copyLink}
         onRetry={retry}
-        match={preview && opportunity ? { score: previewScore(opportunity), have: STUDENT_HAS } : undefined}
         apply={preview ? { applied, onApply: () => setApplyOpen(true) } : undefined}
         save={preview ? { saved, onToggle: () => { setSaved(!saved); toast(saved ? "Removed from saved" : "Saved"); } } : undefined}
       />

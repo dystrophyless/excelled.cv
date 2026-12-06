@@ -19,6 +19,9 @@ import {
 } from "./005-landing-role-choice";
 import { CV_STATES, CvProfilePrototype } from "./006-cv";
 import { PROFILE_STATES as SKILLS_PROFILE_STATES, SKILLS_STATES, SkillsPrototype, SkillsProfilePrototype } from "./007-cv-skills";
+import {
+  CATALOGUE_STATES, CataloguePrototype, DETAILS_STATES as MATCH_DETAILS_STATES, DetailsPrototype, MATCHES_STATES, MatchesPrototype,
+} from "./010-opportunity-matching";
 
 /*
  * Feature prototypes, added by the ui-designer during /speckit-design.
@@ -96,6 +99,16 @@ export const PROTOTYPES: PrototypeEntry[] = [
     screens: {
       profile: { title: "My profile: Skills section and PDF-only CV", states: SKILLS_PROFILE_STATES, Component: SkillsProfilePrototype },
       skills: { title: "Skills: find, review, edit", states: SKILLS_STATES, Component: SkillsPrototype },
+    },
+  },
+  {
+    id: "010-opportunity-matching",
+    title: "Opportunity matching",
+    screens: {
+      matches: { title: "Matches (direction B as approved in round 3)", states: MATCHES_STATES, Component: MatchesPrototype },
+      catalogue: { title: "Opportunities with percents (same shell)", states: CATALOGUE_STATES, Component: CataloguePrototype },
+      details: { title: "Opportunity details with match", states: MATCH_DETAILS_STATES, Component: DetailsPrototype },
+      "match-details": { title: "Opportunity details opened from Matches (← Matches)", states: MATCH_DETAILS_STATES, Component: DetailsPrototype },
     },
   },
 ];
