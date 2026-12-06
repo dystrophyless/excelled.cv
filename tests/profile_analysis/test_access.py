@@ -37,11 +37,11 @@ async def test_account_change_and_other_student_isolation(analyst, make_analyst,
     _, own = await run_once(analyst, runner)
     made = own['analysis']['made_at']
     error(await other.start(account_id=analyst.id), 409, 'account_changed')
-    error(await other.hide(made, ['s1'], account_id=analyst.id), 409, 'account_changed')
+    error(await other.hide(made, ['r1'], account_id=analyst.id), 409, 'account_changed')
     blank = await other.get()
     assert blank['account_id'] == other.id and blank['analysis'] is None and not blank['has_saved']
     assert blank['run']['last'] is None and blank['run']['remaining'] == 5
-    assert error(await other.hide(made, ['s1']), 409, 'analysis_changed', state=True)['state'] == blank
+    assert error(await other.hide(made, ['r1']), 409, 'analysis_changed', state=True)['state'] == blank
     assert await analyst.get() == own and len(runner.calls) == 1
 
 

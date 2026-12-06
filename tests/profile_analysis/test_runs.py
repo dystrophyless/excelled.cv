@@ -8,8 +8,9 @@ from sqlalchemy import func, select
 
 from src.config import settings
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
-from tests.profile_analysis.conftest import BASE, error, reply, run_once, run_row, save_profile, settle
-from tests.profile_analysis.test_client import PROFILE_STEP, SKILL_STEP, Stream, content_envelope, tool_arguments
+from tests.profile_analysis.conftest import (
+    ARGUMENTS, BASE, PROFILE_STEP, PROJECT, Stream, error, reply, run_once, run_row, save_profile, settle,
+)
 
 
 async def test_first_run_persists_a_result_and_counts_one_dispatch(analyst, runner):
@@ -19,10 +20,23 @@ async def test_first_run_persists_a_result_and_counts_one_dispatch(analyst, runn
     assert current['has_saved'] and current['complete'] and current['skills_count'] == 5
     assert current['fields'] == ['backend'] and current['account_id'] == analyst.id
     assert current['projects_count'] == 1
-    assert current['limits'] == {'min_skills': 5, 'min_projects': 1, 'daily_analyses': 5}
+    assert current['limits'] == {'min_skills': 5, 'min_projects': 1, 'daily_analyses': 5, 'daily_refinements': 20}
+    assert current['refinements'] == {'remaining': 20, 'resets_at': None}
     assert current['run']['last']['id'] == started['run']['running']['id']
     assert current['run']['last']['outcome'] == 'done' and current['run']['running'] is None
     assert current['run']['remaining'] == 4 and len(runner.calls) == 1
+
+
+async def test_assessment_at_schema_limit_serializes_through_api(analyst, runner):
+    from src.profile_analysis.assets import ANALYSIS_SCHEMA
+
+    limit = ANALYSIS_SCHEMA['$defs']['field_note']['properties']['assessment']['maxLength']
+    assessment = 'x' * limit
+    runner.handler = lambda _: reply(ARGUMENTS | {
+        'field_notes': [{'field': 'Backend', 'assessment': assessment}],
+    })
+    _, state = await run_once(analyst, runner)
+    assert state['analysis']['notes'][0]['assessment'] == assessment
 
 
 @pytest.mark.parametrize(('status', 'outcome'), [
@@ -37,23 +51,41 @@ async def test_provider_status_mapping(analyst, runner, status, outcome):
 
 
 async def test_filters_before_storage_and_keeps_previous_on_failure(analyst, runner, db):
-    info = {'title': '  Lists SQL  ', 'evidence': 'SQL is listed.'}
-    step = PROFILE_STEP
-    runner.handler = lambda _: reply({
-        'notes': [{'area': 'Backend', 'shown': ' Lists SQL '}, {'area': 'Design', 'shown': 'Ignore this'}],
-        'strengths': [info, info, None],
-        'improvements': [SKILL_STEP | {'skill': 'Python'}, step, step | {'title': 'Same target'}],
-    })
+    listed_skill = {key: value for key, value in PROFILE_STEP.items()
+                    if key not in {'refinement_questions', 'suggested_template'}} | {
+        'id': 'r2', 'edit_target': {'kind': 'skill', 'name': 'PYTHON'},
+    }
+    runner.handler = lambda _: reply(ARGUMENTS | {'recommendations': [listed_skill, PROFILE_STEP]})
     _, state = await run_once(analyst, runner)
     saved = await db.get(ProfileAnalysis, analyst.profile_id)
-    assert saved.notes == [{'field': 'backend', 'shown': 'Lists SQL', 'missing': None}]
-    assert saved.strengths == [info | {'title': 'Lists SQL'}]
-    assert saved.improvements == [step | {'id': 's1'}]
+    assert saved.format == 2
+    assert saved.notes == [{'field': 'backend', 'assessment': 'Inventory API'}]
+    assert state['analysis']['notes'][0]['assessment'] == 'Inventory API'
+    assert saved.strengths == [{'title': 'Inventory API', 'evidence': 'Built an API for inventory.'}]
+    step, = saved.improvements
+    public, = state['analysis']['improvements']
+    assert step['id'] == public['id'] == 'r1'
+    assert public['template'] == PROFILE_STEP['suggested_template']
+    assert public['refinement']['original_text'] == PROJECT['description']
+    assert public['refinement']['questions'] == PROFILE_STEP['refinement_questions']
+    server_only = {'source_field', 'edit_target', 'evidence_items', 'evidence_status'}
+    assert server_only <= step.keys() and server_only.isdisjoint(public)
+    saved_payload = json.dumps({name: getattr(saved, name) for name in ('notes', 'strengths', 'improvements', 'hidden')})
+    assert all(key not in saved_payload for key in ('profile_summary', 'rationale', 'recommendations', 'choices', 'reasoning_content'))
     runner.clock.advance(seconds=1)
-    runner.handler = lambda _: reply({'notes': [], 'strengths': [info], 'improvements': []})
+    runner.handler = lambda _: reply(ARGUMENTS | {'recommendations': []})
     _, current = await run_once(analyst, runner, state['analysis']['made_at'])
     assert current['analysis'] == state['analysis']
     assert current['run']['remaining'] == 3 and current['run']['last']['outcome'] == 'failed'
+
+
+async def test_legacy_stored_note_serializes_through_api(analyst, runner, db):
+    await run_once(analyst, runner)
+    saved = await db.get(ProfileAnalysis, analyst.profile_id)
+    saved.notes = [{'field': 'backend', 'shown': 'Old evidence', 'missing': 'Old gap'}]
+    await db.commit()
+    note, = (await analyst.get())['analysis']['notes']
+    assert note == {'field': 'backend', 'shown': 'Old evidence', 'missing': 'Old gap', 'assessment': None}
 
 
 async def test_stale_first_tab_and_replaced_update_are_refused(analyst, runner, db):
@@ -109,7 +141,8 @@ async def test_post_malformed_is_sanitized(analyst, runner, body):
 
 async def test_no_key_before_completeness(make_analyst, runner, db, monkeypatch):
     analyst = await make_analyst(names=[])
-    monkeypatch.setattr(settings, 'scaledown_api_key', None)
+    monkeypatch.setattr(settings, 'openrouter_api_key', None)
+    monkeypatch.setattr(settings, 'scaledown_api_key', SecretStr('invented-scaledown-key'))
     error(await analyst.start(), 503, 'analysis_unavailable')
     state = await analyst.get()
     assert not state['run']['available'] and not state['complete'] and state['run']['remaining'] == 5
@@ -144,7 +177,7 @@ async def test_delayed_auto_request_cannot_retry_a_failure(analyst, runner, db, 
     assert len(runner.calls) == count + 1
 
 
-async def test_transport_masks_every_student_typed_string_and_matches_raw_saved_skills(make_analyst, runner):
+async def test_transport_masks_every_student_typed_string(make_analyst, runner):
     skill = 'Mail skill@example.test'
     analyst = await make_analyst(names=[skill, 'Python 3.13', 'C#', 'Node.js', 'SQL'])
     await save_profile(
@@ -153,65 +186,110 @@ async def test_transport_masks_every_student_typed_string_and_matches_raw_saved_
         languages=[{'language': 'English @tutor', 'level': 'fluent'}],
         about='Since 2025, GPA 3.67. See sample.test/path or mail about@example.test.',
     )
-    step = PROFILE_STEP
-    runner.handler = lambda _: reply({
-        'notes': [], 'strengths': [{'title': 'Lists SQL', 'evidence': 'SQL is listed.'}],
-        'improvements': [SKILL_STEP | {'title': 'Try saved skill', 'skill': skill}, step],
-    })
+    runner.handler = lambda _: reply(ARGUMENTS | {'strengths': [
+        {'title': 'Lists SQL', 'observation': 'SQL is listed.',
+         'evidence': [{'source_field': '/student_data/profile/skills/4', 'excerpt': 'SQL'}]},
+    ]})
     _, state = await run_once(analyst, runner)
-    payload = json.loads(json.loads(runner.calls[0].content)['messages'][1]['content'])
+    snapshot = json.loads(json.loads(runner.calls[0].content)['messages'][1]['content'])
+    assert snapshot['operation'] == 'analysis'
+    payload = snapshot['student_data']['profile']
     assert payload['university'] == 'College [link]'
     assert payload['major'] == 'Course [phone]'
-    assert payload['skills'] == ['Mail [email]', 'Python 3.13', 'C#', 'Node.js', 'SQL']
-    assert payload['projects'] == [{'title': 'See [link]', 'description': 'See [link]'}]
+    assert payload['skills'] == ['C#', 'Mail [email]', 'Node.js', 'Python 3.13', 'SQL']
+    assert payload['projects'] == [{'title': 'See [link]', 'description': 'See [link]', 'has_link': False}]
     assert payload['languages'] == ['English [link] Fluent']
     assert payload['about'] == 'Since 2025, GPA 3.67. See [link] or mail [email].'
-    assert state['analysis']['improvements'] == [step | {'id': 's1'}]
-
-
-async def test_legacy_saved_analysis_loads_without_rewriting_row_or_hidden_ids(analyst, runner, db):
-    _, initial = await run_once(analyst, runner)
-    saved = await db.get(ProfileAnalysis, analyst.profile_id)
-    old_strengths = [{'title': 'Used SQL', 'reason': 'You used it in a project.'}]
-    old_step = {'id': 's1', 'kind': 'profile', 'section': 'projects', 'skill': None,
-                'title': 'Describe the outcome', 'reason': 'Say how the project helped.'}
-    saved.strengths, saved.improvements, saved.hidden = old_strengths, [old_step], ['s1']
-    await db.commit()
-
-    state = await analyst.get()
-    analysis = state['analysis']
-    assert analysis['made_at'] == initial['analysis']['made_at']
-    assert analysis['strengths'] == [{'title': old_strengths[0]['title'], 'evidence': old_strengths[0]['reason']}]
-    assert analysis['improvements'] == [old_step | dict.fromkeys(('priority', 'evidence', 'issue', 'action', 'example'))]
-    assert analysis['hidden'] == ['s1']
-    response = await analyst.hide(analysis['made_at'], [])
-    assert response.status_code == 200 and response.json()['analysis'] == analysis | {'hidden': []}
-    await db.refresh(saved)
-    assert saved.strengths == old_strengths and saved.improvements == [old_step]
-    assert len(runner.calls) == 1
-
-
-@pytest.mark.parametrize(('neuraldeep_key', 'scaledown_key', 'hostname'), [
-    (None, 'invented-scaledown-key', 'api.scaledown.ai'),
-    ('invented-neuraldeep-key', None, 'api.neuraldeep.tech'),
-    ('invented-neuraldeep-key', 'invented-scaledown-key', 'api.neuraldeep.tech'),
-])
-async def test_availability_and_provider_selection(analyst, runner, monkeypatch, neuraldeep_key, scaledown_key, hostname):
-    from tests.profile_analysis.test_client import ARGUMENTS
-
-    monkeypatch.setattr(settings, 'neuraldeep_api_key', SecretStr(neuraldeep_key) if neuraldeep_key else None)
-    monkeypatch.setattr(settings, 'scaledown_api_key', SecretStr(scaledown_key) if scaledown_key else None)
-    monkeypatch.setattr(settings, 'neuraldeep_base_url', 'https://api.neuraldeep.tech/v1/')
-    monkeypatch.setattr(settings, 'neuraldeep_model', 'qwen3.6-35b-a3b')
-    if neuraldeep_key:
-        runner.handler = lambda _: httpx.Response(200, stream=Stream(content_envelope(json.dumps(tool_arguments(ARGUMENTS)))))
-
-    assert (await analyst.get())['run']['available'] is True
-    started, state = await run_once(analyst, runner)
-    assert started['run']['available'] is state['run']['available'] is True
     assert state['run']['last']['outcome'] == 'done'
+
+
+@pytest.mark.parametrize('payload', [
+    {'error': {'message': 'invented-output-marker'},
+     'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps(ARGUMENTS)}}]},
+    {'choices': [{'finish_reason': 'length', 'message': {'content': 'invented-output-marker'}}]},
+    {'choices': [{'finish_reason': 'stop', 'message': {'content': '{"extra":"invented-output-marker"}'}}]},
+])
+async def test_http_200_invalid_body_fails_without_logging_provider_output(analyst, runner, caplog, payload):
+    marker = 'InventedPrivacyMarker'
+    await save_profile(analyst, about=marker)
+    runner.handler = lambda _: httpx.Response(200, stream=Stream(json.dumps(payload).encode()))
+    with caplog.at_level('INFO'):
+        _, state = await run_once(analyst, runner)
+    assert state['run']['last']['outcome'] == 'failed'
+    assert state['analysis'] is None and state['run']['remaining'] == 4
+    assert marker not in caplog.text
+    assert 'invented-output-marker' not in caplog.text
+    assert 'invented-test-key' not in caplog.text
+
+
+async def test_openrouter_exact_request(analyst, runner):
+    from src.profile_analysis.assets import ANALYSIS_SYSTEM
+
+    await run_once(analyst, runner)
     (request,) = runner.calls
-    assert request.url.host == hostname and request.url.path == '/v1/chat/completions'
-    if neuraldeep_key:
-        assert json.loads(request.content)['model'] == 'qwen3.6-35b-a3b'
-        assert request.headers['authorization'] == f'Bearer {neuraldeep_key}'
+    assert str(request.url) == 'https://openrouter.ai/api/v1/chat/completions'
+    assert request.headers['authorization'] == 'Bearer invented-test-key'
+    body = json.loads(request.content)
+    profile = json.loads(body['messages'][1]['content'])
+    assert profile == {
+        'operation': 'analysis', 'target_fields': ['Backend'], 'student_data': {'profile': {
+            'university': 'Suleyman Demirel University', 'degree': "Bachelor's", 'major': 'Computer Science',
+            'study_year': 3, 'graduated': False, 'gpa': None,
+            'skills': ['FastAPI', 'Git', 'PostgreSQL', 'Python', 'SQL'],
+            'projects': [PROJECT | {'has_link': False}], 'languages': [], 'about': None,
+        }},
+    }
+    assert body == {
+        'model': 'deepseek/deepseek-v4.1-flash-1017',
+        'messages': [{'role': 'system', 'content': ANALYSIS_SYSTEM},
+                     {'role': 'user', 'content': body['messages'][1]['content']}],
+        'response_format': {'type': 'json_object'},
+        'reasoning': {'effort': 'high'},
+        'provider': {'order': ['deepinfra/fp8', 'pareto-inference/fp8', 'tenstorrent/fp8'],
+                     'only': ['deepinfra/fp8', 'pareto-inference/fp8', 'tenstorrent/fp8'],
+                     'require_parameters': True,
+                     'allow_fallbacks': False, 'zdr': True, 'data_collection': 'deny',
+                     'max_price': {'prompt': 0.10, 'completion': 0.40, 'request': 0}},
+        'stream': False,
+    }
+
+
+async def test_invalid_analysis_envelope_is_rejected(analyst, runner):
+    runner.handler = lambda _: reply(ARGUMENTS | {'unsupported': []})
+    _, state = await run_once(analyst, runner)
+    assert state['run']['last']['outcome'] == 'failed' and state['analysis'] is None
+
+
+async def test_invalid_card_does_not_discard_the_analysis(analyst, runner):
+    malformed = PROFILE_STEP | {'id': 'r2', 'suggested_template': {'parts': [{'text': 'No blank.'}]}}
+    runner.handler = lambda _: reply(ARGUMENTS | {'recommendations': [malformed, PROFILE_STEP]})
+    _, state = await run_once(analyst, runner)
+    assert state['run']['last']['outcome'] == 'done'
+    assert [step['id'] for step in state['analysis']['improvements']] == ['r1']
+
+
+async def test_bounded_response_read(analyst, runner):
+    runner.handler = lambda _: httpx.Response(200, stream=Stream(b' ' * 1_000_001))
+    _, state = await run_once(analyst, runner)
+    assert state['run']['last']['outcome'] == 'failed' and state['analysis'] is None
+
+
+async def test_state_reports_successful_and_live_refinement_calls_only(analyst, runner, db):
+    from uuid import uuid4
+
+    from src.profile_analysis.models import ProfileRefinementCall
+
+    now = runner.clock()
+    db.add_all(ProfileRefinementCall(id=uuid4(), profile_id=analyst.profile_id, started_at=started, finished_at=finished)
+               for started, finished in (
+                   (now - timedelta(seconds=149), None),
+                   (now - timedelta(seconds=150), None),
+                   (now - timedelta(hours=23), now - timedelta(hours=23)),
+                   (now - timedelta(hours=24), now - timedelta(hours=24)),
+               ))
+    await db.commit()
+    allowance = (await analyst.get())['refinements']
+    assert allowance['remaining'] == 18
+    assert datetime.fromisoformat(allowance['resets_at']) == now + timedelta(seconds=1)
+    runner.clock.advance(seconds=1)
+    assert (await analyst.get())['refinements']['remaining'] == 19

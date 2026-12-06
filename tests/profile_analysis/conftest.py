@@ -17,7 +17,6 @@ from src.profiles.models import StudentProject
 from src.skills.normalize import skill_key
 from src.student_skills.models import StudentSkill
 from tests.conftest import cookie as cookie_header
-from tests.profile_analysis.test_client import ARGUMENTS, Stream, envelope, tool_arguments
 
 BASE = '/api/student/profile-analysis'
 SKILLS = ['Python', 'SQL', 'Git', 'FastAPI', 'PostgreSQL']
@@ -35,13 +34,42 @@ class Clock:
         self.now += timedelta(**delta)
 
 
+PROJECT_POINTER = '/student_data/profile/projects/0'
+PROFILE_STEP = {
+    'id': 'r1', 'title': 'Name the users',
+    'evidence': [{'source_field': PROJECT_POINTER + '/description', 'excerpt': PROJECT['description']}],
+    'observation': 'The audience is unclear.',
+    'actionable_recommendation': 'Name the audience.',
+    'refinement_questions': [
+        {'question': 'Who used it?', 'dimension': 'context', 'options': ['Classmates', 'No users']},
+    ],
+    'suggested_template': {'parts': [{'hint': 'users', 'example': 'classmates', 'from_profile': False}]},
+    'edit_target': {'kind': 'replace_field', 'path': PROJECT_POINTER + '/description'},
+}
+ARGUMENTS = {
+    'field_notes': [{'field': 'Backend', 'assessment': 'Inventory API'}],
+    'strengths': [{'title': 'Inventory API', 'observation': 'Built an API for inventory.',
+                   'evidence': [{'source_field': PROJECT_POINTER + '/title', 'excerpt': PROJECT['title']}]}],
+    'recommendations': [PROFILE_STEP],
+}
+
+
+class Stream(httpx.AsyncByteStream):
+    def __init__(self, body: bytes):
+        self.body = body
+
+    async def __aiter__(self):
+        yield self.body
+
+
 def reply(arguments=ARGUMENTS):
-    return httpx.Response(200, stream=Stream(envelope(json.dumps(tool_arguments(arguments)))))
+    envelope = {'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps(arguments)}}]}
+    return httpx.Response(200, stream=Stream(json.dumps(envelope).encode()))
 
 
 def run_row(profile_id, started_at, *, sent_at=None, finished_at=None):
     return ProfileAnalysisRun(id=uuid.uuid4(), profile_id=profile_id, started_at=started_at,
-                              deadline_at=started_at + timedelta(seconds=60), sent_at=sent_at,
+                              deadline_at=started_at + timedelta(seconds=settings.profile_analysis_deadline_s), sent_at=sent_at,
                               finished_at=finished_at, outcome=Outcome.failed if finished_at else None)
 
 
@@ -58,8 +86,8 @@ async def runner(monkeypatch):
     runner.service = ProfileAnalysisService(clock=clock, transport=httpx.MockTransport(mock))
     previous_service = app.state.profile_analysis
     app.state.profile_analysis = runner.service
-    monkeypatch.setattr(settings, 'neuraldeep_api_key', None)
-    monkeypatch.setattr(settings, 'scaledown_api_key', SecretStr('invented-test-key'))
+    monkeypatch.setattr(settings, 'openrouter_api_key', SecretStr('invented-test-key'))
+    monkeypatch.setattr(settings, 'profile_analysis_prompt_override', None)
     try:
         yield runner
     finally:

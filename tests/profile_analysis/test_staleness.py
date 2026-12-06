@@ -8,7 +8,7 @@ import pytest
 
 from src.vacancies.models import VacancyStatus
 from tests.cv.helpers import CV_URL, name_header, pdf_bytes, upload
-from tests.profile_analysis.conftest import SKILLS, error, reply, run_once, save_profile, save_skills
+from tests.profile_analysis.conftest import ARGUMENTS, PROFILE_STEP, SKILLS, error, reply, run_once, save_profile, save_skills
 from tests.vacancies.helpers import set_status
 
 PROJECT = {'title': 'Toy API', 'description': 'Serves 10 fixtures.', 'url': 'https://example.test/old'}
@@ -21,6 +21,14 @@ FRENCH = {'language': 'French', 'level': 'basic'}
 async def populated_analysis(analyst, runner):
     await save_profile(analyst, about='I build toy APIs. Write to first@example.test.',
                        projects=[PROJECT, OTHER_PROJECT], languages=[ENGLISH, FRENCH])
+    runner.handler = lambda _: reply(ARGUMENTS | {
+        'strengths': [ARGUMENTS['strengths'][0] | {'evidence': [
+            {'source_field': '/student_data/profile/projects/0/title', 'excerpt': PROJECT['title']},
+        ]}],
+        'recommendations': [PROFILE_STEP | {'evidence': [
+            {'source_field': '/student_data/profile/projects/0/description', 'excerpt': PROJECT['description']},
+        ]}],
+    })
     _, state = await run_once(analyst, runner)
     assert state['run']['last']['outcome'] == 'done'
     assert state['analysis']['out_of_date'] is False
@@ -35,19 +43,21 @@ async def populated_analysis(analyst, runner):
     ({'graduated': True, 'study_year': None}, True),
     ({'gpa': '3.67'}, True),
     ({'looking_for_fields': ['frontend']}, True),
-    ({'position_types': ['part_time']}, True),
+    ({'position_types': ['part_time']}, False),
     ({'projects': [PROJECT | {'title': 'Fixture API'}, OTHER_PROJECT]}, True),
     ({'projects': [PROJECT | {'description': 'Serves 20 fixtures.'}, OTHER_PROJECT]}, True),
     ({'projects': [OTHER_PROJECT, PROJECT]}, True),
     ({'languages': [ENGLISH | {'language': 'Spanish'}, FRENCH]}, True),
     ({'languages': [ENGLISH | {'level': 'intermediate'}, FRENCH]}, True),
     ({'about': 'I build toy UIs. Write to first@example.test.'}, True),
-    ({'about': 'I build toy APIs. Write to second@example.test.'}, True),
+    ({'about': 'I build toy APIs. Write to second@example.test.'}, False),
     ({'full_name': 'Invented Name'}, False),
     ({'contacts': {'phone': '+1 202 555 0101', 'whatsapp': '+1 202 555 0102', 'telegram': 'sample_student'}}, False),
     ({'contacts': {'linkedin_url': 'https://example.test/invented', 'github_url': 'https://example.test/code',
                    'website_url': 'https://example.test/me'}}, False),
     ({'projects': [PROJECT | {'url': 'https://example.test/new'}, OTHER_PROJECT]}, False),
+    ({'projects': [PROJECT | {'url': None}, OTHER_PROJECT]}, True),
+    ({'projects': [PROJECT, OTHER_PROJECT | {'url': 'https://example.test/new'}]}, True),
     ({'city': 'astana'}, False),
     ({'languages': [FRENCH, ENGLISH]}, False),
 ])
@@ -82,13 +92,14 @@ def sent_profile(request):
 async def test_active_vacancy_demand_changes_do_not_make_analysis_stale(analyst, runner, employer, make_vacancy):
     _, initial = await run_once(analyst, runner)
     saved = initial['analysis']
-    assert sent_profile(runner.calls[-1])['demand'] == {'Backend': []}
+    before = sent_profile(runner.calls[-1])
+    assert {'demand', 'position_types'}.isdisjoint(before['student_data']['profile'])
     vacancy = await make_vacancy(employer, status=VacancyStatus.open, required=['Docker'],
                                  closes_at=max(runner.clock(), datetime.now(UTC)) + timedelta(days=1))
     assert (await analyst.get())['analysis'] == saved
     runner.clock.advance(seconds=1)
     _, updated = await run_once(analyst, runner, saved['made_at'])
-    assert sent_profile(runner.calls[-1])['demand'] == {'Backend': [['Docker', 1]]}
+    assert sent_profile(runner.calls[-1]) == before
     saved = updated['analysis']
     assert saved['out_of_date'] is False
     closed = await set_status(analyst.client, employer, vacancy.id, 'close', vacancy.version)
@@ -98,7 +109,7 @@ async def test_active_vacancy_demand_changes_do_not_make_analysis_stale(analyst,
 
 async def test_edit_after_claim_keeps_result_already_stale(analyst, runner):
     async def handle(request):
-        assert sent_profile(request)['major'] == 'Computer Science'
+        assert sent_profile(request)['student_data']['profile']['major'] == 'Computer Science'
         saved = await save_profile(analyst, major='Applied Mathematics')
         assert saved['major'] == 'Applied Mathematics'
         return reply()
@@ -111,14 +122,14 @@ async def test_edit_after_claim_keeps_result_already_stale(analyst, runner):
 
 async def test_failed_update_preserves_stale_analysis_with_hidden_steps(analyst, runner, populated_analysis):
     made = populated_analysis['made_at']
-    hidden = await analyst.hide(made, ['s1'])
+    hidden = await analyst.hide(made, ['r1'])
     assert hidden.status_code == 200, hidden.text
-    assert hidden.json()['analysis']['hidden'] == ['s1']
+    assert hidden.json()['analysis']['hidden'] == ['r1']
     await save_profile(analyst, major='Applied Mathematics')
     runner.clock.advance(seconds=1)
     runner.handler = lambda _: httpx.Response(500)
     _, failed = await run_once(analyst, runner, made)
-    assert failed['analysis'] == populated_analysis | {'out_of_date': True, 'hidden': ['s1']}
+    assert failed['analysis'] == populated_analysis | {'out_of_date': True, 'hidden': ['r1']}
     assert failed['run']['last']['outcome'] == 'failed'
     assert failed['run']['remaining'] == 3
 

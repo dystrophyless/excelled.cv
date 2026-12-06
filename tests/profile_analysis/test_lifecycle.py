@@ -6,13 +6,12 @@ from uuid import UUID
 
 import httpx
 import pytest
-from pydantic import SecretStr
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.config import settings
 from src.main import app, lifespan
-from src.profile_analysis import client, service
+from src.profile_analysis import openrouter, service
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
 from src.profile_analysis.service import ProfileAnalysisService
 from src.profiles.models import StudentProfile
@@ -45,7 +44,7 @@ async def test_claim_refusal_is_unsent(analyst, runner, gate_claim, db, reason, 
     elif reason == 'projects':
         await save_profile(analyst, projects=[])
     elif reason == 'time':
-        runner.clock.advance(seconds=51)
+        runner.clock.advance(seconds=settings.profile_analysis_deadline_s - 9)
     else:
         now = runner.clock() - timedelta(minutes=1)
         db.add_all([run_row(analyst.profile_id, now, sent_at=now, finished_at=now) for _ in range(5)])
@@ -80,7 +79,7 @@ async def test_confirmed_no_send_vs_unknown_delivery(analyst, runner, db, except
 
 async def test_late_finish_is_discarded(analyst, runner, db):
     def late(_):
-        runner.clock.advance(seconds=60)
+        runner.clock.advance(seconds=settings.profile_analysis_deadline_s)
         return reply()
 
     runner.handler = late
@@ -140,7 +139,7 @@ async def test_restart_reads_expiry_and_next_start_retires(analyst, runner, db):
     unexpired = await analyst.get()
     active = unexpired['run']['running']
     assert active['sent_at'] is not None and unexpired['run']['remaining'] == 4
-    runner.clock.advance(seconds=60)
+    runner.clock.advance(seconds=settings.profile_analysis_deadline_s)
     expired = (await analyst.get())['run']
     assert expired['running'] is None and expired['remaining'] == 4
     assert expired['last']['id'] == active['id'] and expired['last']['outcome'] == 'failed'
@@ -185,11 +184,8 @@ async def test_simultaneous_starts_for_same_profile(analyst, runner, gate_claim,
     assert (await db.scalar(select(func.count()).select_from(ProfileAnalysisRun))) == len(runner.calls) == 1
 
 
-@pytest.mark.parametrize('capacity', [4, 3])
-async def test_capacity_is_reserved_across_concurrent_inserts(make_analyst, runner, gate_claim, db, monkeypatch, capacity):
-    if capacity == 3:
-        monkeypatch.setattr(settings, 'neuraldeep_api_key', SecretStr('invented-key'))
-        runner.handler = lambda _: httpx.Response(429)
+async def test_capacity_is_reserved_across_concurrent_inserts(make_analyst, runner, gate_claim, db):
+    capacity = 8
     analysts = [await make_analyst(i) for i in range(capacity + 1)]
     responses = await asyncio.gather(*(a.start() for a in analysts))
     assert sorted(r.status_code for r in responses) == [202] * capacity + [503]
@@ -244,8 +240,8 @@ async def test_snapshot_clock_after_transaction_setup_and_wire_precision(analyst
     await settle(runner)
 
 
-@pytest.mark.parametrize('delay', [58, 61])
-async def test_claim_commit_delay_aborts_without_counting(analyst, runner, db, monkeypatch, delay):
+@pytest.mark.parametrize('remaining_before_deadline', [2, -1])
+async def test_claim_commit_delay_aborts_without_counting(analyst, runner, db, monkeypatch, remaining_before_deadline):
     begin = service.SessionMaker.begin
     first = True
 
@@ -256,7 +252,7 @@ async def test_claim_commit_delay_aborts_without_counting(analyst, runner, db, m
             yield session
             if first:
                 first = False
-                runner.clock.advance(seconds=delay)
+                runner.clock.advance(seconds=settings.profile_analysis_deadline_s - remaining_before_deadline)
 
     monkeypatch.setattr(service, 'SessionMaker', SimpleNamespace(begin=delayed_begin))
     started, state = await run_once(analyst, runner)
@@ -285,7 +281,7 @@ async def test_expired_claim_cleanup_leaves_retired_status_and_newer_analysis(an
     await asyncio.wait_for(committed.wait(), timeout=5)
     older_worker, = runner.service.tasks
     try:
-        runner.clock.advance(seconds=61)
+        runner.clock.advance(seconds=settings.profile_analysis_deadline_s + 1)
         started = await analyst.start()
         assert started.status_code == 202
         second = started.json()['run']['running']['id']
@@ -307,7 +303,7 @@ async def test_oversized_request_is_rejected_before_claim(analyst, runner, monke
     from sqlalchemy import event
 
     # Force the byte-cap check without building an invalid or oversized profile.
-    monkeypatch.setattr(client, '_REQUEST_LIMIT', 1)
+    monkeypatch.setattr(openrouter, '_REQUEST_LIMIT', 1)
     claim_updates = []
 
     def record_claim(conn, cursor, statement, parameters, context, executemany):
@@ -323,3 +319,28 @@ async def test_oversized_request_is_rejected_before_claim(analyst, runner, monke
     assert not claim_updates and not runner.calls
     assert state['run']['last']['outcome'] == 'failed' and state['run']['remaining'] == 5
     assert (await db.scalars(select(ProfileAnalysisRun))).one().sent_at is None
+
+
+async def test_stalled_transport_cancels_within_deadline(analyst, runner, monkeypatch, caplog):
+    cancelled = asyncio.Event()
+
+    async def stall(_):
+        try:
+            await asyncio.Future()
+        finally:
+            cancelled.set()
+
+    timeout = asyncio.timeout
+    budgets = []
+
+    def short_timeout(budget):
+        budgets.append(budget)
+        return timeout(0.02)
+
+    monkeypatch.setattr(openrouter, 'asyncio', SimpleNamespace(timeout=short_timeout))
+    runner.handler = stall
+    with caplog.at_level('INFO'):
+        _, state = await run_once(analyst, runner)
+    assert cancelled.is_set() and budgets == [327]
+    assert state['run']['last']['outcome'] == 'failed' and state['run']['remaining'] == 4
+    assert state['analysis'] is None and 'TimeoutError' in caplog.text
