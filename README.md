@@ -25,7 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
-| **0.9.0** | Profile analysis: AI feedback per field, guided steps to profile sections or skills, and strengths; 5 analyses per rolling 24 hours |
+| **0.9.0** | Profile analysis and AI wording via OpenRouter, with per-field feedback, guided steps, rewrites or templates; 5 analyses per 24 hours |
 | **0.8.0** | CV skills: find skills in the PDF CV, review and save them, or add them by hand; CV uploads are PDF only |
 | **0.7.0** | Student CV: upload, download, replace and remove one private PDF or DOCX |
 | **0.6.0** | Public landing page; the role is chosen explicitly at the start of sign-up |

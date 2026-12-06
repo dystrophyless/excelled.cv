@@ -5,23 +5,26 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-11-30
-
-Feature `008-profile-analysis`.
+## [0.9.0] - 2026-12-06
 
 ### Upgrade order
 1. Back up the database.
-2. Run `uv run python -m src.scripts.create_tables`. This adds two tables, an enum and their indexes; on a 0.8.0 database nothing else changes.
-3. Set `NEURALDEEP_API_KEY` to enable NeuralDeep for profile analysis. It is optional; without it, profile analysis uses ScaleDown if `SCALEDOWN_API_KEY` is set.
+2. Run `uv run python -m src.scripts.create_tables`. This discards pre-release v1 profile analyses while keeping run history and quota, and widens the analysis card-count checks and the `student_skills` position check to 0..99.
+3. Set `OPENROUTER_API_KEY` for profile analysis and wording. Production stores it in SSM at `/novio/production/openrouter-api-key`; follow the rollout, rotation and rollback steps in [deploy/README.md](deploy/README.md).
 
 ### Added
 - Profile analysis page at `/app/profile/analysis` and a Profile analysis entry on My profile. It provides per-field feedback, strengths and steps that lead to Edit profile or Skills and back; students can hide a step.
 - Analysis input includes studies, fields, position types, skills, projects, languages and About. Contacts in student text, including bare domains, are masked; name, contacts, links, city and CV are never sent. Demand skill labels that look like contacts are dropped.
 - Analyses are marked out of date after profile or skill edits and can be updated manually. Limit: 5 per rolling 24 hours, counted separately from CV skills; at least 5 saved skills and 1 project are required. The page shows a checklist of missing requirements, and removing the last project hides a stored analysis until a project is added.
-- Empty field notes give a prompt to describe a relevant project, with a shared Edit projects action when multiple fields need feedback. Each step has an exact sentence of evidence from the student's text, an issue, reason and action; profile steps also include an example rewrite with placeholders. Strengths cite evidence, and old analyses still show their title and reason. AI lines slightly over their limit are shortened at a word boundary with an ellipsis; field notes match labels and keys without regard to case.
+- Each target field gets one assessment paragraph in new analyses; older stored analyses continue to show their shown/missing lines. Up to 10 steps can be returned; the first five are shown, with “Show {n} more” and “Show fewer” controls. A step can offer a ready rewrite, a template with blanks, or AI questions in the “Improve with AI” dialog; wording is limited to 20 calls per rolling 24 hours.
+- Empty field notes give a prompt to describe a relevant project, with a shared Edit projects action when multiple fields need feedback. Steps include evidence from the student's text, an issue, reason and action. Strengths cite evidence; old analyses still show their title and reason. AI lines slightly over their limit are shortened at a word boundary with an ellipsis; field notes match labels and keys without regard to case.
 
 ### Changed
-- Profile analysis uses NeuralDeep Hub with strict JSON Schema output when configured. ScaleDown still extracts CV skills and is the profile-analysis fallback only when no NeuralDeep key is set.
+- Profile analysis and “Improve with AI” wording use OpenRouter with `deepseek/deepseek-v4.1-flash-1017`, a pinned provider route and high reasoning effort. `OPENROUTER_API_KEY` is the provider setting; NeuralDeep settings and the ScaleDown analysis fallback are removed. ScaleDown remains responsible for CV skill extraction only.
+- Prompt and JSON schemas are bundled assets; each generated item is validated against the bundled schema. `PROFILE_ANALYSIS_PROMPT_OVERRIDE` is available for development only.
+- Skill profiles accept up to 100 skills. CV analysis has a 180-second deadline.
+- Add-text steps (prepend or append) show no quote, and results say “Add at the start/end of …” rather than “Replaces”. Evidence matching ignores whitespace differences, including PDF line breaks.
+- Stricter masking of names, phone numbers and profile handles in data sent to the provider changes the fingerprint of some profiles; their saved analyses must be re-run before “Improve with AI” works.
 - Skills save accepts optional `keep_suggestions`.
 - Skills aside is denser: no CV file line, compact waiting state, one action row and more room for suggestions.
 - The stored CV panel omits format and size; CV dialogs omit the date, and the selected file is shown by name only. On phones, CV buttons are 40 px and the shortcut reads Manage CV or Add CV. Try again restores focus and remains available offline.
@@ -30,7 +33,7 @@ Feature `008-profile-analysis`.
 
 ### Fixed
 - CV skill extraction now asks the provider to return only named skills written in the CV, excluding contact links, achievements, and inferred skills.
-- CV skill extraction and the ScaleDown fallback use ScaleDown's current API host; the old host had become slow enough to time out.
+- CV skill extraction uses ScaleDown's current API host; the old host had become slow enough to time out.
 
 ## [0.8.0] - 2026-11-29
 
