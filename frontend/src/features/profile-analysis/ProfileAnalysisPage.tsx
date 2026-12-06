@@ -15,8 +15,8 @@ import {
   ANALYSIS_PATH, ANALYSIS_SIGN_IN, addEdited, editUrl, focusReturn, isSection, readEdited, skillsUrl, stepReturn,
 } from "./returnTo";
 import { ProfileAnalysisView } from "./views/ProfileAnalysisView";
-import { LOCAL_MODEL_COMPARISON, useModelComparison } from "./views/ModelComparison";
-import { ComparisonRefinement } from "./views/ComparisonRefinement";
+import { StepRefinement, flowKey, type FlowScope } from "./StepRefinement";
+import { clearFlows, pruneFlows } from "./refinementStore";
 
 const PROFILE_ROUTE = "/app/profile";
 const STEP_ID = /^[A-Za-z0-9_-]{1,16}$/;
@@ -86,28 +86,13 @@ export function ProfileAnalysisPage() {
   const { hidden, setHidden } = useHiddenSteps(data, handled);
   // Private content is hidden at once when the state belongs to another account (or the account is not confirmed), until /me confirms
   const foreign = Boolean(data && data.accountId !== accountId) || (query.error instanceof ApiError && query.error.code === "account_mismatch");
-  const compared = useModelComparison(accountId, LOCAL_MODEL_COMPARISON && Boolean(data?.complete) && !foreign && !sessionOver, handled);
-  const comparison = compared.active ? compared : null;
-  const visibleHidden = comparison?.analysis?.hidden ?? hidden;
-  const [refinement, setRefinement] = useState<{
-    accountId: number;
-    runId: string;
-    recommendationId: string;
-    questions: NonNullable<ShownStep["refinementQuestions"]>;
-    step: ShownStep;
-  } | null>(null);
   const view: AnalysisData | undefined = useMemo(
-    () => (data && !foreign ? {
-      ...data,
-      analysis: comparison?.hasSelected ? comparison.analysis : (data.analysis ? { ...data.analysis, hidden } : null),
-      run: comparison ? { ...data.run, available: comparison.available, running: comparison.running, last: null } : data.run,
-      now: comparison?.running?.startedAt ?? data.now,
-    } : undefined),
-    [data, hidden, foreign, comparison],
+    () => (data && !foreign ? { ...data, analysis: data.analysis ? { ...data.analysis, hidden } : null } : undefined),
+    [data, hidden, foreign],
   );
   const madeAt = view?.analysis?.madeAt ?? null;
   const hiddenNow = useRef<{ accountId: number | undefined; madeAt: string | null; ids: string[] }>({ accountId: undefined, madeAt: null, ids: [] });
-  useEffect(() => { hiddenNow.current = { accountId: view ? data?.accountId : undefined, madeAt, ids: visibleHidden }; }, [view, data?.accountId, madeAt, visibleHidden]);
+  useEffect(() => { hiddenNow.current = { accountId: view ? data?.accountId : undefined, madeAt, ids: hidden }; }, [view, data?.accountId, madeAt, hidden]);
   const undoToast = useRef<{ id: number; madeAt: string } | null>(null);
   useEffect(() => {
     // Undo belongs to the analysis it was made on
@@ -117,10 +102,7 @@ export function ProfileAnalysisPage() {
     }
   }, [madeAt]);
 
-  const writeHidden = (account: number, made: string, ids: string[]) => {
-    if (comparison?.analysis?.madeAt === made) comparison.setHidden(made, ids);
-    else setHidden(account, made, ids);
-  };
+  const writeHidden = setHidden;
   const onHide = (step: ShownStep) => {
     const forAccount = hiddenNow.current.accountId;
     if (!madeAt || forAccount === undefined || liveAccountId(queryClient) !== forAccount) return;
@@ -222,7 +204,7 @@ export function ProfileAnalysisPage() {
   const decided = useRef(false);
   useEffect(() => {
     if (decided.current) return;
-    if (LOCAL_MODEL_COMPARISON || !entry.fromEntry || query.isError) { decided.current = true; return; }
+    if (!entry.fromEntry || query.isError) { decided.current = true; return; }
     if (!query.isFetchedAfterMount || !data) return;
     decided.current = true;
     // the intent belongs to the account that opened the page
@@ -285,22 +267,38 @@ export function ProfileAnalysisPage() {
     document.querySelector<HTMLElement>('[data-testid="analysis-overview"] h2')?.focus();
   }, [focusHeading, loadState]);
 
-  const editStep = (step: ShownStep) => {
-    if (madeAt && (step.section || comparison?.analysis)) onGoTo(editUrl(step.section, stepReturn(step.id, madeAt)));
+  // a step without a section opens Edit profile as a whole
+  const editStep = (step: ShownStep, made = madeAt) => {
+    if (made) onGoTo(editUrl(step.section, stepReturn(step.id, made)));
   };
-  const reviewStep = (step: ShownStep) => {
-    if (madeAt && (step.skill || comparison?.analysis)) onGoTo(skillsUrl(stepReturn(step.id, madeAt), step.skill ?? undefined));
+  const reviewStep = (step: ShownStep, made = madeAt) => {
+    if (made && step.skill) onGoTo(skillsUrl(stepReturn(step.id, made), step.skill));
   };
+
+  // ── S3: the AI questions. One flow per opened step, kept while the page is open (StepRefinement) ───────────────
+  const [flows, setFlows] = useState<FlowScope[]>([]);
+  const [activeFlow, setActiveFlow] = useState<string | null>(null);
   const refineStep = (step: ShownStep) => {
-    if (accountId === undefined || !comparison?.runId || !step.refinementId || !step.refinementQuestions?.length) return;
-    setRefinement({ accountId, runId: comparison.runId, recommendationId: step.refinementId, questions: step.refinementQuestions, step });
+    if (accountId === undefined || !madeAt || !step.refinementId || !step.refinementQuestions?.length) return;
+    const scope: FlowScope = { accountId, madeAt, step: { ...step, refinementQuestions: step.refinementQuestions } };
+    const key = flowKey(scope);
+    setFlows((list) => (list.some((f) => flowKey(f) === key) ? list : [...list, scope]));
+    setActiveFlow(key);
   };
+  // another account, the end of the session, or a newer analysis discards a flow; the one still open stays until it is closed
+  useEffect(() => {
+    if (sessionOver) clearFlows();
+    else if (view && accountId !== undefined) pruneFlows(accountId, madeAt, activeFlow);
+    setFlows((list) => {
+      const keep = list.filter((f) => !sessionOver && !foreign && f.accountId === accountId && (f.madeAt === madeAt || flowKey(f) === activeFlow));
+      return keep.length === list.length ? list : keep;
+    });
+  }, [accountId, madeAt, activeFlow, sessionOver, foreign, view]);
 
   return (
     <>
       <ProfileAnalysisView
       state={loadState}
-      comparison={comparison ? { controls: comparison.controls, error: comparison.error, onRefine: comparison.runId ? refineStep : undefined } : undefined}
       data={sessionOver ? undefined : view}
       fields={catalog.data?.fields ?? []}
       skills={skills.data?.skills ?? []}
@@ -309,9 +307,10 @@ export function ProfileAnalysisPage() {
       starting={starting}
       focusStep={focusStep}
       routes={routes}
-      onAnalyze={() => void (comparison ? comparison.run() : send(data, false))}
-      onEdit={editStep}
-      onReview={reviewStep}
+      onAnalyze={() => void send(data, false)}
+      onEdit={(step) => editStep(step)}
+      onReview={(step) => reviewStep(step)}
+      onRefine={refineStep}
       onEditProjects={(source) => onGoTo(editUrl("projects", focusReturn(source)))}
       onHide={onHide}
       onShowHidden={onShowHidden}
@@ -321,23 +320,21 @@ export function ProfileAnalysisPage() {
         if (catalog.isError) void catalog.refetch();
       }}
       />
-      {refinement && refinement.accountId === accountId && !sessionOver && (
-        <ComparisonRefinement
-          key={refinement.runId + "/" + refinement.recommendationId}
-          accountId={refinement.accountId}
-          runId={refinement.runId}
-          recommendationId={refinement.recommendationId}
-          questions={refinement.questions}
-          title={refinement.step.title}
-          onClose={() => setRefinement(null)}
-          onGoToEdit={() => {
-            setRefinement(null);
-            if (refinement.step.kind === "skill") reviewStep(refinement.step);
-            else editStep(refinement.step);
+      {data && !foreign && !sessionOver && flows.map((scope) => (
+        <StepRefinement
+          key={flowKey(scope)}
+          scope={scope}
+          open={flowKey(scope) === activeFlow}
+          allowance={data.refinements}
+          onClose={() => setActiveFlow(null)}
+          onEdit={(from) => {
+            setActiveFlow(null);
+            if (from.step.kind === "skill") reviewStep(from.step, from.madeAt);
+            else editStep(from.step, from.madeAt);
           }}
           onSessionError={handled}
         />
-      )}
+      ))}
     </>
   );
 }

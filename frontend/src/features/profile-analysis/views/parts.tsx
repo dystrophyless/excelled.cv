@@ -20,16 +20,17 @@ export function joinAnd(items: string[]) {
 }
 
 /**
- * Per field: what the profile already shows (success check) and what is missing (neutral minus), each on its own line.
- * Either may be absent. Both absent (the model gave no note): a fixed line, never a claim about the profile, and Edit projects:
+ * Revision 19: a new analysis gives each field one short paragraph (`assessment`, up to 280 characters), plain text with no icon
+ * (nothing implies good or bad). Analyses stored earlier keep the two lines below. Per field, legacy: what the profile already shows (success check) and what is missing (neutral minus), each on its own line.
+ * Either may be absent. All absent (the model gave no note): a fixed line, never a claim about the profile, and Edit projects:
  * one under the line for a single blank field; with 2 or more blank fields each row keeps the short line and one shared
  * action follows the list (round 13). Screen readers hear "Shown:" / "Missing:".
  */
-export function ReadinessReadout({ notes, fields, isComparison, onEditProjects }: {
-  notes: FieldNote[]; fields: Option[]; isComparison: boolean; onEditProjects: (source: string) => void;
+export function ReadinessReadout({ notes, fields, onEditProjects }: {
+  notes: FieldNote[]; fields: Option[]; onEditProjects: (source: string) => void;
 }) {
   const size = useCompact() ? "md" : "sm";
-  const blank = isComparison ? [] : notes.filter((n) => !n.shown && !n.missing);
+  const blank = notes.filter((n) => !n.assessment && !n.shown && !n.missing);
   const grouped = blank.length >= 2;
   const action = (source: string, label: string) => (
     <Button variant="secondary" size={size} icon={<Icon name="edit" />} className={styles.readAction} aria-label={label} onClick={() => onEditProjects(source)}>Edit projects</Button>
@@ -41,24 +42,25 @@ export function ReadinessReadout({ notes, fields, isComparison, onEditProjects }
           <li key={n.field} id={`note-${n.field}`} tabIndex={-1} className={styles.readRow} data-field={n.field}>
             <span className={styles.readField}>{labelOf(fields, n.field)}</span>
             <span className={styles.readParts}>
-              {n.shown && (
+              {n.assessment && <p className={styles.readText} data-testid="analysis-assessment">{n.assessment}</p>}
+              {!n.assessment && n.shown && (
                 <span className={styles.readPart} data-kind="shown">
                   <Icon name="success" size={14} className={styles.partIcon} />
                   <span><span className="sr-only">Shown: </span>{n.shown}</span>
                 </span>
               )}
-              {n.missing && (
+              {!n.assessment && n.missing && (
                 <span className={styles.readPart} data-kind="missing">
                   <Icon name="gap" size={14} className={styles.partIcon} />
                   <span><span className="sr-only">Missing: </span>{n.missing}</span>
                 </span>
               )}
-              {!n.shown && !n.missing && (
+              {!n.assessment && !n.shown && !n.missing && (
                 <>
                   <span className={styles.readText} data-empty="">
-                    {isComparison || grouped ? "No feedback for this field yet." : "No feedback for this field yet. If you've done a project in this area, describe what you built."}
+                    {grouped ? "No feedback for this field yet." : "No feedback for this field yet. If you've done a project in this area, describe what you built."}
                   </span>
-                  {!isComparison && !grouped && action(`note-${n.field}`, `Edit projects for ${labelOf(fields, n.field)}`)}
+                  {!grouped && action(`note-${n.field}`, `Edit projects for ${labelOf(fields, n.field)}`)}
                 </>
               )}
             </span>
@@ -148,12 +150,17 @@ export function IncompletePanel({ count, projectsCount, hasSaved, onAddSkills, o
   );
 }
 
+/** a run usually takes 1-2 minutes (live runs 76-175 s); past 2 minutes it is "longer than usual" (the server stops at 330 s) */
+const LONG_RUN_S = 120;
+
 export function RunningPanel({ running, serverNow }: { running: NonNullable<AnalysisRun["running"]>; serverNow: string }) {
   const seconds = useElapsed(running.startedAt, serverNow);
   return (
     <div className={styles.running} data-testid="analysis-running" data-phase={runPhase(running)}>
       <ThinkingLoader phases={["Preparing your profile", "AI is writing your feedback"]} phase={running.sentAt ? 1 : 0} />
-      {seconds >= 15 && <p className={styles.panelBody}>Taking longer than usual. You can leave this page.</p>}
+      <p className={styles.panelBody} data-testid="analysis-running-note">
+        {seconds >= LONG_RUN_S ? "Taking longer than usual. You can leave this page." : "This usually takes 1 to 2 minutes. You can leave this page."}
+      </p>
     </div>
   );
 }
@@ -277,7 +284,7 @@ export function StepRow({ step, onEdit, onReview, onHide, onRefine, level = 4 }:
         {!done && step.template && step.template.length > 0 && <TemplateBlock parts={step.template} />}
         {!done && !step.template && step.example && (
           <div className={styles.example} data-testid="analysis-example">
-            <span className={styles.exampleLabel}>{step.exampleLabel ?? "Try writing:"}</span>
+            <span className={styles.exampleLabel}>Try writing:</span>
             <p className={styles.exampleText}>{step.example}</p>
           </div>
         )}

@@ -3,7 +3,7 @@ import type { RefinementQuestion } from "./model";
 
 /*
  * The AI questions flow (008, revision 16): one question at a time, then one batch to
- * POST /api/student/profile-analysis/comparison/refinements. The state lives above the dialog, so closing it
+ * POST /api/student/profile-analysis/refinements. The state lives above the dialog, so closing it
  * keeps the answers and the result until the page is left. No fetching here: `send` is passed in.
  */
 
@@ -20,16 +20,25 @@ export type RefinementAnswer =
   | { index: number; action: "answer"; answer: string }
   | { index: number; action: "not_measured" };
 
+export type Placement = "start" | "end" | null;
+
 export type RefinementResult =
-  | { action: "generate_rewrite"; before: string; after: string; explanation: string }
+  /** `placement` (revision 20): start / end = the wording is added to the text, not a replacement (`original_text` is then null); null = it replaces */
+  | { action: "generate_rewrite"; before: string; after: string; explanation: string; placement: Placement }
   | { action: "preserve_original"; original_text: string; guidance: string };
 /** Decided in the client, nothing sent: no answer holds a fact. `measured` = the student marked questions "not measured" (a deliberate answer), else everything was skipped */
 export type LocalResult = { action: "nothing_to_add"; measured: boolean };
 export type FlowResult = RefinementResult | LocalResult;
 
-/** question = asking; generating = request running; result = rewrite or preserve; unavailable = the saved recommendation is gone (404) */
-export type FlowStage = "question" | "generating" | "result" | "unavailable";
-export type FlowFailure = "failed" | null;
+/**
+ * question = asking; generating = request running; result = rewrite or preserve; unavailable = the saved recommendation is gone
+ * (see `Unavailable`); limit = the daily wording limit is used up, shown on open (nothing to answer; revision 17)
+ */
+export type FlowStage = "question" | "generating" | "result" | "unavailable" | "limit";
+/** failed = provider or network (Try again); limit = 429 mid-flow: the answers stay, the same line as on open, nothing to resend (revision 17) */
+export type FlowFailure = "failed" | "limit" | null;
+/** out_of_date = 404 refinement_unavailable (the profile changed after the analysis); replaced = 409 analysis_changed (a newer analysis exists) */
+export type Unavailable = "out_of_date" | "replaced";
 export type CopyState = "idle" | "copied" | "failed";
 
 export type FlowState = {
@@ -41,6 +50,10 @@ export type FlowState = {
   /** the result of the last request and the answers it was made from: the same answers reuse it */
   sent: { key: string; result: RefinementResult } | null;
   copy: CopyState;
+  /** why the questions are gone, while stage = unavailable */
+  unavailable: Unavailable;
+  /** when the daily wording limit lifts (ISO), from `refinements.resets_at` or the 429 body */
+  resetsAt: string | null;
 };
 
 /** Only a measurement question may be marked "not measured" (proposed: scale and quantification; the server rule must be widened from quantification only). */
@@ -60,10 +73,13 @@ export function buildAnswers(questions: RefinementQuestion[], drafts: Draft[]): 
 }
 
 export function initialFlow(questions: RefinementQuestion[], over: Partial<FlowState> = {}): FlowState {
-  return { index: 0, drafts: questions.map(() => EMPTY_DRAFT), stage: "question", failure: null, result: null, copy: "idle", sent: null, ...over };
+  return { index: 0, drafts: questions.map(() => EMPTY_DRAFT), stage: "question", failure: null, result: null, copy: "idle", sent: null, unavailable: "out_of_date", resetsAt: null, ...over };
 }
 
-/** `send` rejects with `{ status: 404 }` when the recommendation is gone; any other rejection is a retryable failure. */
+/**
+ * `send` rejects with `{ status: 404 }` (out of date) or `{ status: 409 }` (replaced) when the recommendation is gone, with
+ * `{ status: 429, resetsAt }` at the daily limit; any other rejection is a retryable failure.
+ */
 export function useRefinementFlow(
   questions: RefinementQuestion[],
   send: (answers: RefinementAnswer[]) => Promise<RefinementResult>,
@@ -79,7 +95,8 @@ export function useRefinementFlow(
   const setDraft = (index: number, change: Partial<Draft>) =>
     setState((previous) => ({
       ...previous,
-      failure: null,
+      // the limit stays until the dialog is reopened after the reset: editing an answer does not lift it
+      failure: previous.failure === "limit" ? "limit" : null,
       drafts: previous.drafts.map((draft, i) => (i === index ? { ...draft, ...change } : draft)),
     }));
 
@@ -102,18 +119,22 @@ export function useRefinementFlow(
       const result = await send(answers);
       patch({ stage: "result", result, sent: { key, result }, copy: "idle" });
     } catch (failure) {
-      if ((failure as { status?: number })?.status === 404) patch({ stage: "unavailable" });
+      const { status, resetsAt } = (failure ?? {}) as { status?: number; resetsAt?: string | null };
+      if (status === 404) patch({ stage: "unavailable", unavailable: "out_of_date" });
+      else if (status === 409) patch({ stage: "unavailable", unavailable: "replaced" });
+      else if (status === 429) patch({ stage: "question", failure: "limit", resetsAt: resetsAt ?? null });
       else patch({ stage: "question", failure: "failed" });
     } finally {
       inFlight.current = false;
     }
   };
 
+  const unlessLimit: Partial<FlowState> = state.failure === "limit" ? {} : { failure: null };
   const next = () => {
-    if (state.index < questions.length - 1) patch({ index: state.index + 1, failure: null });
-    else void submit();
+    if (state.index < questions.length - 1) patch({ index: state.index + 1, ...unlessLimit });
+    else if (state.failure !== "limit") void submit();
   };
-  const back = () => patch({ index: Math.max(0, state.index - 1), failure: null });
+  const back = () => patch({ index: Math.max(0, state.index - 1), ...unlessLimit });
   /** From a result: back to the last question with every answer kept */
   const changeAnswers = () => patch({ stage: "question", index: questions.length - 1, result: null, copy: "idle", failure: null });
 

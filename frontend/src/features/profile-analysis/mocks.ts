@@ -1,4 +1,4 @@
-import type { AnalysisData, AnalysisRun, AnalysisSection, ProfileAnalysis, RefinementQuestion } from "./model";
+import type { AnalysisData, AnalysisRun, FieldNote, AnalysisSection, ProfileAnalysis, RefinementQuestion } from "./model";
 import type { RefinementAnswer, RefinementResult } from "./refinementFlow";
 
 /*
@@ -16,8 +16,8 @@ export const ANALYSIS: ProfileAnalysis = {
   outOfDate: false,
   hidden: [],
   notes: [
-    { field: "backend", shown: "A Telegram bot with about 900 users, built with Python, FastAPI and PostgreSQL", missing: "None of your projects says how it runs on a server (for example with Docker)" },
-    { field: "data_engineering", shown: "You list SQL and PostgreSQL, and your bot keeps its data in PostgreSQL", missing: "No project that collects data and moves it somewhere on a schedule" },
+    { field: "backend", assessment: null, shown: "A Telegram bot with about 900 users, built using Python, FastAPI and PostgreSQL", missing: "None of your projects says how it runs on a server (for example with Docker)" },
+    { field: "data_engineering", assessment: null, shown: "You list SQL and PostgreSQL, and your bot keeps its data in PostgreSQL", missing: "No project that collects data and moves it somewhere on a schedule" },
   ],
   improvements: [
     {
@@ -95,15 +95,6 @@ export const ANALYSIS_TEMPLATE: ProfileAnalysis = {
   ],
 };
 
-/** The same steps as a saved run from before blanks: the template is one string with [brackets], shown as plain text. */
-export const ANALYSIS_TEMPLATE_LEGACY: ProfileAnalysis = {
-  ...ANALYSIS,
-  improvements: [
-    { ...ANALYSIS.improvements[0], exampleLabel: "Template:" },
-    ...ANALYSIS.improvements.slice(1),
-  ],
-};
-
 /** A Russian-language profile: the example is written in the student's own language. */
 export const ANALYSIS_RU: ProfileAnalysis = {
   ...ANALYSIS,
@@ -120,27 +111,6 @@ export const ANALYSIS_RU: ProfileAnalysis = {
     ...ANALYSIS.improvements.slice(1, 3),
   ],
   strengths: ANALYSIS.strengths.slice(0, 2),
-};
-
-/** Stored before the advisor rewrite: only title and reason on steps, the old reason text as strength evidence. */
-export const ANALYSIS_LEGACY: ProfileAnalysis = {
-  ...ANALYSIS,
-  improvements: ANALYSIS.improvements.map(({ id, kind, section, skill, title }) => ({
-    id, kind, section, skill,
-    title: { p1: "Add a result to your air quality dashboard", s1: "Docker isn't listed in your skills", s2: "Apache Airflow isn't listed in your skills" }[id] ?? title,
-    reason: {
-      p1: "It says what the project does, not how well. One number, such as how many sensors it reads, shows the result.",
-      p2: "Your About says you build APIs but not with what. One line naming Python, FastAPI and PostgreSQL tells a reader.",
-      s1: "Your bot runs on a server, but nothing says how you put it there. If you've used Docker for that, list it; if not, it's a next step for Backend.",
-      s1b: "Docker packs an app so it runs the same on any server.",
-      s2: "None of your projects collects or moves data on a schedule. Airflow is a tool for that, used in Data Engineering.",
-    }[id] ?? "",
-  })),
-  strengths: [
-    { title: "A project with real users", evidence: "Your timetable bot serves about 900 students, so your profile shows something people actually use." },
-    { title: "Python, FastAPI and PostgreSQL in one project", evidence: "Your bot uses three of the skills you list, so a reader sees you've used them, not just listed them." },
-    { title: "Steady results in Computer Science", evidence: "A 3.45 GPA in your third year." },
-  ],
 };
 
 export type Changes = { added: string[]; edited: AnalysisSection[] };
@@ -184,10 +154,37 @@ export const ANALYSIS_NO_FIELDS: ProfileAnalysis = {
 /** Only one finding survives the filters: the page shows one, not three padded ones. */
 export const ANALYSIS_FEW: ProfileAnalysis = { ...ANALYSIS, improvements: [ANALYSIS.improvements[1]], strengths: ANALYSIS.strengths.slice(0, 1) };
 
+/** Revision 19: one assessment paragraph per field (≤ 280), positive / mixed; no icon, no score. */
+const noteOf = (field: string, assessment: string): FieldNote => ({ field, assessment, shown: null, missing: null });
+export const ANALYSIS_ASSESSMENTS: ProfileAnalysis = {
+  ...ANALYSIS,
+  notes: [
+    noteOf("backend", "Your profile shows hands-on API and database work, including authentication and query tuning."),
+    noteOf("data_engineering", "You list SQL and PostgreSQL and your bot stores its data there, but no project collects data and moves it on a schedule."),
+  ],
+};
+/** Limited evidence: said as it is, never as a verdict. */
+export const ANALYSIS_ASSESSMENT_LIMITED: ProfileAnalysis = {
+  ...ANALYSIS,
+  notes: [
+    noteOf("backend", "Your profile shows hands-on API and database work, including authentication and query tuning."),
+    noteOf("data_engineering", "There is little here yet to judge this field: SQL is listed, but no project describes working with data."),
+  ],
+};
+/** Exactly 280 characters, at mobile width the longest paragraph a field can get. */
+const LONG_ASSESSMENT = "Your profile shows a Telegram bot with about 900 users, built using Python, FastAPI and PostgreSQL, with user login, query tuning and a nightly backup job. The projects do not yet say how the bot runs on a server or how it is tested, so a reader can only guess how reliable it is.";
+export const ANALYSIS_ASSESSMENT_LONG: ProfileAnalysis = {
+  ...ANALYSIS,
+  notes: [
+    noteOf("backend", LONG_ASSESSMENT),
+    noteOf("data_engineering", "You list SQL and PostgreSQL and your bot stores its data there, but no project collects data and moves it on a schedule."),
+  ],
+};
+
 /** A field with neither line: the fixed hint and Edit projects (round 13). */
 export const ANALYSIS_EMPTY_NOTE: ProfileAnalysis = {
   ...ANALYSIS,
-  notes: [ANALYSIS.notes[0], { field: "data_engineering", shown: null, missing: null }],
+  notes: [ANALYSIS.notes[0], { field: "data_engineering", assessment: null, shown: null, missing: null }],
 };
 
 /**
@@ -222,7 +219,8 @@ export const ANALYSIS_LONG: ProfileAnalysis = {
   ...ANALYSIS,
   notes: ["backend", "data_engineering", "data_science"].map((field) => ({
     field,
-    shown: "A Telegram bot with about 900 users, built with Python, FastAPI and PostgreSQL, which runs all year",
+    assessment: null,
+    shown: "A Telegram bot with about 900 users, built using Python, FastAPI and PostgreSQL, which runs all year",
     missing: "None of your projects says how it is tested, how it runs on a server for its users, or what happens when it fails",
   })),
   improvements: [
@@ -238,6 +236,74 @@ export const ANALYSIS_LONG: ProfileAnalysis = {
   })),
 };
 
+/** Revision 17: a profile step the model could not tie to a section (generic "Edit profile") next to a skill step. */
+export const ANALYSIS_GENERIC: ProfileAnalysis = {
+  ...ANALYSIS,
+  improvements: [
+    {
+      id: "g1", kind: "profile", section: null, priority: "high",
+      title: "Make your profile say what you want to do",
+      evidence: null,
+      issue: "Your profile lists skills and projects but never says which job you are aiming for.",
+      reason: "A reader has to guess whether you want backend or data work.",
+      action: "Fill in About and your fields so they point the same way.",
+      example: null,
+    },
+    ANALYSIS.improvements[0],
+    ANALYSIS.improvements[2],
+  ],
+};
+
+/** Revision 18: eight steps (five show, three wait behind "Show 3 more"). Invented, realistic text. */
+export const ANALYSIS_MANY: ProfileAnalysis = {
+  ...ANALYSIS,
+  improvements: [
+    ANALYSIS.improvements[0],
+    ANALYSIS.improvements[1],
+    {
+      id: "m3", kind: "profile", section: "projects", priority: "medium",
+      title: "Say how the timetable bot is tested",
+      evidence: "Telegram bot for the university timetable, about 900 users.",
+      issue: "Nothing says how you know the bot keeps working when the schedule format changes.",
+      reason: "A reader looking for a backend intern asks first how the work is checked.",
+      action: "Add one line about the tests you run and what they catch.",
+      example: "Added [number] automated tests that catch a changed schedule format before students see it.",
+    },
+    {
+      id: "m4", kind: "profile", section: "studies", priority: "low",
+      title: "Name the courses behind your Data Engineering interest",
+      evidence: null,
+      issue: "Your studies list no course about databases or data pipelines.",
+      reason: "A reader can't tell where your interest in data work comes from.",
+      action: "Add one or two courses you took on databases, statistics or data processing.",
+      example: null,
+    },
+    {
+      id: "m5", kind: "profile", section: "languages", priority: "low",
+      title: "Add your level for each language",
+      evidence: null,
+      issue: "Your languages have no level next to them.",
+      reason: "Employers filter internships by working language, and a missing level can end the search there.",
+      action: "Write a level for each language, such as B2 or fluent.",
+      example: null,
+    },
+    ANALYSIS.improvements[2],
+    ANALYSIS.improvements[4],
+    {
+      id: "m8", kind: "skill", skill: "Redis", priority: "low",
+      title: "Add Redis to your skills if you have used it",
+      evidence: null,
+      issue: "Your bot answers the same timetable questions all day, but nothing says how it avoids repeated work.",
+      reason: "Caching is a common question for backend internships, and your profile does not show it yet.",
+      action: "If you cache timetable answers, list Redis. If not, try it on the bot first.",
+      example: null,
+    },
+  ],
+};
+
+export const REFINEMENTS_LEFT = { remaining: 12, resetsAt: null };
+export const REFINEMENTS_NONE = { remaining: 0, resetsAt: "2026-12-05T04:40:00Z" };
+
 export const data = (over: Partial<AnalysisData> = {}): AnalysisData => ({
   complete: true,
   skillsCount: 6,
@@ -246,6 +312,7 @@ export const data = (over: Partial<AnalysisData> = {}): AnalysisData => ({
   fields: ["backend", "data_engineering"],
   analysis: null,
   run: RUN_IDLE,
+  refinements: REFINEMENTS_LEFT,
   now: new Date().toISOString(),
   ...over,
 });
@@ -315,6 +382,7 @@ export function mockRewrite(questions: RefinementQuestion[], answers: Refinement
     before,
     after: [base, ...added].join(" "),
     explanation: `Added ${sentence(topics)}, as you answered.`,
+    placement: null,
   };
 }
 

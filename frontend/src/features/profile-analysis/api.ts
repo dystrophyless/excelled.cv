@@ -1,7 +1,15 @@
 import { api } from "@/lib/api";
-import type { AnalysisData, AnalysisOutcome, AnalysisSection, FieldNote, Improvement, Priority } from "./model";
+import type { Placement, RefinementAnswer, RefinementResult } from "./refinementFlow";
+import { refinementDescription, type AnalysisData, type AnalysisOutcome, type AnalysisSection, type FieldNote, type Improvement, type Priority, type RefinementQuestion, type TemplatePart } from "./model";
 
 /* Typed calls for specs/008-profile-analysis/contracts/profile-analysis-api.md + the API <-> view-model mapping. */
+
+export type ApiImprovement = {
+  id: string; kind: "skill" | "profile"; title: string; reason: string; section: AnalysisSection | null; skill: string | null;
+  priority: Priority | null; category: string | null; evidence: string | null; issue: string | null; action: string | null; example: string | null;
+  template: { parts: TemplatePart[] } | null;
+  refinement: { topic: string | null; original_text: string | null; questions: RefinementQuestion[] } | null;
+};
 
 export type ApiAnalysisState = {
   account_id: number;
@@ -13,12 +21,9 @@ export type ApiAnalysisState = {
   analysis: {
     made_at: string;
     out_of_date: boolean;
-    notes: { field: string; shown: string | null; missing: string | null }[];
+    notes: { field: string; assessment: string | null; shown: string | null; missing: string | null }[];
     strengths: { title: string; evidence: string | null }[];
-    improvements: {
-      id: string; kind: "skill" | "profile"; title: string; reason: string; section: AnalysisSection | null; skill: string | null;
-      priority: Priority | null; evidence: string | null; issue: string | null; action: string | null; example: string | null;
-    }[];
+    improvements: ApiImprovement[];
     hidden: string[];
   } | null;
   run: {
@@ -28,7 +33,8 @@ export type ApiAnalysisState = {
     remaining: number;
     resets_at: string | null;
   };
-  limits: { min_skills: number; min_projects: number; daily_analyses: number };
+  refinements: { remaining: number; resets_at: string | null };
+  limits: { min_skills: number; min_projects: number; daily_analyses: number; daily_refinements: number };
   now: string;
 };
 
@@ -56,6 +62,20 @@ export function dropAnalysis(queryClient: { removeQueries: (f: { queryKey: reado
 
 const BASE = "/api/student/profile-analysis";
 
+/** A rewrite wins over a template; questions are offered only when the server sent some. */
+const toImprovement = (i: ApiImprovement): Improvement => {
+  const questions = i.refinement?.questions.length ? i.refinement.questions : undefined;
+  return {
+    id: i.id, kind: i.kind, title: i.title, reason: i.reason, section: i.section, skill: i.skill,
+    priority: i.priority, evidence: i.evidence, issue: i.issue, action: i.action, example: i.example,
+    template: i.example ? null : i.template?.parts ?? null,
+    refinementId: questions ? i.id : undefined,
+    refinementDescription: questions ? refinementDescription(i.refinement?.topic ?? null, i.category) : undefined,
+    refinementOriginal: i.refinement?.original_text ?? null,
+    refinementQuestions: questions,
+  };
+};
+
 export const toSnapshot = (s: ApiAnalysisState): AnalysisSnapshot => ({
   accountId: s.account_id,
   complete: s.complete,
@@ -67,11 +87,9 @@ export const toSnapshot = (s: ApiAnalysisState): AnalysisSnapshot => ({
     ? {
         madeAt: s.analysis.made_at,
         outOfDate: s.analysis.out_of_date,
-        notes: s.analysis.notes.map((n): FieldNote => ({ field: n.field, shown: n.shown, missing: n.missing })),
+        notes: s.analysis.notes.map((n): FieldNote => ({ field: n.field, assessment: n.assessment, shown: n.shown, missing: n.missing })),
         strengths: s.analysis.strengths.map((x) => ({ title: x.title, evidence: x.evidence })),
-        improvements: s.analysis.improvements.map((i): Improvement => ({ id: i.id, kind: i.kind, title: i.title, reason: i.reason, section: i.section, skill: i.skill,
-          priority: i.priority, evidence: i.evidence, issue: i.issue, action: i.action, example: i.example,
-        })),
+        improvements: s.analysis.improvements.map(toImprovement),
         hidden: s.analysis.hidden,
       }
     : null,
@@ -82,6 +100,7 @@ export const toSnapshot = (s: ApiAnalysisState): AnalysisSnapshot => ({
     remaining: s.run.remaining,
     resetsAt: s.run.resets_at,
   },
+  refinements: { remaining: s.refinements.remaining, resetsAt: s.refinements.resets_at },
   now: s.now,
 });
 
@@ -97,6 +116,20 @@ export const startRun = async (accountId: number, expectedMadeAt: string | null,
 
 export const putHidden = async (accountId: number, madeAt: string, ids: string[]): Promise<AnalysisSnapshot> =>
   toSnapshot(await api<ApiAnalysisState>(`${BASE}/hidden`, { method: "PUT", json: { account_id: accountId, made_at: madeAt, ids } }));
+
+/** The wording for one step's answers (one batch); `refinements` is the allowance left, read by the page. */
+export const postRefinement = async (
+  accountId: number, madeAt: string, recommendationId: string, answers: RefinementAnswer[],
+): Promise<{ result: RefinementResult; refinements: { remaining: number; resetsAt: string | null } }> => {
+  const { refinements, ...result } = await api<RefinementResult & { refinements: { remaining: number; resets_at: string | null } }>(
+    `${BASE}/refinements`,
+    { method: "POST", json: { account_id: accountId, made_at: madeAt, recommendation_id: recommendationId, answers } },
+  );
+  const mapped = result.action === "generate_rewrite"
+    ? { ...result, placement: (result as { placement?: Placement }).placement ?? null }
+    : result;
+  return { result: mapped as RefinementResult, refinements: { remaining: refinements.remaining, resetsAt: refinements.resets_at } };
+};
 
 /**
  * Exact order of two server timestamps (ISO, up to microseconds, any offset): `Date.parse` alone drops everything below a

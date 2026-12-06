@@ -6,7 +6,7 @@ import { hasSkill } from "@/features/skills/model";
  * snake_case into these (builder). Fields marked "proposed" are the contract changes of ux-rationale.md § 12.
  */
 
-export const ANALYSIS_LIMITS = { minSkills: 5, minProjects: 1, runsPer24h: 5, maxSkills: 30 } as const;
+export const ANALYSIS_LIMITS = { minSkills: 5, minProjects: 1, runsPer24h: 5, maxSkills: 100 } as const;
 
 /** Where a profile step is fixed: an Edit profile section (proposed `improvements[].section`). */
 export type AnalysisSection = "about" | "projects" | "languages" | "studies" | "looking_for";
@@ -39,11 +39,13 @@ export type Improvement = {
   action?: string | null;
   /** an example rewrite in the student's language with [placeholders] for unknown facts; null for skill steps */
   example?: string | null;
-  exampleLabel?: string;
-  /** a sentence to finish: text parts and blanks (hint, example, from_profile); wins over `example`; null/absent for rewrites and legacy string templates */
+  /** a sentence to finish: text parts and blanks (hint, example, from_profile); a rewrite (`example`) wins over it */
   template?: TemplatePart[] | null;
+  /** the step's AI questions: the recommendation id the wording request names, and the line under the button */
   refinementId?: string;
   refinementDescription?: string;
+  /** `refinement.original_text`: the student's current text the wording replaces; null = none (a skill step, or no text yet). Always mapped from the API */
+  refinementOriginal?: string | null;
   refinementQuestions?: RefinementQuestion[];
   /** proposed: kind = profile → the section to open */
   section?: AnalysisSection | null;
@@ -52,12 +54,18 @@ export type Improvement = {
 };
 
 /** proposed (toolcall): per field, what the profile already shows (plus) and what is missing (minus), each ≤ 120; both null = not enough information. */
-export type FieldNote = { field: string; shown: string | null; missing: string | null };
+export type FieldNote = {
+  field: string;
+  /** new analyses (revision 19): one short paragraph per field, up to 280 characters, never a score */
+  assessment: string | null;
+  /** analyses stored before revision 19 only */
+  shown: string | null;
+  missing: string | null;
+};
 
 export type ProfileAnalysis = {
   madeAt: string;
   outOfDate: boolean;
-  source?: "model-comparison";
   /** what the profile shows per field (the readout; owner's choice, round 5) */
   notes: FieldNote[];
   strengths: Strength[];
@@ -86,6 +94,8 @@ export type AnalysisData = {
   fields: string[];
   analysis: ProfileAnalysis | null;
   run: AnalysisRun;
+  /** wording requests left in 24 h (`refinements`, revision 17); the dialog says on open when none are left */
+  refinements: { remaining: number; resetsAt: string | null };
   now: string;
 };
 
@@ -93,6 +103,21 @@ export type AnalysisLoadState = "loading" | "error" | "ready" | "session-ended";
 
 /** A refusal of POST /runs shown until the next action: 503 analysis_busy. */
 export type AnalysisNotice = "busy" | null;
+
+/** The line under "Answer AI questions" when the server gives no topic: by the recommendation's category (moved from the retired model comparison). */
+const CATEGORY_TOPIC = new Map([
+  ["ownership_gap", "your contribution"],
+  ["evidence_gap", "evidence for the claim"],
+  ["consistency_gap", "which detail is correct"],
+  ["positioning_gap", "how your work relates to this direction"],
+  ["presentation_gap", "what you built"],
+]);
+
+/** "About " + the topic the server named, else the category's copy, else no line. */
+export function refinementDescription(topic: string | null, category: string | null): string | undefined {
+  const text = topic?.trim() || (category ? CATEGORY_TOPIC.get(category) : undefined);
+  return text ? `About ${text}` : undefined;
+}
 
 /* ── Steps ──────────────────────────────────────────────────────────────── */
 
@@ -104,14 +129,18 @@ export const SECTION_TARGET: Record<AnalysisSection, { anchor: string; action: s
   looking_for: { anchor: "looking-for", action: "Choose fields", icon: "vacancy", done: "Fields edited" },
 };
 
+/** Where an added wording goes, as the dialog says it ("Add at the start of {target}"); the project's title is not on the client */
+export const placementTarget = (section: AnalysisSection | null | undefined): string =>
+  section === "about" ? "About" : section === "projects" ? "your project description" : "your profile text";
+
 export type StepState = "open" | "added" | "edited";
 export type ShownStep = Improvement & { state: StepState };
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
- * The steps the page renders, in order: profile fixes, then skills. A step needs a target (section or skill); duplicates
- * (same skill, same section + title) are dropped; hidden ones are left out; a skill now in Skills is "added", a section
+ * The steps the page renders, in order: profile fixes, then skills. A skill step needs its skill; a profile step may have no
+ * section (revision 17: it opens Edit profile as a whole); duplicates (same skill, same section + title) are dropped; hidden ones are left out; a skill now in Skills is "added", a section
  * edited since the analysis is "edited". Fewer than 3 is fine: nothing is padded.
  */
 export function shownSteps(a: ProfileAnalysis, skills: string[], edited: AnalysisSection[], noFields: boolean): ShownStep[] {
@@ -119,11 +148,11 @@ export function shownSteps(a: ProfileAnalysis, skills: string[], edited: Analysi
   const out: ShownStep[] = [];
   for (const i of a.improvements) {
     if (a.hidden.includes(i.id)) continue;
-    const target = i.kind === "skill" ? i.skill : i.section;
-    if (!target) continue;
+    // a profile step may have no section (the model could not name one): it stays, with a generic "Edit profile"
+    if (i.kind === "skill" && !i.skill) continue;
     // with no fields the readout already offers "Choose fields": one way to the same place
     if (noFields && i.section === "looking_for") continue;
-    const key = i.kind === "skill" ? `skill:${norm(i.skill!)}` : `section:${i.section}:${norm(i.title)}`;
+    const key = i.kind === "skill" ? `skill:${norm(i.skill!)}` : `section:${i.section ?? "none"}:${norm(i.title)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const state: StepState = i.kind === "skill" && hasSkill(skills, i.skill!) ? "added" : i.section && edited.includes(i.section) ? "edited" : "open";

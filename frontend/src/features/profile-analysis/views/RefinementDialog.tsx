@@ -4,9 +4,9 @@ import { Alert, Button, Checkbox, ChoiceCard, Modal, Radio, ShimmerText, Skeleto
 import { useCompact } from "@/features/skills/views/parts";
 import {
   ANSWER_LIMIT, EMPTY_DRAFT, canMeasure, isAnswered,
-  type CopyState, type Draft, type FlowFailure, type FlowResult, type FlowStage,
+  type CopyState, type Draft, type FlowFailure, type FlowResult, type FlowStage, type Unavailable,
 } from "../refinementFlow";
-import type { RefinementQuestion } from "../model";
+import { formatAt, type RefinementQuestion } from "../model";
 import styles from "./refinementDialog.module.css";
 
 /*
@@ -31,13 +31,19 @@ export type RefinementDialogProps = {
   /** the question shown while stage = question */
   index: number;
   stage: FlowStage;
-  /** failed = the last request failed; the answers are kept and Try again resends them */
+  /** failed = the last request failed; the answers are kept and Try again resends them. limit = 429: the answers are kept, nothing can be sent until the limit lifts */
   failure: FlowFailure;
   result: FlowResult | null;
-  /** the text the wording replaces (shown on the result, so the student knows what to overwrite) */
-  original: string;
+  /** the student's current text the wording replaces (`refinement.original_text`), shown on every result; null = the step has none, no line */
+  original: string | null;
+  /** where an added wording goes ("About", "your project description"); used when the result's `placement` is start or end */
+  target: string;
+  /** when the daily wording limit lifts (ISO); used by stage = limit and failure = limit */
+  resetsAt: string | null;
+  /** why the questions are gone, while stage = unavailable */
+  unavailable: Unavailable;
   copy: CopyState;
-  /** the step's edit action, e.g. "Edit projects" */
+  /** the step's edit action, e.g. "Edit projects"; "Edit profile" when the step has no section */
   editLabel: string;
   onDraftChange: (index: number, change: Partial<Draft>) => void;
   onBack: () => void;
@@ -156,7 +162,8 @@ export function RefinementDialog(p: RefinementDialogProps) {
       <div className={styles.navEnd}>{end}</div>
     </div>
   );
-  const replaces = (text: string, label: string) => text ? (
+  const limitLine = `You can get wording again ${p.resetsAt ? formatAt(p.resetsAt) : "within 24 hours"}.`;
+  const replaces = (text: string | null, label: string) => text ? (
     <blockquote className={styles.quote} data-testid="refinement-original"><span className={styles.lead}>{label}: </span>{text}</blockquote>
   ) : null;
 
@@ -169,7 +176,8 @@ export function RefinementDialog(p: RefinementDialogProps) {
     const own = pick === "own" || options.length === 0;
     const scale = !compact && options.length > 1 && options.every((option) => option.length <= SHORT_ANSWER);
     const left = ANSWER_LIMIT - draft.text.length;
-    const label = p.failure ? "Try again" : last ? (anyAnswered ? "Get wording" : "Skip") : isAnswered(draft) ? "Next" : "Skip";
+    const stuck = p.failure === "limit" && last;
+    const label = stuck ? "Close" : p.failure === "failed" ? "Try again" : last ? (anyAnswered ? "Get wording" : "Skip") : isAnswered(draft) ? "Next" : "Skip";
     const name = `refinement-${p.index}`;
     const questionId = `${name}-question`;
     title = (
@@ -183,7 +191,9 @@ export function RefinementDialog(p: RefinementDialogProps) {
         <div className={styles.stack}>
           {p.failure && (
             <div ref={notice} tabIndex={-1} className={styles.focusTarget} data-testid="refinement-failed">
-              <Alert tone="error">Couldn't get suggested wording. Your answers are kept, try again.</Alert>
+              {p.failure === "limit"
+                ? <Alert tone="neutral" data-testid="refinement-limit">{limitLine} Your answers are kept.</Alert>
+                : <Alert tone="error">Couldn't get suggested wording. Your answers are kept, try again.</Alert>}
             </div>
           )}
           {!own ? (
@@ -254,7 +264,7 @@ export function RefinementDialog(p: RefinementDialogProps) {
         </div>
         {nav(
           p.index > 0 ? <Button variant="ghost" icon={<Icon name="arrowLeft" />} onClick={() => { cancelAdvance(); p.onBack(); }}>Back</Button> : null,
-          <Button variant={label === "Skip" ? "secondary" : "primary"} onClick={() => { cancelAdvance(); p.onNext(); }} data-testid="refinement-next">{label}</Button>,
+          <Button variant={label === "Skip" || stuck ? "secondary" : "primary"} onClick={() => { cancelAdvance(); if (stuck) p.onClose(); else p.onNext(); }} data-testid="refinement-next">{label}</Button>,
         )}
       </>
     );
@@ -283,11 +293,23 @@ export function RefinementDialog(p: RefinementDialogProps) {
         )}
       </>
     );
+  } else if (p.stage === "limit") {
+    title = <span className={styles.label} data-testid="refinement-progress">Wording limit reached</span>;
+    body = (
+      <>
+        <Alert tone="neutral" data-testid="refinement-limit">{limitLine}</Alert>
+        {nav(null, <Button ref={resultAction} variant="secondary" onClick={close}>Close</Button>)}
+      </>
+    );
   } else if (p.stage === "unavailable") {
     title = <span className={styles.label} data-testid="refinement-progress">Questions unavailable</span>;
     body = (
       <>
-        <Alert tone="error" data-testid="refinement-unavailable">This suggestion is no longer available. Update your analysis to get new questions.</Alert>
+        <Alert tone="error" data-testid="refinement-unavailable" data-reason={p.unavailable}>
+          {p.unavailable === "replaced"
+            ? "This analysis was replaced by a newer one, so these questions no longer apply. Close this window to see the current steps."
+            : "Your profile changed after this analysis, so these questions are out of date. Update your analysis to get new questions."}
+        </Alert>
         {nav(null, <Button ref={resultAction} variant="secondary" onClick={close}>Close</Button>)}
       </>
     );
@@ -314,7 +336,11 @@ export function RefinementDialog(p: RefinementDialogProps) {
             </div>
           )}
           <p className={styles.note} data-testid="refinement-explanation">{result.explanation}</p>
-          {replaces(result.before, "Replaces")}
+          {result.placement ? (
+            <p className={styles.quote} data-testid="refinement-placement" data-placement={result.placement}>
+              <span className={styles.lead}>Add at the {result.placement === "start" ? "start" : "end"} of {p.target}</span>
+            </p>
+          ) : replaces(p.original, "Replaces")}
         </div>
         {nav(
           <Button variant="ghost" onClick={p.onChangeAnswers} data-testid="refinement-change">Change answers</Button>,
@@ -334,13 +360,12 @@ export function RefinementDialog(p: RefinementDialogProps) {
       : result.measured
         ? "You haven't measured these yet, so your wording stays as it is. Add the numbers when you have them."
         : "You skipped every question, so your wording stays as it is.";
-    const original = result.action === "preserve_original" ? result.original_text : p.original;
     title = <span className={styles.label} data-testid="refinement-progress">Keep your wording</span>;
     body = (
       <>
         <div className={styles.stack}>
           <p className={styles.sentence} data-testid="refinement-guidance">{text}</p>
-          {replaces(original, "Your wording")}
+          {replaces(p.original, "Your wording")}
         </div>
         {nav(
           <Button variant="ghost" onClick={p.onChangeAnswers} data-testid="refinement-change">Change answers</Button>,

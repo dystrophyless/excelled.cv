@@ -14,9 +14,11 @@ import {
 } from "./parts";
 import styles from "./analysis.module.css";
 
+/** Steps shown before "Show {n} more" (the Start here step counts) */
+const VISIBLE_STEPS = 5;
+
 export type ProfileAnalysisViewProps = {
   state: AnalysisLoadState;
-  comparison?: { controls: ReactNode; error: string | null; onRefine?: (step: ShownStep) => void };
   data?: AnalysisData;
   fields: Option[];
   /** Saved skills now (GET /student/skills): a skill step reads "added to Skills" once it is there */
@@ -37,6 +39,8 @@ export type ProfileAnalysisViewProps = {
    */
   onEditProjects: (source: string) => void;
   onHide: (step: ShownStep) => void;
+  /** Opens the AI questions of a step ("Answer AI questions"); the step offers it only when it has questions */
+  onRefine?: (step: ShownStep) => void;
   onShowHidden: () => void;
   onGoTo: (to: string) => void;
   onRetryLoad?: () => void;
@@ -93,27 +97,19 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   const problem = lastProblem(d);
   // research R14: no key = no action; a provider refusal (problem "unavailable") keeps Try again
   const noKey = !d.run.available;
-  const limit = !p.comparison && d.run.remaining <= 0;
+  const limit = d.run.remaining <= 0;
   const busy = p.notice === "busy";
-  const needsRun = p.comparison || !a || a.outOfDate;
-  const isComparison = a?.source === "model-comparison";
+  const needsRun = !a || a.outOfDate;
   const fieldNames = d.fields.map((f) => labelOf(p.fields, f));
-  const savedNotes = a?.notes ?? [];
-  const notes = isComparison ? d.fields.map((field, index) => {
-    const label = fieldNames[index];
-    const match = savedNotes.find((note) => {
-      const name = note.field.toLowerCase();
-      return name === field.toLowerCase() || name === label.toLowerCase();
-    });
-    return match ?? { field: label, shown: null, missing: null };
-  }) : savedNotes;
-  // R5: regular analysis can still show stored notes after all fields have been removed.
+  const notes = a?.notes ?? [];
+  // R5: an analysis can still show stored notes after all fields have been removed.
   const noNotes = d.fields.length === 0 && notes.length === 0;
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const sendRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [said, setSaid] = useState("");
+  const [expanded, setExpanded] = useState(false);
 
   // Announce progress and completion outside aria-busy; when the send button disappears, focus goes to the heading
   const prev = useRef<{ running: boolean; madeAt: string | null } | null>(null);
@@ -142,11 +138,8 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
 
   // A hidden step leaves: focus goes to the step that took its place, or to "Show again"
   const hiddenAt = useRef<number | null>(null);
-  const steps: ShownStep[] = !a ? [] : !isComparison
-    ? shownSteps(a, p.skills, p.edited, noNotes)
-    : a.improvements.filter((step) => !a.hidden.includes(step.id)).map((step) => ({ ...step, state: "open" }));
+  const steps: ShownStep[] = a ? shownSteps(a, p.skills, p.edited, noNotes) : [];
   const start = steps.find((s) => s.state === "open") ?? null;
-  const hasRefinementAtStart = Boolean(p.comparison?.onRefine && start?.refinementId);
   useEffect(() => {
     const at = hiddenAt.current;
     if (at === null) return;
@@ -185,9 +178,7 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   /* One short recovery message at the top; the earlier result stays beneath it. Precedence: research R14 (the limit wins over a failure; this tab's busy refusal is the newest event). */
   let alert: ReactNode = null;
   if (!running) {
-    if (p.comparison) {
-      if (p.comparison.error) alert = <Alert tone="error" title={p.comparison.error} data-testid="analysis-failed" />;
-    } else if (noKey) alert = <Alert tone="neutral" title="Analysis isn't available right now." data-testid="analysis-unavailable" />;
+    if (noKey) alert = <Alert tone="neutral" title="Analysis isn't available right now." data-testid="analysis-unavailable" />;
     else if (limit && (needsRun || problem)) {
       alert = (
         <Alert tone="neutral" title={`You can ${a ? "update" : "analyze"} again ${d.run.resetsAt ? formatAt(d.run.resetsAt) : "within 24 hours"}.`} data-testid="analysis-limit" />
@@ -198,7 +189,7 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   }
 
   /* The footer exists only when there is something to send. */
-  const retry = p.comparison ? Boolean(p.comparison.error) : busy || problem !== null;
+  const retry = busy || problem !== null;
   const footer = !running && !noKey && !limit && needsRun ? (
     <SendFoot
       ref={sendRef}
@@ -206,7 +197,6 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
       onClick={p.onAnalyze}
       loading={p.starting}
       compact={compact}
-      secondary={hasRefinementAtStart}
     />
   ) : undefined;
 
@@ -218,7 +208,7 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   if (running && !a) body = <RunningPanel running={running} serverNow={d.now} />;
   else if (!a) body = <IntroPanel fieldNames={fieldNames} />;
   else if (noNotes) body = <NoFields onChoose={() => p.onGoTo(p.routes.chooseFields)} />;
-  else body = <ReadinessReadout notes={notes} fields={p.fields} isComparison={isComparison} onEditProjects={p.onEditProjects} />;
+  else body = <ReadinessReadout notes={notes} fields={p.fields} onEditProjects={p.onEditProjects} />;
 
   const overview = (
     <Tray
@@ -235,11 +225,12 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
     </Tray>
   );
 
-  if (!a) return p.comparison?.controls
-    ? <Stack gap={32}>{live}{p.comparison.controls}{overview}</Stack>
-    : <>{live}{overview}</>;
+  if (!a) return <>{live}{overview}</>;
 
   const rest = steps.filter((s) => s !== start);
+  // Revision 18: five visible steps show (Start here + four); any further ones wait behind one list-level button
+  const firstShown = start ? VISIBLE_STEPS - 1 : VISIBLE_STEPS;
+  const extra = Math.max(0, rest.length - firstShown);
   const hiddenCount = a.hidden.length;
   // only on phones, where the Update button has scrolled away; on desktop it is in view above
   const canUpdate = compact && a.outOfDate && !running && !limit && !noKey;
@@ -251,13 +242,12 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
   ) : undefined;
   const row = (s: ShownStep) => (
     <StepRow key={s.id} step={s} onEdit={p.onEdit} onReview={p.onReview} onHide={hide}
-      onRefine={p.comparison?.onRefine} level={3} />
+      onRefine={p.onRefine} level={3} />
   );
 
   return (
     <Stack gap={32}>
       {live}
-      {p.comparison?.controls}
       {overview}
       <div ref={listRef} className={styles.steps} aria-busy={running ? true : undefined}>
         {start && (
@@ -271,7 +261,18 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
           <Section title={start ? "More to improve" : "Your steps"} actions={start ? undefined : goToUpdate} data-testid="analysis-steps">
             <Card padding={compact ? "md" : "lg"}>
               <div className={styles.groups}>
-                {rest.length > 0 && <ul className={styles.rows}>{rest.map(row)}</ul>}
+                {rest.length > 0 && <ul className={styles.rows}>{(expanded ? rest : rest.slice(0, firstShown)).map(row)}</ul>}
+                {extra > 0 && (
+                  <div>
+                    <Button
+                      variant="ghost"
+                      size={compact ? "md" : "sm"}
+                      aria-expanded={expanded}
+                      data-testid="analysis-show-more"
+                      onClick={() => setExpanded((v) => !v)}
+                    >{expanded ? "Show fewer" : `Show ${extra} more`}</Button>
+                  </div>
+                )}
                 {hiddenCount > 0 && (
                   <p className={styles.hiddenLine} data-testid="analysis-hidden">
                     {hiddenCount} hidden

@@ -22,24 +22,6 @@
   min-width: 0;
 }
 
-.comparisonControls {
-  display: grid;
-  gap: var(--space-12);
-  min-width: 0;
-}
-
-.comparisonDetails {
-  min-width: 0;
-  font-size: var(--text-sm);
-  color: var(--color-text);
-}
-
-.comparisonDetails pre {
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .divider {
   height: 1px;
   background: var(--color-line-subtle);
@@ -128,6 +110,7 @@
 }
 
 .readText {
+  margin: 0;
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
   color: var(--color-text);

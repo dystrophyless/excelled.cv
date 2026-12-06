@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { clearFlows } from "@/features/profile-analysis/refinementStore";
 import { meKey, type Account } from "./api";
 
 /**
@@ -19,6 +20,7 @@ export function clearPrivateQueriesOnAccountChange(queryClient: QueryClient): ()
     const first = seen === undefined;
     seen = id;
     if (first) return;
+    clearFlows(); // in-memory AI-question answers belong to one session
     queueMicrotask(() =>
       queryClient.removeQueries({
         predicate: (q) => !(q.queryKey.length === 1 && q.queryKey[0] === meKey[0]) && !(q.queryKey[0] === "me" && q.queryKey[1] === id),
