@@ -167,3 +167,15 @@ Scrollbars are thin and themed globally.
   the field and see the required error instead of the field snapping back.
 - Testing: `getByRole("radio" | "checkbox", { name: label })` — the name is the label only; the description is the
   accessible description. Click the role, not the text (the native input covers the card).
+
+## 17. A ranked set made for the user (approved, 010)
+
+- A set the system picked (matches, recommendations) is its own page, never a tab or a block that repeats the catalogue
+  (rejected: a "For you" tab; "Start with these" picks above the catalogue; one-at-a-time and lanes were not chosen).
+- ≤ 10 items in the Split view archetype: a ranked index (percent first) + a reading pane; the catalogue keeps search, filters, sorts.
+- One numeric signal (the percent), the same number in the index, the catalogue and the details; AI adds one checkable
+  sentence, never a level, badge or "AI" label.
+- Background work is silent: no per-item spinners or "pending" labels; the rows and order are frozen while open; a
+  better sentence for a row may replace its fallback in place; a reload shows the current set.
+- The way in is the graphite "Open opportunity" on the pane footer; the details return with "← Matches" and the same row
+  selected.

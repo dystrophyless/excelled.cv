@@ -37,6 +37,7 @@
 }
 
 .title {
+  overflow-wrap: anywhere; /* a long unbroken title wraps instead of widening the page */
   font-size: var(--text-h1);
   line-height: var(--leading-h1);
   font-weight: var(--weight-semibold);
@@ -45,6 +46,7 @@
 }
 
 .description {
+  overflow-wrap: anywhere;
   max-width: 60ch;
   font-size: var(--text-body);
   line-height: var(--leading-body);
@@ -58,6 +60,7 @@
 }
 
 .sectionTitle {
+  overflow-wrap: anywhere;
   font-size: var(--text-h2);
   line-height: var(--leading-h2);
   font-weight: var(--weight-semibold);
@@ -73,6 +76,7 @@
 }
 
 .link {
+  overflow-wrap: anywhere;
   border-radius: var(--radius-4);
   font-weight: var(--weight-medium);
   color: var(--color-ink);

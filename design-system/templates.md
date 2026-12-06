@@ -9,6 +9,8 @@ Every Novio page is one of these archetypes. Each has a **reference implementati
 Is the user signed out and authenticating?                → Auth
 Is it a sequence of ordered steps (setup, posting)?        → Wizard
 Is it the role's home ("what next")?                       → Dashboard
+Is it a short ranked set made FOR the user (matches),      → Split view (010)
+  to compare and open one, not to search?
 Is it searching / filtering a collection to open one?      → Browse
 Is it one record + a decision (apply, move candidate)?     → Detail
 Is it "my items" grouped by status?                        → Tracker (list)
@@ -73,6 +75,38 @@ States: `default` `loading` `empty` `error`
 `PageHeader` → toolbar (search · `Show below=lg` Filters button · segmented type · sort) → `TwoColumn` start 280
 (FilterMenu, sticky, hidden < 1024 → Modal) → results: count + filter chips → `VacancyCard`s (one column, `Grid min=560`)
 → `Pagination`.
+
+### Split view — `/styleguide/templates/split` · approved 2026-12-05 (010 Matches)
+States: `default` `loading` `empty` `error` (the feature prototype adds `pending`, `sentences-arrive`, `preview-open`, `no-skills`)
+Purpose: a short ranked set the system made for the user (≤ 10 matches) to compare and open one. Not a catalogue: no
+search, filters, sort or paging; Browse stays the place to look through everything. Approved look: 010 round 7 B.
+```
+  Your matches
+┌ Card sm 400 ────────────────────────┐  ┌ Tray lg ───────────────────────────────────────────────┐
+│ ▮▮▮ 90%  Python Developer (part-time)│  │ [JB] Jusan Bank                                         │ ← company cap
+│          Jusan Bank                 │  │ ┌ card ───────────────────────────────────────────────┐ │
+│ ▮▮▮ 80%  Junior Data Engineer       │  │ │ Python Developer (part-time)                  90%   │ │ ← title h2 · percent display
+│ ▮▮▯ 73%  Backend Intern (Python)    │  │ │ Part-time · Remote · Up to 250 000 ₸ / month  match │ │
+│ ▮▯▯ 43%  DevOps Intern              │  │ │ On your profile      ✓Python ✓FastAPI ✓Git          │ │
+│ …                                   │  │ │ Not on your profile  Linux                          │ │
+└─────────────────────────────────────┘  │ └─────────────────────────────────────────────────────┘ │
+  ← MatchBars + percent (title size,     │ ◎ Why it matches                                         │ ← match icon, caption
+    graded ink / text / muted), title    │ Your Library API project is built with FastAPI …         │ ← reading text
+    body, company muted; selected = tray │ ───────────────────────────────────────────────────────── │
+                                         │ 🗓 Apply by 18 Dec                      [Open opportunity] │ ← graphite sm
+                                         └───────────────────────────────────────────────────────────┘
+```
+- Index = vertical `tablist` (roving focus: ↑ ↓ Home End select; Tab goes to the pane, then "Open opportunity"; selection
+  never navigates). Rows are named by their visible text; what the percent means is an `aria-describedby` hidden note.
+- The pane is sticky. The selection lives in the address, so Back from the details restores it and focuses the row (the
+  first row if it left the set); details opened from here show "← Matches". Rows and order are frozen while the page is
+  open; only a row's sentence may change in place when a better one arrives. A reload shows the current set.
+- Empty / no skills / error = one `Card padding=lg` + `EmptyState` (max 760); "Try again" shows loading and ignores repeats.
+  `ready` with no items = no matches. Loading = the same grid in skeletons, hidden from screen readers.
+- < 1024: the index is the page (rows are `aria-haspopup="dialog"` buttons); a row opens the pane content in a `Modal`
+  (size lg, titled with the role; the graphite "Open opportunity" on the tray footer). Resizing past 1024 closes the
+  dialog and returns focus to its row.
+- No helper lines, captions or AI labels; what the percent means is one step away (details).
 
 ### Detail — `/styleguide/templates/detail`
 States: `default` `applied` `loading` `not-found`

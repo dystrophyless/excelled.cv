@@ -29,6 +29,7 @@ One account has one role, chosen at sign-up. Employers belong to a company (seve
 | Route | Page | Archetype |
 |---|---|---|
 | `/onboarding` | University → skills → preferences (skippable steps; no CV step, the CV is added on `/app/profile`) | Wizard |
+| `/app/matches` | 010: the student's ten best matches, ranked index + reading pane; `?selected=` keeps the row; nav "Matches" before "Opportunities"; details opened from here show "← Matches" | Split view |
 | `/app/opportunities` | Active internships, vacancies and research: search, type, Format / City / Field filters, Newest / Closing soon, 10 per page | Browse |
 | `/app/opportunities/:id` | Everything the employer published + company; Back keeps the list's search. Later: "your match" + Apply + Save | Detail |
 | `/app` | Home (hidden until real; redirects to `/app/opportunities`) | Dashboard |
@@ -78,7 +79,7 @@ Every vacancy has one status. HR changes it from the vacancy's "⋯" menu (in `/
 
 - **Signed-in app shell:** top header (logo · primary nav · search (student) · notifications · profile menu).
   Desktop ≥ 1024px: nav items inline in the header. Below: header shows logo + menu button → sheet with the nav.
-- **Student primary nav:** Opportunities only (004). Home, Applications and Saved return when their features are real. With one section the nav is a plain label (no gray track, no lone white thumb) and mobile needs no menu sheet. The demo notification bell is hidden for students. Profile, Settings, Log out live in the profile menu (affect profile-menu, with profile-setup progress).
+- **Student primary nav:** Matches · Opportunities (010; Opportunities only before it). Home, Applications and Saved return when their features are real. The demo notification bell is hidden for students. Profile, Settings, Log out live in the profile menu (affect profile-menu, with profile-setup progress).
 - **Employer primary nav:** Home · Vacancies. Company profile, Settings, Log out in the profile menu.
   Applicants are reached through a vacancy (no cross-vacancy Candidates section in MVP).
 - **Public header:** logo · Log in · Create account (primary).
@@ -93,7 +94,7 @@ Every vacancy has one status. HR changes it from the vacancy's "⋯" menu (in `/
 
 ## Matching vocabulary (shared by both sides)
 
-- **Match score** 0–100%, shown as a % with a 3-bar signal (affect smart-recommendation): ≥ 75 Strong · 50–74 Good · < 50 Partial.
+- **Match score** 0–100%, shown as a % with a 3-bar signal (affect smart-recommendation) at ≥ 75 · 50–74 · < 50. The student side (010) shows the percent and bars only, never the words Strong / Good / Partial; the employer side (011) decides its own copy.
 - **Skills have no levels.** Students list skills; employers mark each vacancy skill **Required** or **Nice to have**.
 - **Score:** required skills carry most of the weight, nice-to-have add less (exact formula is a backend decision).
 - **Skill states** on a vacancy: matched ✓ (success tint) · missing required (hairline, ink text) · missing nice-to-have (hairline, muted text).

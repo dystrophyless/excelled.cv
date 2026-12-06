@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Icon, type IconName } from "@/components/icons";
 import { Avatar, Card, Tag, Tray, type TagTone } from "@/components/ui";
-import { MatchScore, SkillMatchRow, type VacancySkill } from "./match";
+import { MatchPercent, MatchScore, SkillMatchRow, type VacancySkill } from "./match";
 import styles from "./domain.module.css";
 
 /* ── Application statuses (both sides) ───────────────────── */
@@ -84,13 +84,17 @@ export type VacancyCardProps = {
   actions?: ReactNode;
   /** Apply-by line on the tray footer ("Apply by 15 Dec"); `soon` = calm emphasis for the last 7 days ("Closes in 3 days") */
   deadline?: { label: string; soon?: boolean };
+  /** Under the skills: the match summary ("3 of 4 required skills on your profile") */
+  insight?: ReactNode;
+  /** Shown in the footer where the score would be, when there is none ("Not enough data to match") */
+  matchNote?: string;
 };
 
 /**
  * The vacancy as a tray + card: identity and facts in the card, match + actions on the tray.
  * The title is the link; the whole card is clickable through it.
  */
-export function VacancyCard({ vacancy: v, have, to, linkState, actions, deadline }: VacancyCardProps) {
+export function VacancyCard({ vacancy: v, have, to, linkState, actions, deadline, insight, matchNote }: VacancyCardProps) {
   const deadlineEl = deadline && (
     <span className={styles.deadline} data-soon={deadline.soon || undefined} data-testid="vacancy-deadline">
       <Icon name={deadline.soon ? "interview" : "deadline"} size={14} />
@@ -103,17 +107,18 @@ export function VacancyCard({ vacancy: v, have, to, linkState, actions, deadline
       data-testid="vacancy-card"
       data-id={v.id}
       footer={
-        (v.match !== undefined || actions || deadline) && (
+        (v.match !== undefined || matchNote || actions || deadline) && (
           <>
-            {v.match !== undefined || deadline ? (
+            {v.match !== undefined || matchNote || deadline ? (
               <div className={styles.footMeta}>
-                {v.match !== undefined && <MatchScore score={v.match} />}
+                {v.match !== undefined ? <MatchPercent percent={v.match} /> : matchNote && <span className={styles.matchNote} data-testid="match-note">{matchNote}</span>}
+                {v.match !== undefined && deadlineEl && <span className={styles.footDot} aria-hidden="true">·</span>}
                 {deadlineEl}
               </div>
             ) : (
               <span>{v.postedAgo}</span>
             )}
-            {actions ? <div className={styles.footActions}>{actions}</div> : deadline && v.match === undefined ? <span>{v.postedAgo}</span> : null}
+            {actions ? <div className={styles.footActions}>{actions}</div> : deadline ? <span>{v.postedAgo}</span> : null}
           </>
         )
       }
@@ -139,6 +144,7 @@ export function VacancyCard({ vacancy: v, have, to, linkState, actions, deadline
           ]}
         />
         <SkillMatchRow skills={v.skills} have={have} />
+        {insight && <div className={styles.insight}>{insight}</div>}
       </div>
     </Tray>
   );

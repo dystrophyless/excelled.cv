@@ -30,18 +30,26 @@
 }
 
 .card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-6);
   max-height: calc(100dvh - 2 * var(--gutter) - 70px);
-  overflow: auto;
-  padding: var(--space-20);
+  overflow: hidden;
+  padding: var(--space-20) 0;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card-lg);
   box-shadow: var(--shadow-raised);
 }
 
+/* no footer on the tray: the card may use the space the footer would take */
+.dialog:not(:has(.footer)) .card {
+  max-height: calc(100dvh - 2 * var(--gutter) - 2 * var(--tray-padding));
+}
+
 .head {
+  flex: none;
+  padding: 0 var(--space-20);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -49,10 +57,21 @@
 }
 
 .title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-h3);
   line-height: var(--leading-h3);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-h3);
+}
+
+.scroll {
+  display: grid;
+  gap: var(--space-6);
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-20);
+  overscroll-behavior: contain;
 }
 
 .description {
@@ -113,6 +132,7 @@
   .dialog[open], .dialog[open]::backdrop { animation: none; }
 }
 
-.dialog[data-overflow="visible"] .card {
+.dialog[data-overflow="visible"] .card,
+.dialog[data-overflow="visible"] .scroll {
   overflow: visible;
 }

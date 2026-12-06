@@ -13,6 +13,7 @@ import { PipelineTemplate } from "./pipeline";
 import { ProfileTemplate } from "./profile";
 import { SavedTemplate } from "./saved";
 import { SettingsTemplate } from "./settings";
+import { SplitTemplate } from "./split";
 import { TableTemplate } from "./table";
 import { TrackerTemplate } from "./tracker";
 import { VacancyEditTemplate } from "./vacancy-edit";
@@ -27,6 +28,7 @@ export const TEMPLATES: { id: string; name: string; role: "Public" | "Student" |
   { id: "browse", name: "Browse", role: "Student", use: "Search + filters + result cards", states: "default · loading · empty · error", Component: BrowseTemplate },
   { id: "saved", name: "Browse · saved", role: "Student", use: "Own bookmarked items: search, sort, remove + undo, closed items stay", states: "default · loading · empty", Component: SavedTemplate },
   { id: "profile", name: "Detail · own profile", role: "Student", use: "Profile as employers see it + owner panel; ?preview=1 from Edit", states: "default · loading", Component: ProfileTemplate },
+  { id: "split", name: "Split view", role: "Student", use: "A short ranked set made for the user: ranked index + reading pane (Matches)", states: "default · loading · empty · error", Component: SplitTemplate },
   { id: "detail", name: "Detail", role: "Student", use: "One record + decision panel", states: "default · applied · loading · not-found", Component: DetailTemplate },
   { id: "tracker", name: "Tracker (list)", role: "Student", use: "My items by status (tabs filter, withdraw + undo)", states: "default · loading · empty", Component: TrackerTemplate },
   { id: "pipeline", name: "Pipeline (board)", role: "Employer", use: "Board · List · Not selected, move + undo", states: "default · loading · empty", Component: PipelineTemplate },
