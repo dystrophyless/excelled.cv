@@ -27,7 +27,7 @@ def _normalize(*steps, field_notes=()):
     }), _SNAPSHOT, [VacancyField.backend])
 
 
-def test_analysis_keeps_model_order_and_drops_entries_over_schema_copy_limits():
+def test_analysis_keeps_model_order_and_drops_only_overlong_copy():
     definitions = ANALYSIS_SCHEMA['$defs']
     title_limit = definitions['title']['maxLength']
     rewrite_limit = definitions['card']['properties']['suggested_rewrite']['maxLength']
@@ -43,7 +43,7 @@ def test_analysis_keeps_model_order_and_drops_entries_over_schema_copy_limits():
     assert result['notes'] == [{'field': VacancyField.backend, 'assessment': None}]
     assert result['strengths']
     assert [(s['id'], s['priority'], s['example']) for s in result['improvements']] == [
-        ('r4', 'high', rewrite), ('r2', 'medium', None),
+        ('r3', 'high', None), ('r4', 'medium', rewrite), ('r2', 'medium', None),
     ]
 
 

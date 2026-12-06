@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.config import settings
 from src.database import SessionMaker
 from src.profile_analysis import advisor, openrouter, repository
-from src.profile_analysis.inputs import AnalysisInputs, mask_contacts, profile_snapshot, read_inputs
+from src.profile_analysis.inputs import AnalysisInputs, profile_snapshot, read_inputs
 from src.profile_analysis.matching import match_text
 from src.profile_analysis.models import ProfileAnalysis, ProfileRefinementCall
 from src.profile_analysis.schemas import MutationIn, RefinementAllowanceOut, WireDatetime
@@ -54,6 +54,7 @@ class RewriteOut(BaseModel):
     before: str
     after: str
     explanation: str
+    placement: advisor.Placement | None
     refinements: RefinementAllowanceOut
 
 
@@ -110,7 +111,7 @@ def _wording_inputs(step: dict, inputs: AnalysisInputs, answers: list[BatchedAns
     edit = advisor.EditTarget.model_validate(step['edit_target'])
     if edit.kind in {'append', 'prepend'}:
         surrounding = advisor.resolve_pointer(snapshot, edit.path or step['source_field'])
-        profile['surrounding_text'] = redact(surrounding) if isinstance(surrounding, str) else ''
+        profile['surrounding_text'] = surrounding if isinstance(surrounding, str) else ''
     return {
         'operation': 'refinement',
         'student_data': {'profile': profile},
@@ -119,7 +120,18 @@ def _wording_inputs(step: dict, inputs: AnalysisInputs, answers: list[BatchedAns
     }
 
 
-async def _admit(db: AsyncSession, profile_id: int, body: WordingIn) -> dict:
+async def _bound_analysis(
+    db: AsyncSession, profile_id: int, made_at: datetime, fingerprint: str,
+) -> ProfileAnalysis:
+    saved = await db.get(ProfileAnalysis, profile_id)
+    if saved is None or saved.made_at != made_at:
+        raise Refused('analysis_changed')
+    if saved.fingerprint != fingerprint:
+        raise Refused('refinement_unavailable')
+    return saved
+
+
+async def _admit(db: AsyncSession, profile_id: int, body: WordingIn) -> tuple[dict, str, advisor.Placement | None]:
     if not await repository.lock_profile(db, profile_id):
         raise Refused('student_profile_required')
     inputs = await read_inputs(db, profile_id)
@@ -127,14 +139,12 @@ async def _admit(db: AsyncSession, profile_id: int, body: WordingIn) -> dict:
         raise Refused('student_profile_required')
     if not repository.meets_requirements(len(inputs.raw_skills), len(inputs.payload['projects'])):
         raise Refused('profile_incomplete')
-    saved = await db.get(ProfileAnalysis, profile_id)
-    if saved is None or saved.made_at != body.made_at:
-        raise Refused('analysis_changed')
+    saved = await _bound_analysis(db, profile_id, body.made_at, inputs.fingerprint)
     step = next((item for item in saved.improvements if item['id'] == body.recommendation_id), None)
-    if (saved.fingerprint != inputs.fingerprint or step is None
-            or not (step.get('refinement') or {}).get('questions')):
+    if step is None or not (step.get('refinement') or {}).get('questions'):
         raise Refused('refinement_unavailable')
-    return _wording_inputs(step, inputs, body.answers)
+    placement = advisor.edit_placement(step['edit_target']['kind'])
+    return _wording_inputs(step, inputs, body.answers), inputs.fingerprint, placement
 
 
 async def wording(
@@ -150,7 +160,7 @@ async def wording(
         # The deadline is armed at insertion, not when the provider receives the request.
         async with asyncio.timeout(None) as timer:
             async with SessionMaker.begin() as db:
-                inputs = await _admit(db, profile_id, body)
+                inputs, fingerprint, placement = await _admit(db, profile_id, body)
                 remaining, resets_at = await repository.refinement_allowance(db, profile_id, clock())
                 if remaining == 0:
                     raise Refused('refinement_limit', resets_at=resets_at)
@@ -176,6 +186,11 @@ async def wording(
             async with SessionMaker.begin() as db:
                 if not await repository.lock_profile(db, profile_id):
                     raise Refused('refinement_failed')
+                # Rebind the result under the same lock used for analysis/profile writes.
+                await _bound_analysis(db, profile_id, body.made_at, fingerprint)
+                current = await read_inputs(db, profile_id)
+                if current is None or current.fingerprint != fingerprint:
+                    raise Refused('refinement_unavailable')
                 finished = clock()
                 if finished >= deadline_at:
                     raise Refused('refinement_failed')
@@ -187,6 +202,8 @@ async def wording(
                     raise Refused('refinement_failed')
                 remaining, resets_at = await repository.refinement_allowance(db, profile_id, finished)
         succeeded = True
+        if result['action'] == 'generate_rewrite':
+            result = result | {'placement': placement}
         return result | {'refinements': {'remaining': remaining, 'resets_at': resets_at}}
     except TimeoutError:
         raise Refused('refinement_failed') from None

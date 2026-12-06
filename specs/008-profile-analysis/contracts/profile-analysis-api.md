@@ -129,7 +129,10 @@ repeated, `not_measured` outside `scale`/`quantification`, no `answer` action) �
 `resets_at` + state) → wording capacity, 8 per process apart from analyses (503 `analysis_busy`, no reservation, not counted) → pending record, call without a held DB connection.
 
 200: `{action: "generate_rewrite", before, after, explanation}` or `{action: "preserve_original", original_text, guidance}`,
-plus `refinements: {remaining, resets_at}`.
+plus `refinements: {remaining, resets_at}`. A rewrite also includes `placement: "start" | "end" | null`,
+computed from the bound edit kind as in GET. Before counting a successful call, the server rechecks the analysis version
+and current masked fingerprint under the profile lock. A mismatch returns `analysis_changed` or
+`refinement_unavailable` as above, removes the reservation and does not count.
 Failure of the provider, invalid output, the 120 s deadline (from the reservation) or a client disconnect: 502
 `refinement_failed` (or no response), reservation deleted, not counted. 503 `analysis_unavailable` (no key) is not retryable;
 503 `analysis_busy` and 502 are.

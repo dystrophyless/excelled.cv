@@ -20,23 +20,88 @@ from src.profiles.models import StudentProfile
 from tests.profile_analysis.conftest import ARGUMENTS, BASE, PROFILE_STEP, PROJECT, error, reply, run_once, save_profile
 from tests.profile_analysis.conftest import save_skills
 
+PRIVATE_VARIANTS = ('Avery\n  Li  Example; AVERY; Example; 202.555.0104; (202) 555-0104; '
+                    '+1 202 555 0104; octo-demo; avery-example; a and Li.')
+MASKED_VARIANTS = '[redacted]; [redacted]; [redacted]; [phone]; [phone]; [phone]; [link]; [link]; a and Li.'
+
+
 @pytest.mark.parametrize(('kind', 'placement'), [('prepend', 'start'), ('append', 'end')])
 async def test_add_wording_uses_surrounding_text(analyst, runner, kind, placement):
+    await save_profile(analyst, about='Built a toy API.')
+    request, response = await additive_wording(analyst, runner, kind, placement, 'Built a toy API.', 'Built a toy API.')
+    assert response.json()['placement'] == placement
+    assert request['student_data']['profile'] == {'original_text': '', 'surrounding_text': 'Built a toy API.'}
+
+
+async def test_private_variants_are_masked_in_both_provider_payloads(analyst, runner):
+    await save_profile(analyst, full_name='Avery Li Example', about=PRIVATE_VARIANTS, contacts={
+        'phone': '+1 202 555 0104', 'github_url': 'github.com/octo-demo',
+        'linkedin_url': 'www.linkedin.com/in/avery-example',
+    })
+    request, _ = await additive_wording(analyst, runner, 'append', 'end', MASKED_VARIANTS, PRIVATE_VARIANTS)
+    assert request['student_data']['profile'] == {'original_text': '', 'surrounding_text': MASKED_VARIANTS}
+    assert request['answers'][0]['answer'] == MASKED_VARIANTS
+
+
+async def test_standalone_names_preserve_lowercase_prose_in_both_payloads(analyst, runner):
+    text = 'I will add a grace period. Will wrote it. Grace\nWill. will\n  grace; wILL gRaCe; WILL GRACE.'
+    expected = 'I will add a grace period. [redacted] wrote it. [redacted]\n[redacted]. [redacted]; [redacted]; [redacted].'
+    await save_profile(analyst, full_name='Will Grace', about=text)
+    request, _ = await additive_wording(analyst, runner, 'append', 'end', expected, text)
+    assert request['student_data']['profile']['surrounding_text'] == expected
+    assert request['answers'][0]['answer'] == expected
+
+
+INTACT_TEXT = ('Worked 01.09.2023 - 30.06.2024; accuracy 0.9523184; Python 3.11; 2020-2024; 2020 - 2024; '
+               '2023-09-01; 01-09-2023; 95% in 2023.')
+GLUED_PHONES = ('202.555.0104; +1.202.555.0104; (202) 555-0104; +7 (912) 345-67-89; 202-555-0104x12; '
+                '202-555-0104ext5; tel202-555-0104; ph.202.555.0104; ph.202-555-0104.')
+MASKED_GLUED = ('[phone]; [phone]; [phone]; [phone]; [phone]x12; [phone]ext5; tel[phone]; ph.[phone]; ph.[phone].')
+
+
+async def test_dates_decimals_and_versions_stay_intact_in_both_payloads(analyst, runner):
+    await save_profile(analyst, about=INTACT_TEXT)
+    request, _ = await additive_wording(analyst, runner, 'append', 'end', INTACT_TEXT, INTACT_TEXT)
+    assert request['student_data']['profile']['surrounding_text'] == INTACT_TEXT
+    assert request['answers'][0]['answer'] == INTACT_TEXT
+
+
+async def test_phones_next_to_letters_or_dots_are_masked_in_both_payloads(analyst, runner):
+    await save_profile(analyst, about=GLUED_PHONES, contacts={'phone': '202-555-0104'})
+    request, _ = await additive_wording(analyst, runner, 'append', 'end', MASKED_GLUED, GLUED_PHONES)
+    assert request['student_data']['profile']['surrounding_text'] == MASKED_GLUED
+    assert request['answers'][0]['answer'] == MASKED_GLUED
+
+
+async def test_handles_match_as_written_and_only_when_handle_shaped_in_both_payloads(analyst, runner):
+    text = 'Python and Go and Will; python; Octo_Demo; octo_demo; github.com/python; linkedin.com/in/go; go; Python.'
+    expected = 'Python and Go and Will; [link]; Octo_Demo; [link]; [link]; [link]; go; Python.'
+    await save_profile(analyst, about=text, contacts={
+        'github_url': 'github.com/python', 'linkedin_url': 'linkedin.com/in/go', 'telegram': 'octo_demo'})
+    request, _ = await additive_wording(analyst, runner, 'append', 'end', expected, text)
+    assert request['student_data']['profile']['surrounding_text'] == expected
+    assert request['answers'][0]['answer'] == expected
+
+
+async def additive_wording(analyst, runner, kind, placement, expected_surrounding, answer):
     step = deepcopy(PROFILE_STEP)
-    step['edit_target'] = {'kind': kind, 'path': '/student_data/profile/projects/0/description'}
+    step['edit_target'] = {'kind': kind, 'path': '/student_data/profile/about'}
     runner.handler = lambda _: reply(ARGUMENTS | {'recommendations': [step]})
     _, state = await run_once(analyst, runner)
     refinement = state['analysis']['improvements'][0]['refinement']
     assert refinement['placement'] == placement and refinement['original_text'] is None
+    analysis_request = json.loads(json.loads(runner.calls[0].content)['messages'][1]['content'])
+    assert analysis_request['student_data']['profile']['about'] == expected_surrounding
     runner.calls.clear()
     runner.handler = lambda _: reply({'action': 'generate_rewrite', 'before': '', 'after': 'For classmates.',
                                      'explanation': 'Added context.', 'evidence': [
-        {'source_field': '/student_data/profile/surrounding_text', 'excerpt': PROJECT['description']}]})
-    response = await submit(analyst, state['analysis']['made_at'])
+        {'source_field': '/student_data/profile/surrounding_text', 'excerpt': expected_surrounding}]})
+    response = await submit(analyst, state['analysis']['made_at'],
+                            answers=[FACT | {'answer': answer}])
     assert response.status_code == 200, response.text
     assert response.json()['before'] == ''
     request = json.loads(json.loads(runner.calls[-1].content)['messages'][1]['content'])
-    assert request['student_data']['profile'] == {'original_text': '', 'surrounding_text': PROJECT['description']}
+    return request, response
 
 
 FACT = {'index': 0, 'action': 'answer', 'answer': 'My classmates'}
@@ -122,6 +187,33 @@ async def test_replaced_analysis_precedes_step_and_answers(analyst, runner, save
     assert not runner.calls and not await rows(db)
 
 
+@pytest.mark.parametrize(('change', 'status', 'code'), [
+    ('replace_analysis', 409, 'analysis_changed'),
+    ('edit_profile', 404, 'refinement_unavailable'),
+])
+async def test_wording_refunds_when_bound_analysis_changes_in_flight(analyst, runner, saved, db, change, status, code):
+    async def change_during_request(_):
+        assert len(await rows(db)) == 1
+        await db.rollback()
+        if change == 'replace_analysis':
+            runner.clock.advance(seconds=1)
+            runner.handler = lambda _: reply()
+            _, new = await run_once(analyst, runner, saved)
+            assert new['analysis']['made_at'] != saved
+        else:
+            await save_profile(analyst, about='A changed biography.')
+        return reply(PRESERVE)
+
+    runner.handler = change_during_request
+    response = await submit(analyst, saved)
+    detail = error(response, status, code, state=status == 409)
+    state = await analyst.get()
+    if status == 409:
+        assert detail['state'] == state
+    assert state['refinements'] == {'remaining': 20, 'resets_at': None}
+    assert not await rows(db)
+
+
 @pytest.mark.parametrize('reason', ['out_of_date', 'unknown', 'no_questions'])
 async def test_step_unavailable_precedes_binding(analyst, runner, saved, db, reason):
     recommendation = 'r1'
@@ -171,7 +263,7 @@ async def test_exact_outbound_and_no_answer_persistence(analyst, runner, saved, 
     known = 'Invented Student 0'
     email = 'questions@example.test'
     handle = '@option'
-    marker = 'invented-answer-unique'
+    marker = 'transient-answer-unique'
     analysis = await db.get(ProfileAnalysis, analyst.profile_id)
     step = deepcopy(analysis.improvements[0])
     step.update(title=f'Ask {known}', action=f'Ask {handle}', reason='not sent')
@@ -191,6 +283,7 @@ async def test_exact_outbound_and_no_answer_persistence(analyst, runner, saved, 
                                                         FACT | {'answer': f'Classmates {known} {email} {marker}'}])
     assert response.status_code == 200, response.text
     assert response.json()['action'] == 'generate_rewrite' and 'evidence' not in response.json()
+    assert response.json()['placement'] is None
     request, = runner.calls
     route = OPENROUTER_ROUTE
     assert str(request.url) == ENDPOINT and request.method == 'POST'

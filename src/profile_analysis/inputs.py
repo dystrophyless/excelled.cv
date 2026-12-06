@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TypedDict
+from urllib.parse import unquote, urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
@@ -33,7 +34,23 @@ _BARE_URL = (
 # a scheme, path, port or query are still masked, as are subdomains of these names.
 _DOTTED_TECH_NAMES = frozenset({'node.js', 'next.js', 'vue.js', 'asp.net', 'socket.io'})
 _PHONE_SEPARATORS = r"[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000()\[\]-]"
-_PHONE = rf"(?<![\w.+-])\+?[\[(]?(?=(?:\d{_PHONE_SEPARATORS}*){{6}}\d)\d(?:\d|{_PHONE_SEPARATORS})*\d[\])]?(?![\w+-]|\.\d)"
+# Dates, date ranges and year-months are not phones, even though they are digits and separators.
+_NOT_A_DATE = (
+    r"(?!(?:19|20)\d\d\s*[-–—]\s*(?:19|20)\d\d(?!\d))(?!(?:19|20)\d\d-\d{2}(?!\d))"
+    r"(?!\d{1,2}-\d{1,2}-\d{4}(?!\d))"
+)
+# Numbers may touch letters ("tel202-...", "...0104x12"), but not other digits or a sign.
+_PHONE_SEPARATED = (
+    rf"(?<![\d+-])(?<!\d\.){_NOT_A_DATE}\+?[\[(]?(?=\d*{_PHONE_SEPARATORS})"
+    rf"(?=(?:\d{_PHONE_SEPARATORS}*){{6}}\d)\d(?:\d|{_PHONE_SEPARATORS})*\d[\])]?(?![\d+-]|\.\d)"
+)
+_PHONE_SOLID = r"(?<![\w.+-])\+?\d{7,}(?![\w+-]|\.\d)"
+# Dots separate phone groups only in phone-shaped groupings, so dd.mm.yyyy, decimals and versions stay intact.
+_PHONE_DOTTED = (
+    r"(?<![\d+])(?<!\d\.)(?:\+\d{1,3}(?:\.\d{2,4}){2,4}|\d{3}\.\d{3}\.\d{4}|\d{3}\.\d{3}\.\d{2}\.\d{2})"
+    r"(?![\d+-]|\.\d)"
+)
+_PHONE = f"(?:{_PHONE_DOTTED}|{_PHONE_SEPARATED}|{_PHONE_SOLID})"
 _HANDLE = r"(?<![\w@])@\w+(?:[.-]\w+)*"
 _CONTACT_PATTERNS = (('link', _URL), ('email', _EMAIL), ('bare_link', _BARE_URL), ('phone', _PHONE), ('handle', _HANDLE))
 _CONTACTS = re.compile('|'.join(f'(?P<{name}>{pattern})' for name, pattern in _CONTACT_PATTERNS), re.IGNORECASE)
@@ -99,6 +116,10 @@ def _mask(value: str, pattern: re.Pattern) -> str:
             return '[link]' + tail
         if match_type == 'handle':
             return '[link]'
+        if match_type in {'known_full_name', 'known_name_part'}:
+            return '[redacted]'
+        if match_type == 'known_handle':
+            return '[link]'
         if match_type and match_type.startswith('known_'):
             match_type = match_type.removeprefix('known_')
         return f'[{match_type}]'
@@ -110,13 +131,57 @@ def mask_contacts(value: str) -> str:
     return _mask(value, _CONTACTS)
 
 
-def _mask_pattern(private: Mapping[str, Sequence[str | None]]) -> re.Pattern:
+def _profile_handle(url: str | None) -> str | None:
+    if not url:
+        return None
+    try:
+        parsed = urlsplit(url if '://' in url else f'https://{url}')
+    except ValueError:
+        return None
+    host = (parsed.hostname or '').removeprefix('www.')
+    parts = parsed.path.strip('/').split('/')
+    if host in {'github.com', 't.me', 'telegram.me'}:
+        handle = unquote(parts[0])
+    elif (host == 'linkedin.com' or host.endswith('.linkedin.com')) and len(parts) >= 2 and parts[0] == 'in':
+        handle = unquote(parts[1])
+    else:
+        return None
+    return handle if re.fullmatch(r'[\w]+(?:[.-][\w]+)*', handle) else None
+
+
+def _looks_like_handle(handle: str) -> bool:
+    return len(handle) >= 4 or any(char.isdigit() or char in '-_.' for char in handle)
+
+
+def _name_patterns(full_name: str) -> tuple[str, str]:
+    full = r'\s+'.join(map(re.escape, full_name.split()))
+    # Standalone parts must be at least three letters and retain their capitalization
+    # (or be all caps). Do not redact ordinary lowercase words such as "will".
+    parts = {form for part in re.findall(r'[^\W\d_]{3,}', full_name) if part[0].isupper()
+             for form in (part, part.upper())}
+    return full, '|'.join(map(re.escape, sorted(parts, key=lambda v: (-len(v), v))))
+
+
+def _mask_pattern(private: Mapping[str, Sequence[str | None]], full_name: str | None) -> re.Pattern:
     # These values are only a redaction sidecar and never enter the input or fingerprint.
     parts = [f'(?P<{name}>{pattern})' for name, pattern in _CONTACT_PATTERNS]
+    full, standalone = _name_patterns(full_name or '')
+    if full:
+        parts.append(rf'(?P<known_full_name>(?<!\w){full}(?!\w))')
     for kind, values in private.items():
+        if kind == 'handle':
+            values = [v for v in values if v and _looks_like_handle(v)]
         literals = '|'.join(re.escape(value) for value in sorted({v for v in values if v}, key=lambda v: (-len(v), v)))
-        if literals:
+        if not literals:
+            continue
+        if kind == 'handle':  # as written: "Python" is not the handle "python"
+            parts.append(rf'(?P<known_handle>(?-i:(?<!\w)(?:{literals})(?!\w)))')
+        elif kind == 'phone':  # a stored number is masked even when letters touch it
+            parts.append(rf'(?P<known_phone>(?<!\d)(?:{literals})(?!\d))')
+        else:
             parts.append(rf'(?P<known_{kind}>(?<!\w)(?:{literals})(?!\w))')
+    if standalone:
+        parts.append(rf'(?P<known_name_part>(?<!\w)(?-i:{standalone})(?!\w))')
     return re.compile('|'.join(parts), re.IGNORECASE)
 
 
@@ -125,8 +190,9 @@ def build_inputs(
     gpa: Decimal | None, fields: Sequence[VacancyField], skills: list[str], projects: list[ProjectInput],
     languages: Sequence[tuple[str, LanguageLevel]], about: str | None,
     private: Mapping[str, Sequence[str | None]] | None = None,
+    full_name: str | None = None,
 ) -> AnalysisInputs:
-    pattern = _mask_pattern(private) if private else _CONTACTS
+    pattern = _mask_pattern(private or {}, full_name) if private or full_name else _CONTACTS
     payload: AnalysisPayload = {
         'university': _mask(university, pattern), 'degree': LABELS[degree], 'major': _mask(major, pattern),
         'study_year': study_year, 'graduated': graduated, 'gpa': f'{gpa:.2f}' if gpa is not None else None,
@@ -171,15 +237,18 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | Non
     row = (await db.execute(statement)).one_or_none()
     if row is None:
         return None
+    links = (row.linkedin_url, row.github_url, row.website_url)
+    telegram = (row.telegram or '').strip()
+    exact_telegram = [telegram] if '/' in telegram else []
     return build_inputs(
         university=row.university, degree=row.degree, major=row.major, study_year=row.study_year,
         graduated=row.graduated, gpa=row.gpa, fields=row.fields,
         skills=row.skills or [], projects=row.projects or [],
         languages=[(name, LanguageLevel(level)) for name, level in row.languages or []],
         about=row.about,
-        private={'redacted': [row.full_name, LABELS[row.city] if row.city and row.city.value != 'other' else None,
-                              row.cv_name],
+        full_name=row.full_name,
+        private={'redacted': [LABELS[row.city] if row.city and row.city.value != 'other' else None, row.cv_name],
                  'email': [row.email], 'phone': [row.phone, row.whatsapp],
-                 'link': [row.linkedin_url, row.github_url, row.website_url, row.telegram,
-                          f'@{row.telegram}' if row.telegram else None]},
+                 'link': [*links, *exact_telegram, f'@{telegram.lstrip("@")}' if telegram else None],
+                 'handle': [*map(_profile_handle, links), telegram.lstrip('@') if '/' not in telegram else None]},
     )

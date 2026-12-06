@@ -39,6 +39,23 @@ async def test_assessment_at_schema_limit_serializes_through_api(analyst, runner
     assert state['analysis']['notes'][0]['assessment'] == assessment
 
 
+@pytest.mark.parametrize('optional_part', [
+    {'suggested_rewrite': 'x' * 301},
+    {'suggested_template': {'parts': [{'text': 'x' * 301},
+                                     {'hint': 'users', 'example': 'classmates', 'from_profile': False}]}},
+    {'refinement_questions': [{'question': 'x' * 200 + '?', 'dimension': 'context'}]},
+])
+async def test_overlong_optional_copy_does_not_discard_only_recommendation(analyst, runner, optional_part):
+    core = {key: value for key, value in PROFILE_STEP.items()
+            if key not in {'refinement_questions', 'suggested_template'}}
+    runner.handler = lambda _: reply(ARGUMENTS | {'recommendations': [core | optional_part]})
+    _, state = await run_once(analyst, runner)
+    assert state['run']['last']['outcome'] == 'done'
+    step, = state['analysis']['improvements']
+    assert step['id'] == core['id'] and step['action'] == core['actionable_recommendation']
+    assert step['example'] is step['template'] is step['refinement'] is None
+
+
 @pytest.mark.parametrize(('status', 'outcome'), [
     (401, 'unavailable'), (402, 'unavailable'), (403, 'unavailable'), (404, 'unavailable'),
     (400, 'failed'), (422, 'failed'), (429, 'failed'), (500, 'failed'),

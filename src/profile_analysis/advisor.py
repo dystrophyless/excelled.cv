@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import ValidationError as SchemaError
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError, field_validator
 
 from src.catalog.enums import LABELS, VacancyField
@@ -106,6 +107,17 @@ class EditTarget(BaseModel):
     kind: Literal['no_edit', 'replace_field', 'replace_span', 'append', 'prepend', 'create']
     path: str | None = None
     original_text: str | None = None
+
+
+Placement = Literal['start', 'end']
+
+
+def edit_placement(kind: str | None) -> Placement | None:
+    if kind == 'prepend':
+        return 'start'
+    if kind == 'append':
+        return 'end'
+    return None
 
 
 class TemplateText(BaseModel, extra='forbid'):
@@ -253,10 +265,45 @@ def _step(snapshot: dict, recommendation: Recommendation, saved_skills: set[str]
         'evidence_items': [item.model_dump() for item in items],
         'evidence_status': 'partial' if questions or template else 'sufficient',
         'refinement': {'topic': None, 'original_text': None if target.kind in {'append', 'prepend'} else target.original_text,
-                       'placement': {'prepend': 'start', 'append': 'end'}.get(target.kind),
+                       'placement': edit_placement(target.kind),
                        'questions': [q.model_dump() for q in questions]}
         if questions else None,
     }
+
+
+def _length_paths(errors: Sequence[SchemaError]):
+    for error in errors:
+        if error.validator == 'maxLength':
+            yield tuple(error.absolute_path)
+        # The template schema uses oneOf for fixed text and blanks.
+        yield from _length_paths(error.context)
+
+
+def _omit_overlong_copy(analysis: dict, errors: Sequence[SchemaError]) -> bool:
+    paths = [path for path in _length_paths(errors)
+             if len(path) >= 3 and path[0] == 'recommendations' and isinstance(path[1], int)
+             and path[2] in {'suggested_rewrite', 'suggested_template', 'refinement_questions'}]
+    for index in {path[1] for path in paths}:
+        card = analysis['recommendations'][index]
+        overlong = {path[2:] for path in paths if path[1] == index}
+        for key in ('suggested_rewrite', 'suggested_template'):
+            if any(path[0] == key for path in overlong):
+                card.pop(key, None)
+        if not any(path[0] == 'refinement_questions' for path in overlong):
+            continue
+        questions = []
+        for i, question in enumerate(card['refinement_questions']):
+            if ('refinement_questions', i, 'question') in overlong:
+                continue
+            if isinstance(question, dict) and isinstance(question.get('options'), list):
+                question['options'] = [option for j, option in enumerate(question['options'])
+                                       if ('refinement_questions', i, 'options', j) not in overlong]
+            questions.append(question)
+        if questions:
+            card['refinement_questions'] = questions
+        else:
+            card.pop('refinement_questions')
+    return bool(paths)
 
 
 def normalize(content: str, snapshot: dict, fields: Sequence[VacancyField]) -> dict | None:
@@ -267,8 +314,11 @@ def normalize(content: str, snapshot: dict, fields: Sequence[VacancyField]) -> d
         compact_json(analysis).encode('utf-8')
     except ValueError:
         return None
+    errors = list(_ANALYSIS_VALIDATOR.iter_errors(analysis))
+    if _omit_overlong_copy(analysis, errors):
+        errors = list(_ANALYSIS_VALIDATOR.iter_errors(analysis))
     invalid = set()
-    for error in _ANALYSIS_VALIDATOR.iter_errors(analysis):
+    for error in errors:
         path = error.absolute_path
         if len(path) < 2 or not isinstance(path[1], int):
             return None  # The whole envelope, not one item, is invalid.

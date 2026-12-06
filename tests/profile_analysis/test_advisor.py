@@ -128,10 +128,21 @@ def test_copy_respects_current_schema_bounds(field):
 
     valid = card(options_limit, hint_limit) | {'id': 'r2'}
     invalid = card(options_limit + (field == 'options'), hint_limit + (field == 'template'))
-    step, = normalize(invalid, valid)['improvements']
-    assert step['id'] == 'r2'
-    assert step['refinement']['questions'] == valid['refinement_questions']
-    assert step['template'] == valid['suggested_template']
+    salvaged, unchanged = normalize(invalid, valid)['improvements']
+    assert unchanged['id'] == 'r2'
+    assert unchanged['refinement']['questions'] == valid['refinement_questions']
+    assert unchanged['template'] == valid['suggested_template']
+    question, = salvaged['refinement']['questions']
+    assert question['options'] == (['Classmates'] if field == 'options' else valid['refinement_questions'][0]['options'])
+    assert salvaged['template'] == (None if field == 'template' else valid['suggested_template'])
+
+
+def test_pruning_a_long_question_preserves_valid_questions_but_not_invalid_required_copy():
+    step = _STEP | {'refinement_questions': [_QUESTION | {'question': 'x' * 200 + '?'}, _QUESTION]}
+    invalid = step | {'id': 'r2', 'title': 'x' * 81}
+    saved, = normalize(step, invalid)['improvements']
+    assert saved['id'] == step['id']
+    assert saved['refinement']['questions'] == [_QUESTION]
 
 
 def test_section_skill_availability_and_manual_edit_binding():

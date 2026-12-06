@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, field_serializer, model_validator
 
 from src.catalog.enums import VacancyField
-from src.profile_analysis.advisor import Dimension, Template
+from src.profile_analysis.advisor import Dimension, Placement, Template, edit_placement
 from src.profile_analysis.assets import ANALYSIS_SCHEMA, RECOMMENDATION_LIMIT
 from src.profile_analysis.models import ProfileAnalysisOutcome
 
@@ -61,7 +61,7 @@ class RefinementQuestionOut(BaseModel):
 class RefinementOut(BaseModel):
     topic: str | None
     original_text: str | None
-    placement: Literal['start', 'end'] | None = None
+    placement: Placement | None = None
     questions: list[RefinementQuestionOut]
 
 
@@ -71,7 +71,7 @@ class ImprovementOut(BaseModel):
     def _refinement_placement(cls, value):
         if isinstance(value, dict) and isinstance(value.get('refinement'), dict):
             kind = (value.get('edit_target') or {}).get('kind')
-            placement = {'prepend': 'start', 'append': 'end'}.get(kind)
+            placement = edit_placement(kind)
             refinement = value['refinement'] | {'placement': placement}
             if placement:
                 refinement['original_text'] = None
