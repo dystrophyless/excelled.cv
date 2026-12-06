@@ -28,21 +28,26 @@ Owner decision 2026-12-05 after Sail Research returned 429 (`ttft_deadline_guard
    (
      set -e
      [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-     for name in compose.yaml refresh-openrouter.sh; do
+     for name in compose.yaml pull-release.sh refresh-openrouter.sh; do
        curl --fail --silent --show-error --retry 4 --output "$stage/$name" \
          "https://raw.githubusercontent.com/dystrophyless/excelled.cv/$revision/deploy/$name"
      done
-     install -m 0750 "$stage/refresh-openrouter.sh" /opt/novio/refresh-openrouter.sh
    )
    ```
 
-   Once the download and installation have succeeded:
+   Once the downloads have succeeded:
 
    ```bash
    systemctl stop novio-deploy.timer
    # Wait for any in-progress deployment to finish; don't stop the service mid-upgrade.
    systemctl show -p ActiveState --value novio-deploy.service
-   bash /opt/novio/refresh-openrouter.sh apply "$region" "$stage/compose.yaml"
+   # Once the service is inactive, install both scripts so both take the shared lock.
+   (
+     set -e
+     install -m 0750 "$stage/pull-release.sh" /opt/novio/pull-release.sh
+     install -m 0750 "$stage/refresh-openrouter.sh" /opt/novio/refresh-openrouter.sh
+     bash /opt/novio/refresh-openrouter.sh apply "$region" "$stage/compose.yaml"
+   )
    ```
 
    Run `apply` only after downloads succeed and the service is no longer active or transitioning. It fetches the key using the instance role, validates the staged compose quietly, records a root-only rollback snapshot on encrypted EBS, and updates `compose.yaml` and `runtime.env`. It then runs `smoke.sh` through the private Caddy listener and checks only that the running container has a non-empty key. Record the printed snapshot path (not its contents). If any check fails after installation, roll back before restarting the timer.

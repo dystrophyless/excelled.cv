@@ -47,6 +47,9 @@ case "$mode" in
 esac
 [[ $EUID == 0 ]] || fail 'Run as root on the Novio EC2 instance.'
 mountpoint -q "$data_dir" || fail 'The retained data volume is not mounted.'
+# Shared with pull-release.sh; keep the descriptor open through installation and checks.
+exec 9>>/run/novio-deploy.lock
+flock -x 9
 read -r image < "$data_dir/active-image"
 [[ "$image" =~ ^novio:asset-[0-9]+$ ]] || fail 'No valid active release image.'
 
@@ -55,8 +58,7 @@ if [[ "$mode" == check ]]; then
   exit 0
 fi
 
-# Do not race a release or its migration. The owner stops the timer and lets
-# any running job finish before changing either file.
+# Keep the release timer stopped during manual maintenance (including rollback).
 for unit in novio-deploy.timer novio-deploy.service; do
   state=$(systemctl show --property=ActiveState --value "$unit")
   [[ "$state" == inactive || "$state" == failed ]] || fail "Wait until $unit is inactive."
