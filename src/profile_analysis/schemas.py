@@ -7,7 +7,8 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, field_serializer, model_validator
 
 from src.catalog.enums import VacancyField
-from src.profile_analysis.answer import ACTION_LIMIT, DETAIL_LIMIT, EXAMPLE_LIMIT, NOTE_LIMIT, TITLE_LIMIT
+from src.profile_analysis.advisor import Dimension, Template
+from src.profile_analysis.assets import ANALYSIS_SCHEMA, RECOMMENDATION_LIMIT
 from src.profile_analysis.models import ProfileAnalysisOutcome
 
 
@@ -34,47 +35,64 @@ class StartIn(MutationIn):
 
 class HiddenIn(MutationIn):
     made_at: WireDatetime
-    ids: list[str] = Field(max_length=5)
+    ids: list[str] = Field(max_length=RECOMMENDATION_LIMIT)
 
 
 class NoteOut(BaseModel):
     field: VacancyField
-    shown: str | None = Field(max_length=NOTE_LIMIT)
-    missing: str | None = Field(max_length=NOTE_LIMIT)
+    assessment: str | None = Field(
+        default=None, max_length=ANALYSIS_SCHEMA['$defs']['field_note']['properties']['assessment']['maxLength'],
+    )
+    shown: str | None = Field(default=None, max_length=120)
+    missing: str | None = Field(default=None, max_length=120)
 
 
 class StrengthOut(BaseModel):
-    title: str = Field(max_length=TITLE_LIMIT)
-    evidence: str = Field(max_length=DETAIL_LIMIT)
+    title: str = Field(max_length=80)
+    evidence: str = Field(max_length=220)
 
-    @model_validator(mode='before')
-    @classmethod
-    def read_legacy_strength(cls, value: object) -> object:
-        if isinstance(value, dict) and 'evidence' not in value and 'reason' in value:
-            return value | {'evidence': value['reason']}
-        return value
+
+class RefinementQuestionOut(BaseModel):
+    question: str
+    dimension: Dimension
+    options: list[str]
+
+
+class RefinementOut(BaseModel):
+    topic: str | None
+    original_text: str | None
+    placement: Literal['start', 'end'] | None = None
+    questions: list[RefinementQuestionOut]
 
 
 class ImprovementOut(BaseModel):
+    @model_validator(mode='before')
+    @classmethod
+    def _refinement_placement(cls, value):
+        if isinstance(value, dict) and isinstance(value.get('refinement'), dict):
+            kind = (value.get('edit_target') or {}).get('kind')
+            placement = {'prepend': 'start', 'append': 'end'}.get(kind)
+            refinement = value['refinement'] | {'placement': placement}
+            if placement:
+                refinement['original_text'] = None
+            return value | {'refinement': refinement}
+        return value
+
     id: str
     kind: Literal['skill', 'profile']
     section: Literal['about', 'projects', 'languages', 'studies', 'looking_for'] | None
     skill: str | None = Field(max_length=40)
-    priority: Literal['high', 'medium', 'low'] | None
-    title: str = Field(max_length=TITLE_LIMIT)
-    evidence: str | None = Field(max_length=DETAIL_LIMIT)
-    issue: str | None = Field(max_length=DETAIL_LIMIT)
-    reason: str = Field(max_length=DETAIL_LIMIT)
-    action: str | None = Field(max_length=ACTION_LIMIT)
-    example: str | None = Field(max_length=EXAMPLE_LIMIT)
+    priority: Literal['high', 'medium', 'low']
+    category: str | None
+    title: str = Field(max_length=80)
+    evidence: str | None = Field(max_length=220)
+    issue: None = None
+    reason: str = Field(max_length=220)
+    action: str | None = Field(max_length=260)
+    example: str | None = Field(max_length=360)
 
-    @model_validator(mode='before')
-    @classmethod
-    def read_legacy_step(cls, value: object) -> object:
-        new_fields = ('priority', 'evidence', 'issue', 'action', 'example')
-        if isinstance(value, dict) and 'reason' in value and all(key not in value for key in new_fields):
-            return value | dict.fromkeys(new_fields)
-        return value
+    template: Template | None
+    refinement: RefinementOut | None
 
 
 class AnalysisOut(BaseModel):
@@ -106,10 +124,16 @@ class RunOut(BaseModel):
     resets_at: datetime | None
 
 
+class RefinementAllowanceOut(BaseModel):
+    remaining: int
+    resets_at: datetime | None
+
+
 class LimitsOut(BaseModel):
     min_skills: int
     min_projects: int
     daily_analyses: int
+    daily_refinements: int
 
 
 class StateOut(BaseModel):
@@ -121,6 +145,7 @@ class StateOut(BaseModel):
     fields: list[VacancyField]
     analysis: AnalysisOut | None
     run: RunOut
+    refinements: RefinementAllowanceOut
     limits: LimitsOut
     now: datetime
 

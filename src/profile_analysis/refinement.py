@@ -1,38 +1,26 @@
-"""Generate wording from the answers to a saved comparison recommendation."""
+"""Generate wording for the current saved analysis."""
+
+import asyncio
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from uuid import uuid4
 
 from typing import Annotated, Literal
 
 import httpx
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, SecretStr, StringConstraints, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, ValidationError
 
-from src.profile_analysis import comparison
-from src.profile_analysis.comparison_history import SavedRun
-from src.profile_analysis.inputs import compact_json, mask_contacts
+from sqlalchemy import delete, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
-
-class RefinementFailure(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
-        super().__init__(message)
-        self.status = status
-        self.code = code
-
-
-class RefinementOut(BaseModel):
-    action: Literal["generate_rewrite", "preserve_original"]
-    before: str | None = None
-    after: str | None = None
-    explanation: str | None = None
-    original_text: str | None = None
-    guidance: str | None = None
-
-
-def _nonblank(value: str) -> str:
-    if not value.strip():
-        raise ValueError("Expected nonblank text.")
-    return value
-
-
-Copy = Annotated[str, AfterValidator(_nonblank)]
+from src.config import settings
+from src.database import SessionMaker
+from src.profile_analysis import advisor, openrouter, repository
+from src.profile_analysis.inputs import AnalysisInputs, mask_contacts, profile_snapshot, read_inputs
+from src.profile_analysis.matching import match_text
+from src.profile_analysis.models import ProfileAnalysis, ProfileRefinementCall
+from src.profile_analysis.schemas import MutationIn, RefinementAllowanceOut, WireDatetime
+from src.profile_analysis.service import Refused
 
 
 class _StrictModel(BaseModel):
@@ -55,139 +43,158 @@ class NotMeasured(_AnswerAtIndex):
 BatchedAnswer = Annotated[FactAnswer | NotMeasured, Field(discriminator="action")]
 
 
-class _Evidence(_StrictModel):
-    source_field: str
-    excerpt: Copy | None
+class WordingIn(MutationIn):
+    made_at: WireDatetime
+    recommendation_id: str = Field(min_length=1, max_length=32)
+    answers: list[BatchedAnswer] = Field(max_length=5)
 
 
-class _Rewrite(_StrictModel):
-    action: Literal["generate_rewrite"]
+class RewriteOut(BaseModel):
+    action: Literal['generate_rewrite']
     before: str
-    after: Copy
-    explanation: Copy
-    evidence: Annotated[list[_Evidence], Field(min_length=1)]
+    after: str
+    explanation: str
+    refinements: RefinementAllowanceOut
 
 
-class _Preserve(_StrictModel):
-    action: Literal["preserve_original"]
+class PreserveOut(BaseModel):
+    action: Literal['preserve_original']
     original_text: str
-    guidance: Copy
+    guidance: str
+    refinements: RefinementAllowanceOut
 
 
-_PROVIDER_OUTPUT = TypeAdapter(Annotated[_Rewrite | _Preserve, Field(discriminator="action")])
+WordingOut = Annotated[RewriteOut | PreserveOut, Field(discriminator='action')]
+# Admission and release run synchronously on the event loop, separately from analysis capacity.
+_CAPACITY = 8
+_active = 0
 
 
-def _entity(pointer: str) -> str:
-    parts = pointer.split("/")
-    if parts[3] in {"projects", "skills", "languages"}:
-        return "/".join(parts[:5])
-    return "/".join(parts[:4])
+def _original_text(step: dict, snapshot: dict) -> str:
+    edit = advisor.EditTarget.model_validate(step['edit_target'])
+    if edit.kind in {'create', 'append', 'prepend'}:
+        return ''
+    path = edit.path or step['source_field']
+    original = advisor.resolve_pointer(snapshot, path)
+    if not isinstance(original, str):
+        return ''
+    if edit.kind == 'replace_span' and edit.original_text is not None:
+        if (span := match_text(original, edit.original_text, unique=True)) is not None:
+            return span
+    return original
 
 
-def _scope(snapshot: dict, pointers: list[str]) -> dict:
-    profile = snapshot["student_data"]["profile"]
-    entities = {_entity(pointer) for pointer in pointers}
-    scoped = {}
-    for entity in sorted(entities):
-        parts = entity.split("/")
-        name = parts[3]
-        if len(parts) == 4:
-            scoped[name] = profile[name]
-        elif f"/student_data/profile/{name}" not in entities:
-            # Preserve source indexes without sending the unrelated entries between them.
-            values = scoped.setdefault(name, [None] * len(profile[name]))
-            index = int(parts[4])
-            values[index] = profile[name][index]
-    return {"profile": scoped}
-
-
-def _selection(snapshot: dict, source: str, target: comparison.EditTarget | None) -> dict:
-    entity = _entity(source)
-    path = source
-    value = comparison.resolve_pointer(snapshot, source)
-    if entity == source and isinstance(value, dict) and "description" in value:
-        path = source + "/description"
-        value = value["description"]
-    kind = "no_edit"
-    if target and target.path and _entity(target.path) == entity:
-        path = target.path
-        value = target.original_text
-        kind = target.kind
-    original = value if isinstance(value, str) else ""
-    return {"source_field": source, "entity": entity, "path": path, "original_text": original,
-            "edit_scope": {"kind": kind}}
-
-
-def _bind_answers(questions: list[comparison.RefinementQuestion], answers: list[BatchedAnswer]) -> list[dict]:
+def _wording_inputs(step: dict, inputs: AnalysisInputs, answers: list[BatchedAnswer]) -> dict:
+    questions = step['refinement']['questions']
     rows = []
     seen = set()
+    redact = inputs.redact
     for answer in sorted(answers, key=lambda item: item.index):
         index = answer.index
         if index >= len(questions) or index in seen:
-            raise RefinementFailure(422, "malformed", "Each answer must match a different saved question.")
+            raise Refused('malformed')
         seen.add(index)
         question = questions[index]
-        row = question.model_dump() | {"index": index, "action": answer.action}
+        row = {'question': redact(question['question']), 'dimension': question['dimension'],
+               'options': [redact(option) for option in question['options']], 'action': answer.action}
         if isinstance(answer, FactAnswer):
-            row["answer"] = mask_contacts(answer.answer)
-        elif question.dimension != "quantification":
-            raise RefinementFailure(422, "malformed", "Only a measurement question can be marked not measured.")
+            row['answer'] = redact(answer.answer)
+        elif question['dimension'] not in ('scale', 'quantification'):
+            raise Refused('malformed')
         rows.append(row)
-    return rows
+    if not any('answer' in row for row in rows):
+        raise Refused('malformed')
+
+    snapshot = profile_snapshot(inputs.payload)
+    profile = {'original_text': _original_text(step, snapshot)}
+    edit = advisor.EditTarget.model_validate(step['edit_target'])
+    if edit.kind in {'append', 'prepend'}:
+        surrounding = advisor.resolve_pointer(snapshot, edit.path or step['source_field'])
+        profile['surrounding_text'] = redact(surrounding) if isinstance(surrounding, str) else ''
+    return {
+        'operation': 'refinement',
+        'student_data': {'profile': profile},
+        'recommendation': {'title': redact(step['title']), 'action': redact(step['action'])},
+        'answers': rows,
+    }
 
 
-def _evidence_ok(inputs: dict, evidence: _Evidence) -> bool:
-    parts = comparison.pointer_parts(evidence.source_field)
-    if parts[:2] == ["student_data", "profile"] and len(parts) >= 3:
-        if len(parts) >= 4 and parts[2] in {"projects", "skills", "languages"}:
-            entry = comparison.resolve_pointer(inputs, "/" + "/".join(parts[:4]))
-            if entry is None or entry is comparison.MISSING:
-                return False
-        return comparison.valid_excerpt(inputs, evidence.source_field, evidence.excerpt)
-    if len(parts) == 3 and parts[0] == "answers" and parts[2] == "answer":
-        value = comparison.resolve_pointer(inputs, evidence.source_field)
-        return isinstance(value, str) and comparison.valid_excerpt(inputs, evidence.source_field, evidence.excerpt)
-    return False
+async def _admit(db: AsyncSession, profile_id: int, body: WordingIn) -> dict:
+    if not await repository.lock_profile(db, profile_id):
+        raise Refused('student_profile_required')
+    inputs = await read_inputs(db, profile_id)
+    if inputs is None:
+        raise Refused('student_profile_required')
+    if not repository.meets_requirements(len(inputs.raw_skills), len(inputs.payload['projects'])):
+        raise Refused('profile_incomplete')
+    saved = await db.get(ProfileAnalysis, profile_id)
+    if saved is None or saved.made_at != body.made_at:
+        raise Refused('analysis_changed')
+    step = next((item for item in saved.improvements if item['id'] == body.recommendation_id), None)
+    if (saved.fingerprint != inputs.fingerprint or step is None
+            or not (step.get('refinement') or {}).get('questions')):
+        raise Refused('refinement_unavailable')
+    return _wording_inputs(step, inputs, body.answers)
 
 
-def _invalid_output() -> comparison.ProviderFailure:
-    return comparison.ProviderFailure("OpenRouter returned an invalid refinement. Please try again.")
-
-
-async def generate(
-    run: SavedRun | None, recommendation_id: str, answers: list[BatchedAnswer], key: SecretStr,
-    *, transport: httpx.AsyncBaseTransport | None = None,
-) -> RefinementOut:
-    analysis = run.result.analysis if run else None
-    matches = [item for item in analysis.recommendations if item.id == recommendation_id] if analysis else []
-    recommendation = matches[0] if len(matches) == 1 else None
-    if (run is None or recommendation is None or not recommendation.refinement_available
-            or not recommendation.refinement_questions or not recommendation.source_field):
-        raise RefinementFailure(404, "refinement_unavailable", "This recommendation is unavailable for refinement.")
-
-    source = recommendation.source_field
-    evidence = [item for item in recommendation.evidence
-                if item.source_field and item.source_field.startswith("/student_data/profile/")
-                and comparison.valid_excerpt(run.snapshot, item.source_field, item.excerpt)]
-    scope = _scope(run.snapshot, [source, *(item.source_field for item in evidence)])
-    selection = _selection(run.snapshot, source, recommendation.edit_target)
-    recommendation_data = recommendation.model_dump(exclude_none=True, exclude={"suggested_rewrite", "suggested_template"})
-    recommendation_data["evidence"] = [item.model_dump() for item in evidence]
-    inputs = {"operation": "refinement", "student_data": scope, "selection": selection,
-              "recommendation": recommendation_data,
-              "answers": _bind_answers(recommendation.refinement_questions, answers)}
-    raw = await comparison.refinement_completion(run.result.model, key, compact_json(inputs), transport=transport)
+async def wording(
+    profile_id: int, body: WordingIn, key: SecretStr, *, clock: Callable[[], datetime],
+    transport: httpx.AsyncBaseTransport | None = None, metrics: openrouter.ProbeMetrics | None = None,
+) -> dict:
+    global _active
+    call = ProfileRefinementCall
+    call_id = None
+    succeeded = False
     try:
-        response = _PROVIDER_OUTPUT.validate_json(raw)
-    except ValidationError:
-        raise _invalid_output() from None
+        # The row lock serializes quota checks and inserts across tabs and processes.
+        # The deadline is armed at insertion, not when the provider receives the request.
+        async with asyncio.timeout(None) as timer:
+            async with SessionMaker.begin() as db:
+                inputs = await _admit(db, profile_id, body)
+                remaining, resets_at = await repository.refinement_allowance(db, profile_id, clock())
+                if remaining == 0:
+                    raise Refused('refinement_limit', resets_at=resets_at)
+                if _active >= _CAPACITY:
+                    raise Refused('analysis_busy')
+                _active += 1
+                call_id = uuid4()
+                await db.execute(delete(call).where(call.profile_id == profile_id,
+                                                    call.started_at <= clock() - repository.ANALYSIS_WINDOW))
+                started = clock()
+                seconds = settings.refinement_deadline_s
+                deadline_at = started + timedelta(seconds=seconds)
+                timer.reschedule(asyncio.get_running_loop().time() + seconds)
+                db.add(call(id=call_id, profile_id=profile_id, started_at=started))
 
-    original = selection["original_text"]
-    if isinstance(response, _Rewrite):
-        if response.before != original or not all(_evidence_ok(inputs, item) for item in response.evidence):
-            raise _invalid_output()
-        return RefinementOut(action=response.action, before=original, after=response.after,
-                             explanation=response.explanation)
-    if response.original_text != original:
-        raise _invalid_output()
-    return RefinementOut(action=response.action, original_text=original, guidance=response.guidance)
+            try:
+                result = await openrouter.refine(inputs, key, deadline_at, now=clock, call_id=call_id,
+                                                transport=transport, metrics=metrics)
+            except ValueError:
+                raise Refused('refinement_failed') from None
+            if result is None:
+                raise Refused('refinement_failed')
+            async with SessionMaker.begin() as db:
+                if not await repository.lock_profile(db, profile_id):
+                    raise Refused('refinement_failed')
+                finished = clock()
+                if finished >= deadline_at:
+                    raise Refused('refinement_failed')
+                updated = await db.execute(update(call).where(
+                    call.id == call_id, call.finished_at.is_(None),
+                    call.started_at > finished - repository.REFINEMENT_RESERVATION_WINDOW,
+                ).values(finished_at=finished).returning(call.id))
+                if updated.scalar_one_or_none() is None:
+                    raise Refused('refinement_failed')
+                remaining, resets_at = await repository.refinement_allowance(db, profile_id, finished)
+        succeeded = True
+        return result | {'refinements': {'remaining': remaining, 'resets_at': resets_at}}
+    except TimeoutError:
+        raise Refused('refinement_failed') from None
+    finally:
+        if call_id is not None:
+            try:
+                if not succeeded:
+                    async with SessionMaker.begin() as db:
+                        await db.execute(delete(call).where(call.id == call_id))
+            finally:
+                _active -= 1

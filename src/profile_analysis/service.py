@@ -8,20 +8,20 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import httpx
+from pydantic import SecretStr
 from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.config import settings
 from src.database import SessionMaker
-from src.profile_analysis import client, repository
+from src.profile_analysis import openrouter, repository
 from src.profile_analysis.inputs import AnalysisInputs, read_inputs
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 
 _LOG = logging.getLogger(__name__)
-_DEADLINE = timedelta(seconds=60)
 _CLAIM_MARGIN = timedelta(seconds=10)
-_NEURALDEEP_CAPACITY = 3
 
 
 class Refused(Exception):
@@ -49,7 +49,7 @@ class ProfileAnalysisService:
     def __init__(self, *, clock: Callable[[], datetime] = _now, transport: httpx.AsyncBaseTransport | None = None):
         self.clock = clock
         self.transport = transport
-        self.capacity = 4
+        self.capacity = 8
         self.tasks: set[asyncio.Task[None]] = set()
         self._reserved = 0
 
@@ -71,7 +71,7 @@ class ProfileAnalysisService:
 
     async def start(
         self, db: AsyncSession, profile_id: int, account_id: int, expected_made_at: datetime | None,
-        provider: client.Provider, *, auto: bool = False,
+        key: SecretStr, *, auto: bool = False,
     ) -> dict | None:
         await self._check_complete(db, profile_id)
         now = self.clock()
@@ -104,8 +104,7 @@ class ProfileAnalysisService:
         remaining, resets_at = await repository.allowance(db, profile_id, now)
         if remaining == 0:
             await refuse('analysis_limit', resets_at=resets_at)
-        capacity = min(self.capacity, _NEURALDEEP_CAPACITY) if provider.name == 'neuraldeep' else self.capacity
-        if len(self.tasks) + self._reserved >= capacity:
+        if len(self.tasks) + self._reserved >= self.capacity:
             await refuse('analysis_busy')
 
         # Keep the slot through commit and the 202 snapshot; no await between checking and reserving it.
@@ -116,18 +115,18 @@ class ProfileAnalysisService:
                 func.coalesce(runs.sent_at, runs.started_at) < now - repository.ANALYSIS_WINDOW,
             ))
             started = self.clock()
-            job = Job(uuid.uuid4(), profile_id, started + _DEADLINE)
+            job = Job(uuid.uuid4(), profile_id, started + timedelta(seconds=settings.profile_analysis_deadline_s))
             db.add(runs(id=job.id, profile_id=profile_id, started_at=started, deadline_at=job.deadline_at))
             await db.commit()
             try:
                 return await repository.read_state(profile_id, account_id=account_id, available=True, clock=self.clock)
             finally:
-                worker = self._run(job, provider)
+                worker = self._run(job, key)
                 try:
                     task = asyncio.create_task(worker)
                 except Exception:
                     worker.close()
-                    await self._finish(job, client.AnalysisResult(Outcome.failed), None)
+                    await self._finish(job, openrouter.AnalysisResult(Outcome.failed), None)
                     raise
                 self.tasks.add(task)
                 task.add_done_callback(self.tasks.discard)
@@ -146,15 +145,15 @@ class ProfileAnalysisService:
         saved.hidden = list(dict.fromkeys(ids))
         await db.commit()
 
-    async def _run(self, job: Job, provider: client.Provider) -> None:
+    async def _run(self, job: Job, key: SecretStr) -> None:
         inputs = None
-        result = client.AnalysisResult(Outcome.failed)
+        result = openrouter.AnalysisResult(Outcome.failed)
         try:
-            claim = await self._claim(job, provider)
+            claim = await self._claim(job, key)
             if claim is None:
                 return
             inputs, request = claim
-            result = await client.analyze(
+            result = await openrouter.analyze(
                 request, job.deadline_at,
                 now=self.clock, run_id=job.id, transport=self.transport,
             )
@@ -165,7 +164,7 @@ class ProfileAnalysisService:
         except Exception as exc:
             _LOG.warning('Profile analysis %s could not finish: %s', job.id, type(exc).__name__)
 
-    async def _claim(self, job: Job, provider: client.Provider) -> tuple[AnalysisInputs, httpx.Request] | None:
+    async def _claim(self, job: Job, key: SecretStr) -> tuple[AnalysisInputs, openrouter.PreparedAnalysis] | None:
         async with SessionMaker.begin() as db:
             if not await repository.lock_profile(db, job.profile_id):
                 return None
@@ -180,10 +179,10 @@ class ProfileAnalysisService:
             elif not await repository.is_complete(db, job.profile_id):
                 outcome = Outcome.incomplete
             else:
-                inputs = await read_inputs(db, job.profile_id, now)
+                inputs = await read_inputs(db, job.profile_id)
                 if inputs is not None:
                     try:
-                        request = client.prepare_request(inputs.payload, provider, saved_skills=inputs.raw_skills)
+                        request = openrouter.prepare_request(inputs.payload, key)
                     except (ValueError, TypeError) as exc:
                         _LOG.warning('Profile analysis %s request rejected: %s', job.id, type(exc).__name__)
                 # Allowance excludes this unclaimed run. Its dispatch would consume one slot.
@@ -199,7 +198,7 @@ class ProfileAnalysisService:
             await db.execute(statement.values(sent_at=now))
             return inputs, request
 
-    async def _finish(self, job: Job, result: client.AnalysisResult, inputs: AnalysisInputs | None) -> None:
+    async def _finish(self, job: Job, result: openrouter.AnalysisResult, inputs: AnalysisInputs | None) -> None:
         async with SessionMaker.begin() as db:
             if not await repository.lock_profile(db, job.profile_id):
                 return
@@ -212,8 +211,7 @@ class ProfileAnalysisService:
             ).values(finished_at=now, outcome=result.outcome).returning(ProfileAnalysisRun.id))
             if finished is not None and result.outcome == Outcome.done:
                 assert inputs is not None and result.answer is not None
-                saved = dict(made_at=now, fingerprint=inputs.fingerprint, notes=result.answer.notes,
-                             strengths=result.answer.strengths, improvements=result.answer.improvements, hidden=[])
+                saved = dict(format=2, made_at=now, fingerprint=inputs.fingerprint, hidden=[], **result.answer)
                 await db.execute(insert(ProfileAnalysis).values(profile_id=job.profile_id, **saved).on_conflict_do_update(
                     index_elements=[ProfileAnalysis.profile_id], set_=saved,
                 ))

@@ -4,23 +4,19 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import NotRequired, TypedDict
+from typing import TypedDict
 
-from sqlalchemy import distinct, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.catalog.enums import ACCEPTED_FIELDS, LABELS, Degree, LanguageLevel, VacancyField, VacancyType
+from src.catalog.enums import ACCEPTED_FIELDS, LABELS, Degree, LanguageLevel, VacancyField
 from src.cv.models import StudentCv
-from src.opportunities.repository import active_vacancies
 from src.profiles.models import StudentLanguage, StudentProfile, StudentProject
-from src.skills.models import Skill
 from src.student_skills.models import StudentSkill
 from src.users.models import User
-from src.vacancies.models import SkillKind, Vacancy, VacancySkill
 
 _EMAIL = r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+"
 _URL_CHARS = r"[^\s<>\"'\[\]]"
@@ -46,10 +42,10 @@ _CONTACTS = re.compile('|'.join(f'(?P<{name}>{pattern})' for name, pattern in _C
 class ProjectInput(TypedDict):
     title: str
     description: str | None
-    has_link: NotRequired[bool]
+    has_link: bool
 
 
-class ProfileData(TypedDict):
+class AnalysisPayload(TypedDict):
     university: str
     degree: str
     major: str
@@ -57,15 +53,10 @@ class ProfileData(TypedDict):
     graduated: bool
     gpa: str | None
     fields: list[str]
-    position_types: list[str]
     skills: list[str]
     projects: list[ProjectInput]
     languages: list[str]
     about: str | None
-
-
-class AnalysisPayload(ProfileData):
-    demand: dict[str, list[list[str | int]]]
 
 
 @dataclass(frozen=True)
@@ -73,10 +64,27 @@ class AnalysisInputs:
     payload: AnalysisPayload
     fingerprint: str
     raw_skills: tuple[str, ...]
+    _redaction_pattern: re.Pattern = field(repr=False, compare=False)
+
+    def redact(self, value: str) -> str:
+        return _mask(value, self._redaction_pattern)
 
 
 def compact_json(value: object, *, sort_keys: bool = False) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'), sort_keys=sort_keys)
+
+
+PROFILE_KEYS = (
+    'university', 'degree', 'major', 'study_year', 'graduated', 'gpa', 'skills', 'projects', 'languages', 'about',
+)
+
+
+def profile_snapshot(payload: AnalysisPayload) -> dict:
+    return {'student_data': {'profile': {key: payload[key] for key in PROFILE_KEYS}}}
+
+
+def analysis_request(payload: AnalysisPayload) -> dict:
+    return {'operation': 'analysis', 'target_fields': payload['fields'], **profile_snapshot(payload)}
 
 
 def _mask(value: str, pattern: re.Pattern) -> str:
@@ -114,57 +122,37 @@ def _mask_pattern(private: Mapping[str, Sequence[str | None]]) -> re.Pattern:
 
 def build_inputs(
     *, university: str, degree: Degree, major: str, study_year: int | None, graduated: bool,
-    gpa: Decimal | None, fields: Sequence[VacancyField], position_types: Sequence[VacancyType],
-    skills: list[str], projects: list[ProjectInput], languages: Sequence[tuple[str, LanguageLevel]],
-    about: str | None, demand: Mapping[VacancyField, list[list[str | int]]],
+    gpa: Decimal | None, fields: Sequence[VacancyField], skills: list[str], projects: list[ProjectInput],
+    languages: Sequence[tuple[str, LanguageLevel]], about: str | None,
     private: Mapping[str, Sequence[str | None]] | None = None,
 ) -> AnalysisInputs:
-    ordered_fields = [field for field in ACCEPTED_FIELDS if field in fields]
-    data: ProfileData = {
-        'university': university, 'degree': LABELS[degree], 'major': major,
-        'study_year': study_year, 'graduated': graduated, 'gpa': f'{gpa:.2f}' if gpa is not None else None,
-        'fields': [LABELS[field] for field in ordered_fields],
-        'position_types': [LABELS[kind] for kind in VacancyType if kind in position_types],
-        'skills': skills, 'projects': projects, 'languages': [f'{name} {LABELS[level]}' for name, level in languages],
-        'about': about,
-    }
-    canonical = dict(data, skills=sorted(skills), languages=sorted(data['languages']))
-    fingerprint = hashlib.sha256(compact_json(canonical, sort_keys=True).encode('utf-8')).hexdigest()
     pattern = _mask_pattern(private) if private else _CONTACTS
     payload: AnalysisPayload = {
-        **data,
-        'university': _mask(university, pattern),
-        'major': _mask(major, pattern),
-        'skills': [_mask(skill, pattern) for skill in skills],
-        'languages': [f'{_mask(name, pattern)} {LABELS[level]}' for name, level in languages],
+        'university': _mask(university, pattern), 'degree': LABELS[degree], 'major': _mask(major, pattern),
+        'study_year': study_year, 'graduated': graduated, 'gpa': f'{gpa:.2f}' if gpa is not None else None,
+        'fields': [LABELS[field] for field in ACCEPTED_FIELDS if field in fields],
+        'skills': sorted(_mask(skill, pattern) for skill in skills),
+        'languages': sorted(f'{_mask(name, pattern)} {LABELS[level]}' for name, level in languages),
         'about': _mask(about, pattern) if about is not None else None,
         'projects': [
             {'title': _mask(project['title'], pattern),
              'description': _mask(project['description'], pattern) if project['description'] is not None else None,
-             **({'has_link': project['has_link']} if 'has_link' in project else {})}
+             'has_link': project.get('has_link', False)}
             for project in projects
         ],
-        # The shared Skill table accepts employer-entered labels. Drop contact-like labels
-        # outright; redaction placeholders must not become demand signals or practice options.
-        'demand': {LABELS[field]: [[name, count] for name, count in demand.get(field, [])
-                                  if isinstance(name, str) and mask_contacts(name) == name]
-                   for field in ordered_fields},
     }
-    return AnalysisInputs(payload, fingerprint, tuple(skills))
+    fingerprint = hashlib.sha256(compact_json(analysis_request(payload), sort_keys=True).encode('utf-8')).hexdigest()
+    return AnalysisInputs(payload, fingerprint, tuple(skills), pattern)
 
 
-async def read_inputs(
-    db: AsyncSession, profile_id: int, now: datetime, *, include_demand: bool = True,
-    include_project_link_status: bool = False,
-) -> AnalysisInputs | None:
-    """Read one snapshot. The caller controls the transaction and takes the profile lock first for claims."""
+async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | None:
+    """Read one masked snapshot. The caller controls the transaction and profile lock."""
     p = StudentProfile
     skills = select(func.array_agg(aggregate_order_by(StudentSkill.name, StudentSkill.position))).where(
         StudentSkill.profile_id == p.id
     )
-    project_fields = ['title', StudentProject.title, 'description', StudentProject.description]
-    if include_project_link_status:
-        project_fields.extend(['has_link', func.coalesce(func.btrim(StudentProject.url) != '', False)])
+    project_fields = ['title', StudentProject.title, 'description', StudentProject.description,
+                      'has_link', func.coalesce(func.btrim(StudentProject.url) != '', False)]
     projects = select(func.jsonb_agg(aggregate_order_by(
         func.jsonb_build_object(*project_fields), StudentProject.position,
     ))).where(StudentProject.profile_id == p.id)
@@ -173,43 +161,22 @@ async def read_inputs(
     ))).where(StudentLanguage.profile_id == p.id)
     statement = select(
         p.university, p.degree, p.major, p.study_year, p.graduated, p.gpa,
-        p.looking_for_fields.label('fields'), p.position_types, p.about,
+        p.looking_for_fields.label('fields'), p.about,
         skills.scalar_subquery().label('skills'), projects.scalar_subquery().label('projects'),
         languages.scalar_subquery().label('languages'),
         p.full_name, p.city, p.phone, p.whatsapp, p.telegram, p.linkedin_url, p.github_url, p.website_url,
         select(User.email).where(User.id == p.user_id).scalar_subquery().label('email'),
         select(StudentCv.file_name).where(StudentCv.profile_id == p.id).scalar_subquery().label('cv_name'),
     ).where(p.id == profile_id)
-    if include_demand:
-        fields = select(func.unnest(p.looking_for_fields)).where(p.id == profile_id)
-        count = func.count(distinct(Vacancy.id))
-        # Top 10 per field, with a deterministic name tie-break independent of DB locale.
-        order = (count.desc(), Skill.name.collate('C'))
-        ranked = (
-            active_vacancies(now, Vacancy.field, Skill.name, count.label('n'),
-                             func.row_number().over(partition_by=Vacancy.field, order_by=order).label('rank'))
-            .join(VacancySkill, VacancySkill.vacancy_id == Vacancy.id)
-            .join(Skill, Skill.id == VacancySkill.skill_id)
-            .where(Vacancy.field.in_(fields), VacancySkill.kind.in_((SkillKind.required, SkillKind.nice)))
-            .group_by(Vacancy.field, Skill.name)
-            .subquery()
-        )
-        demand = select(func.jsonb_agg(aggregate_order_by(
-            func.jsonb_build_array(ranked.c.field, ranked.c.name, ranked.c.n), ranked.c.rank,
-        ))).where(ranked.c.rank <= 10)
-        statement = statement.add_columns(demand.scalar_subquery().label('demand'))
     row = (await db.execute(statement)).one_or_none()
     if row is None:
         return None
-    demand_by_field = {}
-    for field, name, count in (row.demand or []) if include_demand else []:
-        demand_by_field.setdefault(VacancyField(field), []).append([name, count])
     return build_inputs(
         university=row.university, degree=row.degree, major=row.major, study_year=row.study_year,
-        graduated=row.graduated, gpa=row.gpa, fields=row.fields, position_types=row.position_types,
+        graduated=row.graduated, gpa=row.gpa, fields=row.fields,
         skills=row.skills or [], projects=row.projects or [],
         languages=[(name, LanguageLevel(level)) for name, level in row.languages or []],
-        about=row.about, demand=demand_by_field,
+        about=row.about,
         private={'redacted': [row.full_name, LABELS[row.city] if row.city and row.city.value != 'other' else None,
                               row.cv_name],
                  'email': [row.email], 'phone': [row.phone, row.whatsapp],

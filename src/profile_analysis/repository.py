@@ -3,13 +3,13 @@
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalog.enums import ACCEPTED_FIELDS, LABELS
 from src.database import SessionMaker
 from src.profile_analysis.inputs import read_inputs
-from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun
+from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun, ProfileRefinementCall
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from src.profiles.models import StudentProfile, StudentProject
 from src.student_skills.models import StudentSkill
@@ -17,6 +17,8 @@ from src.student_skills.models import StudentSkill
 MIN_SKILLS = 5
 MIN_PROJECTS = 1
 DAILY_ANALYSES = 5
+DAILY_REFINEMENTS = 20
+REFINEMENT_RESERVATION_WINDOW = timedelta(seconds=120 + 30)
 ANALYSIS_WINDOW = timedelta(hours=24)
 
 
@@ -45,13 +47,24 @@ async def allowance(db: AsyncSession, profile_id: int, now: datetime) -> tuple[i
     return max(0, DAILY_ANALYSES - count), (oldest + ANALYSIS_WINDOW).astimezone(UTC) if oldest else None
 
 
+async def refinement_allowance(db: AsyncSession, profile_id: int, now: datetime) -> tuple[int, datetime | None]:
+    calls = ProfileRefinementCall
+    expires_at = calls.started_at + case(
+        (calls.finished_at.is_(None), REFINEMENT_RESERVATION_WINDOW), else_=ANALYSIS_WINDOW,
+    )
+    count, reset = (await db.execute(select(func.count(), func.min(expires_at)).where(
+        calls.profile_id == profile_id, calls.started_at > now - ANALYSIS_WINDOW, expires_at > now,
+    ))).one()
+    return max(0, DAILY_REFINEMENTS - count), reset.astimezone(UTC) if reset else None
+
+
 async def read_state(profile_id: int, *, account_id: int, available: bool, clock: Callable[[], datetime]) -> dict | None:
     async with SessionMaker.begin() as db:
         await db.execute(text('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY'))
         # SET TRANSACTION configures isolation but does not acquire the MVCC snapshot.
         await db.execute(text('SELECT pg_current_snapshot()'))
         now = clock().astimezone(UTC)
-        inputs = await read_inputs(db, profile_id, now, include_demand=False)
+        inputs = await read_inputs(db, profile_id)
         if inputs is None:
             return None
         skills_count = len(inputs.raw_skills)
@@ -78,10 +91,13 @@ async def read_state(profile_id: int, *, account_id: int, available: bool, clock
             elif last is None or pending.deadline_at >= last['finished_at']:
                 last = dict(id=pending.id, outcome=Outcome.failed, finished_at=pending.deadline_at.astimezone(UTC))
         remaining, resets_at = await allowance(db, profile_id, now)
+        refinements, refinement_reset = await refinement_allowance(db, profile_id, now)
         return dict(
             account_id=account_id, complete=complete, skills_count=skills_count, projects_count=projects_count,
             has_saved=saved is not None,
             fields=[field for field in ACCEPTED_FIELDS if LABELS[field] in inputs.payload['fields']], analysis=analysis,
             run=dict(available=available, running=running, last=last, remaining=remaining, resets_at=resets_at),
-            limits=dict(min_skills=MIN_SKILLS, min_projects=MIN_PROJECTS, daily_analyses=DAILY_ANALYSES), now=now,
+            refinements=dict(remaining=refinements, resets_at=refinement_reset),
+            limits=dict(min_skills=MIN_SKILLS, min_projects=MIN_PROJECTS, daily_analyses=DAILY_ANALYSES,
+                        daily_refinements=DAILY_REFINEMENTS), now=now,
         )

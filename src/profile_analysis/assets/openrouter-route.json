@@ -1,0 +1,11 @@
+{
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "order": ["deepinfra/fp8", "pareto-inference/fp8", "tenstorrent/fp8"],
+  "zdr": true,
+  "reasoning": {"effort": "high"},
+  "max_price": {
+    "prompt": 0.10,
+    "completion": 0.40,
+    "request": 0
+  }
+}
