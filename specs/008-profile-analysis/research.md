@@ -383,21 +383,38 @@ AI key yet; the Docker image copies only `src/`.
 
 ### R16. Provider and request
 
-- One route, kept in `src/profile_analysis/assets/openrouter-route.json`: model `deepseek/deepseek-v4.1-flash-1017`,
-  provider order `["sail-research/fp4/us"]`, `allow_fallbacks: false`, `zdr: true`, `data_collection: "deny"`,
-  `max_price` from the route. Response format: JSON schema (`response-schema.json`, refinement:
-  `refinement-response-schema.json`), strict.
+- The route asset, `src/profile_analysis/assets/openrouter-route.json`, is the source of truth for model
+  `deepseek/deepseek-v4.1-flash-1017`, provider order, caps and optional reasoning. Owner decision 2026-12-05 after
+  Sail Research returned 429 (`ttft_deadline_guard`): OpenRouter tries only `deepinfra/fp8`, `pareto-inference/fp8`,
+  `tenstorrent/fp8`, in order, with ZDR and data collection denied.
+  `order` determines the sequence, identical `only` limits eligibility and `allow_fallbacks: false` disables unlisted
+  public providers, not later entries in `order`. Keep `require_parameters: true` and `json_object`. When absent
+  or null, omit `reasoning` from the request. Owner decision 2026-12-05: production sends
+  `reasoning: {"effort": "high"}` for both analysis and wording; see
+  [reasoning evaluation](reference/advisor-eval/reasoning-2026-12-05.md).
+- `max_price` filters eligible providers at $0.10/M prompt and $0.40/M completion. This excludes DeepInfra outside its
+  discount and Pareto at peak pricing, leaving Tenstorrent when neither passes. Inference Net cannot serve at these caps.
+  See [OpenRouter provider routing](https://openrouter.ai/docs/guides/routing/provider-selection#max-price).
+  Live invented-data probe: production caps returned 200 DeepInfra; lowering prompt cap to $0.07/M returned 200
+  Tenstorrent with the same list and 404 with DeepInfra alone. A non-serving first entry still returned 200 DeepInfra.
 - Outcome map: 401/402/403/404 → unavailable; 429, 5xx, transport errors, timeout, an `error` object in a 200 body,
-  `finish_reason != "stop"`, unparsable or structurally invalid content → failed. No retry, no fallback. A connect error
+  `finish_reason != "stop"`, unparsable or structurally invalid content → failed. No app retry or model fallback. A connect error
   before sending clears `sent_at` (not counted), as today.
 - Deadlines: analysis 330 s from the start (setting `profile_analysis_deadline_s`), wording 120 s (setting
   `refinement_deadline_s`), each enforced with `asyncio.timeout` around the whole call; bounded body read kept
   (`src/scaledown_http.read`). Capacity: 8 analyses and, separately, 8 wording requests per process.
-- Wire format: strict `json_schema` response format on the pinned route. The working comparison path used `json_object`
+- Wire format: strict `json_schema` response format on the original route. The working comparison path used `json_object`
   and a DeepSeek native-schema probe was inconclusive (429; `reference/advisor-study/openrouter/report.md`), so task
-  T044a proves both schemas on the exact pinned ZDR route with invented data before the client is built. If the route
+  T044a proves both schemas on the original ZDR route with invented data before the client is built. If the route
   cannot honour it, work stops and the owner decides; no silent fallback.
-- Logs: ids, outcome, status code, duration, error type only; never the key, inputs, answers or model output.
+- Logs: ids, outcome, status code, duration, provider name and error type only; never the key, inputs, answers or model output.
+
+**Decision update 2026-12-04:** The strict `json_schema` checkpoint above is historical. The
+[A/B check](reference/live-2026-12-04.md#ab-json_schema-vs-json_object-owner-authorized-invented-data) on the same historical
+route returned schema-valid placeholders in all three strict runs and usable advice or wording in all three `json_object`
+runs. Both operations now use `response_format: {"type": "json_object"}` with the full operation schema appended to the
+system prompt after a blank line. There is no wire schema, keyword stripping, or wire-format fallback. The server checks the full
+schema and applies `advisor.normalize` for analysis.
 
 ### R17. Sent data and fingerprint
 

@@ -275,7 +275,7 @@ without fields see "No fields chosen."
 
 ### Production on OpenRouter (owner, 2026-12-04; spec Session 2026-12-04, US4, FR-022–026; research R16–R19)
 
-Owner decisions: one model `deepseek/deepseek-v4.1-flash-1017` via OpenRouter (`sail-research/fp4/us`, ZDR, no fallback);
+Owner decisions: one model `deepseek/deepseek-v4.1-flash-1017` via OpenRouter (ZDR; see routing update below);
 the advisor analysis runs inside `/runs`; picker, SQLite history and NeuralDeep/ScaleDown analysis code are removed;
 analysis deadline 330 s, wording 120 s; capacity 8 analyses and, separately, 8 wording requests per process; wording limit
 20 per 24 h, the dialog warns on open at 0; no wording on an out-of-date analysis; a step without a section is shown with
@@ -283,18 +283,30 @@ analysis deadline 330 s, wording 120 s; capacity 8 analyses and, separately, 8 w
 Sol may run live checks on invented profiles (owner, 2026-12-04). Server checks are structural only; semantic grounding
 is the prompt's job, measured live (SC-002, SC-008).
 
-- [ ] T044 (sol) Advisor assets in git: move `system-prompt.txt`, `response-schema.json`, `refinement-response-schema.json`
+Owner decision 2026-12-05 after Sail Research returned 429 (`ttft_deadline_guard`): OpenRouter tries only `deepinfra/fp8`, `pareto-inference/fp8`, `tenstorrent/fp8`, in order, with ZDR and data collection denied. Use `order` and identical `only`, $0.10/$0.40 per million prompt/completion caps, and no out-of-list fallback.
+
+Reasoning effort high, owner 2026-12-05, from `reference/advisor-eval/reasoning-2026-12-05.md`.
+
+- [X] T044 (sol) Advisor assets in git: move `system-prompt.txt`, `response-schema.json`, `refinement-response-schema.json`
   from `output/novio-profile-advisor-prompt-sol/` and the `deepseek` row of `output/novio-profile-benchmark-review/routes.json`
-  (as `openrouter-route.json`: model, provider tag, `zdr`, `max_price`) into `src/profile_analysis/assets/` (no `.bak`
+  (as `openrouter-route.json`: model, provider order, `zdr`, `max_price`) into `src/profile_analysis/assets/` (no `.bak`
   files). New `src/profile_analysis/assets.py` loads them once at import and validates the JSON. Name the prompt's
   ANALYSIS and REFINEMENT sections. Tests `tests/profile_analysis/test_assets.py`: every asset is tracked (`git ls-files`)
-  and loads; route is `deepseek/deepseek-v4.1-flash-1017`, tag `sail-research/fp4/us`, `zdr: true`; a clean `git
+  and loads; route is `deepseek/deepseek-v4.1-flash-1017`, ordered endpoint allowlist, `zdr: true`; a clean `git
   archive` of `src/` contains them (what the Dockerfile copies)
-- [ ] T044a (sol) Wire-format checkpoint (research R16): with invented data, call the exact pinned ZDR route with
+- [X] T044a (sol) Wire-format checkpoint (research R16): with invented data, call the original ZDR route with
   `response_format: json_schema` strict for BOTH schemas (analysis and refinement) and record status, `finish_reason`,
   schema conformance and duration in `specs/008-profile-analysis/reference/live-2026-12-04.md`. If the route refuses or
   ignores the schema, STOP and report to the main session (the owner decides; no silent fallback to `json_object`)
-- [ ] T045 (sol) Answer contract in the assets (ui-spec S3 "Contract change" items 0–3; FR-009, FR-022, FR-023):
+  Result (owner, 2026-12-04, `reference/live-2026-12-04.md`): strict `json_schema` works on the route; the analysis
+  schema on the wire is derived from the full one without `allOf` and `contains` (provider cannot compile them); the
+  refinement schema goes unchanged. The full schema stays the contract in tests; `normalize` (T046) enforces the dropped
+  rules and drops an item that breaks them, except rewrite + template, where the rewrite wins (data-model).
+  **Superseded (owner, 2026-12-04, A/B in `reference/live-2026-12-04.md`):** strict `json_schema` on this route returns
+  schema-valid placeholders ("I", empty lists) in 3 of 3 runs; `json_object` with the full schema appended to the system
+  prompt returned real advice in 3 of 3. Production uses `json_object` + full schema in the prompt for both operations, no
+  wire schema; the server validates against the full schema and `normalize` as before; no fallback to a different wire format.
+- [X] T045 (sol) Answer contract in the assets (ui-spec S3 "Contract change" items 0–3; FR-009, FR-022, FR-023):
   `refinement_questions` 1–5 per step, each `options` 0–3 strings, 1–48 characters, unique, `additionalProperties: false`
   kept; a `skill` field (string or null) for skill steps; `recommendations` and `strengths` `maxItems: 5`; prompt: the
   question never presupposes the answer, options are mutually exclusive categories or ranges incl. the negative and unknown
@@ -304,7 +316,7 @@ is the prompt's job, measured live (SC-002, SC-008).
   never becomes a named organisation or a frequency, a neutral or negative answer adds no claim, nothing invented).
   Pydantic `RefinementQuestion.options` (default `[]`; an invalid set — too many, too long, blank, duplicate, wrong type —
   is dropped to `[]`, the question kept). Tests: each invalid case; a valid set survives
-- [ ] T046 (sol) `src/profile_analysis/advisor.py` from `comparison.py`: Pydantic models (keep `priority`), pointer
+- [X] T046 (sol) `src/profile_analysis/advisor.py` from `comparison.py`: Pydantic models (keep `priority`), pointer
   helpers, quote completion, safe targets, refinement questions (+ options), `_project_already_linked`; `normalize(content,
   snapshot, fields)` returns the format-2 storage dicts of data-model "Revision 2026-12-04": notes mapped to `VacancyField`
   case-insensitively; kind/section from `edit_target.path` or `source_field`, `section: null` allowed; `skill` kept unless
@@ -314,20 +326,21 @@ is the prompt's job, measured live (SC-002, SC-008).
   null; at least 1 strength and 1 step or invalid. Structural checks only, no content filters. The frontend mapping in
   `views/ModelComparison.tsx:63-104` moves here. Tests `tests/profile_analysis/test_advisor.py` (port
   `test_comparison.py:44-307`; plus priority order, skill kept/dropped, empty-section step without quote)
-- [ ] T047 (sol) Sent data and fingerprint (research R17, FR-005, FR-013): `src/profile_analysis/inputs.py` always reads
+- [X] T047 (sol) Sent data and fingerprint (research R17, FR-005, FR-013): `src/profile_analysis/inputs.py` always reads
   project `has_link`, drops the demand query and position types, fingerprints exactly the masked sent snapshot;
   `repository.read_state`, the claim and refinement use the same reader. Tests in `test_inputs.py` and `test_staleness.py`:
   adding/removing a project URL → out of date; changing a present URL to another URL → not; position types and vacancies →
   not; an edit that only changes masked contact text → not; contacts masked in every sent text (exact request body)
-- [ ] T048 (sol) Storage upgrade: `src/profile_analysis/models.py` `format smallint NOT NULL CHECK (format = 2)` and
+- [X] T048 (sol) Storage upgrade: `src/profile_analysis/models.py` `format smallint NOT NULL CHECK (format = 2)` and
   `ProfileRefinementCall` (`id` uuid PK, `profile_id` FK `student_profiles` ON DELETE CASCADE indexed, `started_at`
   timestamptz not null, `finished_at` timestamptz null); `src/scripts/create_tables.py` `upgrade_profile_analysis_v2()` after
   `widen_student_project_description`: if `format` is missing, delete all `profile_analyses` rows, add the column and check;
   runs kept. Tests in `test_upgrade.py`: 0.8.0 → v2, dev v1 rows deleted with runs kept, repeat is a no-op, cascade on
   profile delete
-- [ ] T049 (sol) Run path on OpenRouter (research R16): new `src/profile_analysis/openrouter.py` (request body with the
-  pinned route, `allow_fallbacks: false`, `zdr`, `data_collection: "deny"`, `max_price`, the response format proven in
-  T044a, request byte cap above prompt + schema; bounded read; `asyncio.timeout`; outcome map of R16); `service.py`
+- [X] T049 (sol) Run path on OpenRouter (research R16): new `src/profile_analysis/openrouter.py` (request body with the
+  endpoint `order` and identical `only`, `allow_fallbacks: false`, `zdr`, `data_collection: "deny"`, `max_price`,
+  `response_format: {"type": "json_object"}` with the full schema appended to the system prompt, no wire schema or app retry;
+  request byte cap above prompt + schema; bounded read; `asyncio.timeout`; outcome map of R16); `service.py`
   deadline setting `profile_analysis_deadline_s` = 330 in `src/config.py`, analysis capacity 8, NeuralDeep capacity branch
   removed, `_finish` stores `format = 2` via `advisor.normalize`; `schemas.py` format-2 `ImprovementOut` (`template`,
   `category`, `skill`, `refinement` with `original_text`; server-only keys never exposed) and `StateOut.refinements` /
@@ -338,7 +351,7 @@ is the prompt's job, measured live (SC-002, SC-008).
   with `error` or `finish_reason: "length"` → failed; a stalled transport fails at the deadline; connect error refunds
   `sent_at`; 9th concurrent run → 503 busy, not counted; no key, input or output in logs (caplog); the stored row holds no
   raw model response
-- [ ] T050 (sol) Production wording requests (research R19, contract `POST /refinements`, FR-024–026): `refinement.py` on
+- [X] T050 (sol) Production wording requests (research R19, contract `POST /refinements`, FR-024–026): `refinement.py` on
   the stored analysis and the current masked snapshot; endpoint with the contract's check order; outbound allowlist of R19
   through the profile-aware redactor; reservation semantics of R19 (clock from insert, release on success/expiry,
   delete on failure, timeout or client disconnect); wording capacity 8 separate from analyses; body cap 128 KB, strict;
@@ -350,7 +363,7 @@ is the prompt's job, measured live (SC-002, SC-008).
   9th concurrent request 503 busy with no row; two concurrent calls at 19 → exactly one 429; an expired reservation stops
   counting and is never resurrected; no key 503; exact outbound body (allowlist only, contacts masked in answers, questions
   and options); answers never logged or stored; profile delete removes the rows
-- [ ] T051 (implementer) Deletions and config: remove `comparison.py`, `comparison_history.py`, the router comparison
+- [X] T051 (implementer) Deletions and config: remove `comparison.py`, `comparison_history.py`, the router comparison
   endpoints and helpers, `config.py` `profile_analysis_compare` and `neuraldeep_*` (keep `scaledown_api_key`, CV skills),
   `.env.example` NeuralDeep lines (add `OPENROUTER_API_KEY`), `VITE_PROFILE_ANALYSIS_COMPARE` from frontend env examples,
   `tests/profile_analysis/test_comparison.py`; rewrite `src/scripts/profile_analysis_check.py` on `openrouter.py` (no
@@ -358,21 +371,25 @@ is the prompt's job, measured live (SC-002, SC-008).
   history holds account-linked data); deleting local experiment files is the owner's separate decision. Acceptance:
   `rg -n "neuraldeep|NEURALDEEP|comparison|PROFILE_ANALYSIS_COMPARE|novio-profile-advisor|benchmark-review" src tests frontend/src frontend/.env* .env.example`
   is empty (ui-spec history aside); pytest green on `novio_test`
-- [ ] T052 (sol) Deploy and rollout of the key: `deploy/compose.yaml` `OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}`;
+  Done 2026-12-04: backend clean (913 passed); the remaining hits are ordinary words ("comparison" in the prompt and
+  skills code) and frontend views that T054 removes. T056 needs raw provider output, which the check script does not keep yet.
+- [X] T052 (sol) Deploy and rollout of the key: `deploy/compose.yaml` `OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}`;
   `deploy/aws.yaml` SSM `/novio/production/openrouter-api-key` read permission and runtime env (same pattern as the Resend
   key); for the EXISTING stack (files in `/opt/novio` come from UserData; `deploy/pull-release.sh` only updates the image):
   documented and scripted steps in `deploy/README.md` to refresh the installed compose, IAM policy and `runtime.env`
   without replacing the database volume, plus key rotation and rollback; a secret-free check that the running container
   sees the key (presence only). The proxy in front of the API allows a 120 s request (verify the timeout settings).
   Acceptance: `deploy/smoke.sh` passes; the key never appears in logs or command output
-- [ ] T053 (ui-designer) ui-spec revision 17: S3 limit state (at 0 the dialog says on open "You can get wording again
+  Done 2026-12-04 (files only, `deploy/refresh-openrouter.sh`). Open for T058: the Vercel external-rewrite timeout is not set
+  in the repo; confirm it allows a 120 s wording request before rollout (no load balancer; Caddy and uvicorn set no limit).
+- [X] T053 (ui-designer) ui-spec revision 17: S3 limit state (at 0 the dialog says on open "You can get wording again
   {time}", nothing to answer; a 429 mid-flow keeps the answers with the same line); S3 "no longer available" when the
   analysis went out of date or was replaced; S3 text on server guarantees corrected (structural checks on the server;
   grounding by the instructions, measured live — not "validated"); the result's original line uses
   `refinement.original_text` (also for the local "Keep your wording"); S2 running copy for minute-long runs
   (`parts.tsx:156` "Taking longer than usual" at 15 s); S2 skill steps and generic "Edit profile" steps; retire the
   comparison and legacy prototype states; screenshots; owner approval
-- [ ] T054 (ui-builder) One production data path (ui-spec S2, S3): `api.ts` `toSnapshot` maps `template`, `category`,
+- [X] T054 (ui-builder) One production data path (ui-spec S2, S3): `api.ts` `toSnapshot` maps `template`, `category`,
   `skill`, `refinement` (`refinementQuestions` with `options`, `original_text`, description "About " + topic or the category
   copy moved from `ModelComparison.tsx:69-75` into `model.ts`) and `refinements`; `model.ts` drops `source`/`exampleLabel`;
   `ProfileAnalysisView` gets `onRefine` instead of `comparison`, the legacy and `isComparison` branches go; a skill step
@@ -383,7 +400,7 @@ is the prompt's job, measured live (SC-002, SC-008).
   `e2e/support/profile-analysis-api.ts`: fixtures in the new shape; S2 tests (template interaction kept — hover/focus/tap
   reveal, legacy-free; rewrite wins; skill step round trip; generic Edit profile round trip; long texts); legacy and
   `template-mapped`/`template-runs` tests removed
-- [ ] T055 (ui-builder) S3 on the real page (`ui-spec.md` S3 revisions 16–17; approved view `views/RefinementDialog.tsx`,
+- [X] T055 (ui-builder) S3 on the real page (`ui-spec.md` S3 revisions 16–17; approved view `views/RefinementDialog.tsx`,
   flow `refinementFlow.ts`): `ProfileAnalysisPage` renders `RefinementDialog`; flow kept per account + `made_at` +
   recommendation id (close/reopen keeps answers and result; a new analysis, account change or session end discards it; a
   late result for a replaced analysis is dropped, never replayed); original line from `refinement.original_text`;

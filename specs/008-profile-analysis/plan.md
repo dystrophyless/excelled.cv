@@ -124,5 +124,6 @@ Spec Clarifications "Session 2026-12-04", research R16–R19, data-model and con
   `LOCAL_MODEL_COMPARISON` gate. Kept: `scaledown_api_key` (CV skills, 007).
 - **Deploy**: `OPENROUTER_API_KEY` in `deploy/compose.yaml`, SSM parameter `/novio/production/openrouter-api-key` with
   read permission and runtime env in `deploy/aws.yaml`.
-- **Constitution check (privacy)**: the provider changes to a US host with ZDR and data collection denied (owner
-  decision); data sent shrinks (no position types, no demand); answers are masked and never stored or logged.
+- **Routing/privacy**: Owner decision 2026-12-05 after Sail Research returned 429 (`ttft_deadline_guard`): OpenRouter tries only `deepinfra/fp8`, `pareto-inference/fp8`, `tenstorrent/fp8`, in order, with ZDR and data collection denied.
+  The image bundles the endpoint order and price caps; this is not a regional residency guarantee. Data sent shrinks
+  (no position types, no demand); answers are masked and never stored or logged.

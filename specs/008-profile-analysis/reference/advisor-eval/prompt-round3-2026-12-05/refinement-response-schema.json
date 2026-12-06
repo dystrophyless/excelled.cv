@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Novio Student Profile Advisor Refinement",
+  "type": "object",
+  "description": "A final wording result for one submitted batch of answers.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "before",
+        "after",
+        "explanation",
+        "evidence"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "generate_rewrite"
+        },
+        "before": {
+          "type": "string",
+          "description": "Exact selected original text. Empty string for a new or empty target."
+        },
+        "after": {
+          "$ref": "#/$defs/copy",
+          "description": "Replacement or addition grounded in the scoped evidence."
+        },
+        "explanation": {
+          "$ref": "#/$defs/copy",
+          "description": "Concise reason why this rewrite is useful and supported."
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "original_text",
+        "guidance"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "preserve_original"
+        },
+        "original_text": {
+          "type": "string",
+          "description": "Exact selected original text, unchanged."
+        },
+        "guidance": {
+          "$ref": "#/$defs/copy",
+          "description": "Brief actionable guidance, or why the supplied text can stay."
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "copy": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "evidence_pointer": {
+      "type": "string",
+      "pattern": "^(?:/student_data/profile/original_text|/answers/(?:0|[1-9][0-9]*)/answer)$",
+      "description": "JSON Pointer to the original text or a fact answer. Use the zero-based position in the supplied answers array."
+    },
+    "evidence_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_field",
+        "excerpt"
+      ],
+      "properties": {
+        "source_field": {
+          "$ref": "#/$defs/evidence_pointer"
+        },
+        "excerpt": {
+          "description": "Exact supporting clause preserving qualifiers. Null for an empty string, container or non-string value.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/copy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evidence_item"
+      },
+      "minItems": 1
+    }
+  }
+}

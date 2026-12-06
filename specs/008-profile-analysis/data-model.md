@@ -17,7 +17,7 @@ The latest successful analysis; at most one per profile (FR-012).
 | `profile_id` | integer | PK |
 | `made_at` | timestamptz | not null; when the run finished |
 | `fingerprint` | char(64) | not null; SHA-256 hex of the analysed student data (research R3) |
-| `notes` | jsonb | not null; 0..3 of `{"field": VacancyField, "shown": str \| null, "missing": str \| null}` (each ≤ 120), in the order of the fields looked for at the time |
+| `notes` | jsonb | not null; 0..3 of `{"field": VacancyField, "assessment": str \| null}` (≤ 280), in field order; legacy notes retain `shown` and `missing` (each ≤ 120) |
 | `strengths` | jsonb | not null; 1..5 of `{"title" ≤ 80, "evidence" ≤ 220}` |
 | `improvements` | jsonb | not null; 1..5 of `{"id", "kind": "skill" \| "profile", "section": AnalysisSection \| null, "skill": str ≤ 40 \| null, "priority": "high" \| "medium" \| "low", "title" ≤ 80, "evidence": str ≤ 220 \| null, "issue" ≤ 220, "reason" ≤ 220, "action" ≤ 260, "example": str ≤ 360 \| null}` |
 | `hidden` | jsonb | not null, default `[]`; ids from `improvements` the student hid (research R11) |
@@ -58,14 +58,14 @@ deadline_at passed while unfinished -> failed (counted only if sent_at is set)
 ### `profile_analyses` changes
 
 - New column `format smallint NOT NULL`, check `format = 2`. Set by the finish step.
-- `notes`: `[{field: VacancyField, shown, missing}]`, one per target field (labels matched case-insensitively).
+- `notes`: `[{field: VacancyField, assessment: str | null}]`, one per target field (labels matched case-insensitively); `shown` and `missing` occur only in legacy stored notes.
 - `strengths`: `[{title, evidence}]` (1..5).
 - `improvements` (1..5), each:
   `{id ("r1"..), kind, section | null, skill | null (named by the AI; a listed skill drops the step), priority, category | null, title, reason, rationale, action,
   evidence (quote) | null, example (suggested rewrite) | null, template: {parts: [{text} | {hint, example, from_profile}]} | null,
   source_field | null, edit_target {kind, path, original_text} | null, evidence_items [{source_field, excerpt}],
   evidence_status, refinement: {topic | null, questions (1..5): [{question, dimension, options: [string 1..48] (0..3, unique)}]} | null}`.
-  A rewrite wins over a template (never both). Server-only keys (`rationale`, `source_field`, `edit_target`,
+  Text edit kinds include `replace_field`, `replace_span`, `append`, `prepend`, and `create`. Append and prepend bind to existing nonempty About or project title/description text and display no evidence quote. A rewrite wins over a template (never both). Server-only keys (`rationale`, `source_field`, `edit_target`,
   `evidence_items`, `evidence_status`) are never sent to the browser.
 - Existing checks stay: strengths 1..5, improvements 1..5, notes ≤ 3, hidden ≤ 5.
 

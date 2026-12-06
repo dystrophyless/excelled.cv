@@ -19,7 +19,7 @@ State = {
   "analysis": {
     "made_at": datetime,               # identifies the analysis; not displayed
     "out_of_date": bool,
-    "notes": [{"field": VacancyField, "shown": str | null, "missing": str | null}],
+    "notes": [{"field": VacancyField, "assessment": str | null, "shown": str | null, "missing": str | null}],
     "strengths": [{"title": str, "evidence": str}],
     "improvements": [{"id": str, "kind": "skill" | "profile", "section": Section | null, "skill": str | null,
                       "priority": Priority | null, "title": str, "evidence": str | null, "issue": str | null,
@@ -49,7 +49,8 @@ Section = "about" | "projects" | "languages" | "studies" | "looking_for"
 - `notes` may name a field the student no longer looks for; the page shows them as they were (the analysis is then out of
   date anyway). Limits and filtering of every list: research R6.
 
-- Notes are at most 120 characters per line. Titles ≤ 80, evidence/issue/reason ≤ 220, action ≤ 260, example ≤ 360,
+- New notes use `assessment` (at most 280 characters); `shown` and `missing` are null. Legacy notes retain
+  `shown` and `missing` (at most 120 characters each), with null `assessment`. Titles ≤ 80, evidence/issue/reason ≤ 220, action ≤ 260, example ≤ 360,
   skill ≤ 40. New steps are sorted by priority and always have priority, issue and action; evidence/example may be null.
   For legacy analyses, priority/evidence/issue/action/example are null on steps; show their `reason` as the original
   explanation. Legacy strengths expose their old `reason` as `evidence`. No change to step IDs or hidden state. Early T031 results with 100-character notes remain readable.
@@ -109,7 +110,7 @@ Paths, bodies, codes and check order unchanged. In the state:
 - `improvements[]` gains `template: {parts: [{text} | {hint, example, from_profile}]} | null`, `category: string | null`,
   `refinement: {topic: string | null, original_text: string | null, questions (1..5): [{question, dimension, options:
   string[]}]} | null` (`original_text` = the student's current text the wording replaces, used by the dialog for the
-  "Replaces:"/"Your wording:" line, also when nothing is sent); `skill: string | null` (a skill step: opens Skills with it);
+  "Replaces:"/"Your wording:" line, also when nothing is sent). `placement: "start" | "end" | null` is `start` for prepend, `end` for append, and null otherwise; append and prepend have null `original_text` and no displayed evidence quote. Their wording request uses empty `original_text` and the masked full existing field as `surrounding_text`; `skill: string | null` (a skill step: opens Skills with it);
   `issue` is null. `section` may be null (shown with "Edit profile"). Improvements are ordered by priority.
 - New `refinements: {remaining: int, resets_at: datetime | null}`; `limits.daily_refinements: 20`.
 - 503 `analysis_unavailable` means `OPENROUTER_API_KEY` is not set.

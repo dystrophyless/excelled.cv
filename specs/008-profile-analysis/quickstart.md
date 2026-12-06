@@ -99,4 +99,6 @@ Manual rows (AI questions, ui-spec S3):
 - After 20 requests in 24 h → the dialog says when it is possible again as soon as it opens.
 - Edit the profile → the analysis is out of date → AI questions are no longer available until Update analysis.
 
+Owner decision 2026-12-05 after Sail Research returned 429 (`ttft_deadline_guard`): OpenRouter tries only `deepinfra/fp8`, `pareto-inference/fp8`, `tenstorrent/fp8`, in order, with ZDR and data collection denied. The app sends one request per call.
+
 SC-002 and SC-008: `uv run python -m src.scripts.profile_analysis_check` on the invented profiles (OpenRouter, deepseek).

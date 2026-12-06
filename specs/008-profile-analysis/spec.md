@@ -98,9 +98,8 @@ These answers supersede earlier ones where they differ (provider, deadline, sent
   with priority, templates as parts, suggested rewrites, AI questions) becomes the analysis, run through the existing
   analysis lifecycle (one saved analysis, 5 per 24 h, out of date, hide). The model picker, the local comparison history
   and the NeuralDeep/ScaleDown analysis path are removed.
-- Q: Which model? → A: One: `deepseek/deepseek-v4.1-flash-1017` through OpenRouter, pinned to the provider
-  `sail-research/fp4/us` with Zero Data Retention, no fallback provider. Data location: the United States with ZDR; this
-  replaces the "NeuralDeep in Russia only" rule (research R15).
+- Q: Which model? One: `deepseek/deepseek-v4.1-flash-1017` through OpenRouter. Owner decision 2026-12-05 after Sail Research returned 429 (`ttft_deadline_guard`): OpenRouter tries only `deepinfra/fp8`, `pareto-inference/fp8`, `tenstorrent/fp8`, in order, with ZDR and data collection denied.
+  This endpoint allowlist is not a US-only residency guarantee.
 - Q: Deadline? → A: DeepSeek took 75–291 s in local runs. An analysis ends within 330 seconds; a "Get wording" request
   within 120 seconds. At most 8 analyses run at once per server.
 - Q: AI questions in 008? → A: Yes (ui-spec S3 revision 16): the student answers the AI's questions one at a time
@@ -141,8 +140,9 @@ same result without a new analysis. Repeat with the AI service unavailable.
 2. **Given** that student, **When** they do not open it, or reach the page another way, **Then** nothing is sent until they
    choose Analyze profile.
 3. **Given** complete data, **When** the student starts an analysis, **Then** progress is shown and then, under the label
-   "AI feedback on your profile", what the profile shows and lacks for each field looked for, one step to start with, the
-   other steps, and what already works.
+   "AI feedback on your profile", what the profile shows and lacks for each field looked for, the first open profile step
+   in "Start here" when available, the other steps (profile edits before skill cards), and what already works. Skill cards
+   are not eligible for "Start here" (owner, 2026-12-05).
 4. **Given** a finished analysis, **When** the student reloads or returns later, **Then** the same analysis is shown and
    nothing is sent again.
 5. **Given** a step, **When** the student follows it, **Then** they reach the profile section to edit, or Skills with the
@@ -274,10 +274,10 @@ this" and own text, get wording, copy it; check the limit, the out-of-date case 
   MUST NOT be sent. Email addresses, phone numbers, links and @handles written inside sent texts MUST be replaced before
   sending.
 - **FR-007**: Each feature MUST send data only to one configured AI service over an encrypted connection: OpenRouter
-  model `deepseek/deepseek-v4.1-flash-1017`, pinned to provider `sail-research/fp4/us` with Zero Data Retention and data
-  collection denied, no fallback, for profile analysis and wording requests; ScaleDown for CV skill extraction. A failed
-  call MUST NOT trigger a call to another provider or model. The AI's raw answer MUST NOT be stored or logged; logs carry only
-  operational metadata such as ids, outcomes, status codes, durations and error types.
+  model `deepseek/deepseek-v4.1-flash-1017` for profile analysis and wording; ScaleDown for CV skill extraction.
+  OpenRouter may try only `deepinfra/fp8`, `pareto-inference/fp8`, `tenstorrent/fp8`, in order, with ZDR, denied data collection, and $0.10/M prompt
+  and $0.40/M completion caps. The app MUST NOT retry or switch models. Raw answers MUST NOT be stored or logged
+  in production; logs contain only operational metadata such as IDs, outcome, status, duration, provider and error type.
 - **FR-008**: Handling of the AI's answer MUST be bounded in time and size.
 
 **The result**
@@ -286,8 +286,10 @@ this" and own text, get wording, copy it; check the limit, the out-of-date case 
   line; 1 to 5 strengths; and 1 to 5 steps, each with a priority, a title, a quote from the profile it is based on (verbatim),
   the reason, an action, and at most one of: a suggested rewrite or a template (text parts and blanks). A step's target is a
   profile section or one skill; a step without one is shown with "Edit profile". A step about existing text quotes it
-  verbatim; a step about an empty section has no quote. Steps are ordered by priority. Length targets are set in the AI instructions and the
-  response schema; the server checks structure only (types, counts, lengths, quotes found in the profile) and applies no
+  verbatim; a step about an empty section has no quote. When two fields conflict and neither value is confirmed, one manual
+  step names both places and values, asks which is right and gives the fix for either outcome. Its button opens the field
+  that restates the other, from which it takes its sole quote. It has no rewrite, template or AI questions. Steps are
+  ordered by priority. Length targets are set in the AI instructions and the response schema; the server checks structure only (types, counts, lengths, quotes found in the profile) and applies no
   content filters: an over-length required part drops the item, an over-length optional part is left out. An answer
   without at least one strength and one step left MUST fail the analysis. A field with neither line MUST show a hint of
   what to add and a button to the matching profile section, never only "Not enough information".

@@ -1,0 +1,563 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Novio Student Profile Advisor Analysis",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile_summary",
+    "overall_gap",
+    "field_notes",
+    "professional_orientation",
+    "strengths",
+    "recommendations",
+    "missing_information",
+    "inconsistencies"
+  ],
+  "properties": {
+    "profile_summary": {
+      "$ref": "#/$defs/copy",
+      "maxLength": 180,
+      "description": "One specific sentence on the strongest demonstrated thing the student did. No recommendation or list of technologies."
+    },
+    "overall_gap": {
+      "description": "One concise, actionable profile-wide gap, or null when none is warranted.",
+      "anyOf": [{ "$ref": "#/$defs/copy", "maxLength": 180 }, { "type": "null" }]
+    },
+    "field_notes": {
+      "type": "array",
+      "description": "In target_fields order, one entry per selected direction. Empty if no directions were selected.",
+      "items": { "$ref": "#/$defs/field_note" }
+    },
+    "professional_orientation": {
+      "description": "Grounded orientation, or null when evidence supports no coherent orientation.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/orientation"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "strengths": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/strength"
+      },
+      "maxItems": 5,
+      "description": "Distinct strengths for What already works. May be empty."
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/recommendation"
+      },
+      "maxItems": 5,
+      "description": "Up to five material recommendations in ranked order. May be empty."
+    },
+    "missing_information": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/missing_detail"
+      },
+      "description": "Material missing details with links to the relevant recommendations."
+    },
+    "inconsistencies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/conflict"
+      },
+      "description": "Material conflicts with links to recommendations citing both sources."
+    }
+  },
+  "$defs": {
+    "copy": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "template_text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 360 } }
+    },
+    "template_blank": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hint", "example", "from_profile"],
+      "properties": {
+        "hint": { "type": "string", "minLength": 1, "maxLength": 48, "description": "1–4 words naming the fact to fill." },
+        "example": { "type": "string", "minLength": 1, "maxLength": 120, "description": "A short value that reads naturally when inserted." },
+        "from_profile": { "type": "boolean", "description": "True only if the supplied profile states this value for the same fact and scope." }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parts"],
+      "properties": {
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "oneOf": [{ "$ref": "#/$defs/template_text" }, { "$ref": "#/$defs/template_blank" }] },
+          "contains": { "$ref": "#/$defs/template_blank" }
+        }
+      }
+    },
+    "evidence_pointer": {
+      "type": "string",
+      "pattern": "^/student_data(?:/(?:[^~/]|~[01])*)+$",
+      "description": "JSON Pointer to a supplied value under /student_data."
+    },
+    "evidence_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_field",
+        "excerpt"
+      ],
+      "properties": {
+        "source_field": {
+          "$ref": "#/$defs/evidence_pointer"
+        },
+        "excerpt": {
+          "description": "Exact complete supporting bullet or sentence, with punctuation and qualifiers. Null for an empty string, container or non-string value.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/copy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evidence_item"
+      },
+      "minItems": 1
+    },
+    "profile_pointer": {
+      "type": "string",
+      "pattern": "^/student_data/profile(?:/(?:[^~/]|~[01])*)+$",
+      "description": "Intended profile field. Runtime resolves and authorizes it."
+    },
+    "recommendation_id": {
+      "type": "string",
+      "pattern": "^r[1-9][0-9]*$"
+    },
+    "refinement_question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "dimension", "options"],
+      "properties": {
+        "question": {
+          "$ref": "#/$defs/copy",
+          "maxLength": 300,
+          "description": "One concise, non-leading question about a distinct material fact missing from all supplied evidence."
+        },
+        "dimension": {
+          "type": "string",
+          "enum": ["purpose", "context", "action", "ownership", "methodology", "deliverable", "impact",
+                   "quantification", "baseline", "scale", "evaluation", "supporting_artifacts"],
+          "description": "Use scale or quantification for actual measurements only."
+        },
+        "options": {
+          "type": "array",
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 48, "pattern": "\\S" },
+          "description": "Mutually exclusive, grounded categories or ranges, including negative or unknown when relevant. Empty when no honest set is possible."
+        }
+      }
+    },
+    "edit_target": {
+      "description": "Proposed edit location. The server must separately authorize it and bind it to the supplied snapshot.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Advice or display-only text with no write destination.",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "no_edit"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "original_text"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "replace_field"
+            },
+            "path": {
+              "$ref": "#/$defs/profile_pointer"
+            },
+            "original_text": {
+              "$ref": "#/$defs/copy",
+              "description": "Exact text of the entire current field."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "original_text"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "replace_span"
+            },
+            "path": {
+              "$ref": "#/$defs/profile_pointer"
+            },
+            "original_text": {
+              "$ref": "#/$defs/copy",
+              "description": "Exact, uniquely occurring span. The server resolves the range."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "original_text"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "append"
+            },
+            "path": {
+              "$ref": "#/$defs/profile_pointer"
+            },
+            "original_text": {
+              "$ref": "#/$defs/copy",
+              "description": "Exact text of the entire current field."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Authorized destination that is blank, null or omitted. The target is the specific field.",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "create"
+            },
+            "path": {
+              "$ref": "#/$defs/profile_pointer"
+            }
+          }
+        }
+      ]
+    },
+    "field_note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "shown", "missing"],
+      "properties": {
+        "field": { "$ref": "#/$defs/copy", "description": "Verbatim label from target_fields." },
+        "shown": {
+          "description": "One short line on what the profile demonstrates in this direction, or null.",
+          "anyOf": [{ "$ref": "#/$defs/copy" }, { "type": "null" }]
+        },
+        "missing": {
+          "description": "One short line on the most material evidence gap for this direction, or null.",
+          "anyOf": [{ "$ref": "#/$defs/copy" }, { "type": "null" }]
+        }
+      }
+    },
+    "orientation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary",
+        "evidence"
+      ],
+      "properties": {
+        "summary": {
+          "$ref": "#/$defs/copy",
+          "description": "Professional throughline. Qualify inferences."
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "strength": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "observation",
+        "evidence"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/copy",
+          "description": "Short name for the strength."
+        },
+        "observation": {
+          "$ref": "#/$defs/copy",
+          "description": "What the evidence shows and why it works."
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "recommendation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "category",
+        "priority",
+        "source_field",
+        "evidence",
+        "observation",
+        "rationale",
+        "actionable_recommendation",
+        "evidence_status",
+        "refinement_available",
+        "refinement_questions",
+        "skill",
+        "requested_detail",
+        "suggested_rewrite",
+        "suggested_template",
+        "edit_target"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/recommendation_id",
+          "description": "Response-local ID. Use r1, r2 and so on in array order."
+        },
+        "title": {
+          "$ref": "#/$defs/copy",
+          "description": "Short label for the concrete action."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "information_gap",
+            "evidence_gap",
+            "presentation_gap",
+            "specificity_gap",
+            "ownership_gap",
+            "consistency_gap",
+            "positioning_gap",
+            "development_opportunity",
+            "structural_gap"
+          ]
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "source_field": {
+          "$ref": "#/$defs/evidence_pointer",
+          "description": "Existing input field or container that locates the finding. It grants no edit permission."
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "observation": {
+          "$ref": "#/$defs/copy",
+          "description": "Specific issue established by the evidence."
+        },
+        "rationale": {
+          "$ref": "#/$defs/copy",
+          "description": "Why the action matters to this profile."
+        },
+        "actionable_recommendation": {
+          "$ref": "#/$defs/copy",
+          "description": "Concrete next step."
+        },
+        "evidence_status": {
+          "type": "string",
+          "enum": [
+            "sufficient",
+            "partial",
+            "insufficient"
+          ]
+        },
+        "refinement_available": {
+          "type": "boolean",
+          "description": "True when refinement_questions is nonempty."
+        },
+        "refinement_questions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/refinement_question" },
+          "uniqueItems": true,
+          "maxItems": 5,
+          "description": "One to five independently useful questions if refinement is available; otherwise empty."
+        },
+        "skill": {
+          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 40, "pattern": "\\S" }, { "type": "null" }],
+          "description": "One specific skill not already listed by the student, for a skill step; otherwise null."
+        },
+        "requested_detail": {
+          "enum": ["project_link", null],
+          "description": "Use project_link for every request to supply a project or repository link. Otherwise use null."
+        },
+        "suggested_rewrite": {
+          "description": "Paste-ready replacement or addition. Requires sufficient evidence and known language.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/copy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suggested_template": {
+          "description": "Optional incomplete sentence as text and blank parts. Display only; never a rewrite, refinement answer or edit.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/template"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edit_target": {
+          "$ref": "#/$defs/edit_target"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "refinement_available": { "const": true } } },
+          "then": {
+            "properties": {
+              "refinement_questions": { "minItems": 1 },
+              "evidence_status": { "enum": ["partial", "insufficient"] },
+              "requested_detail": { "type": "null" }
+            }
+          },
+          "else": { "properties": { "refinement_questions": { "maxItems": 0 } } }
+        },
+        {
+          "anyOf": [
+            {
+              "properties": {
+                "suggested_rewrite": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "properties": {
+                "suggested_template": {
+                  "type": "null"
+                },
+                "evidence_status": {
+                  "type": "string",
+                  "const": "sufficient"
+                },
+                "refinement_available": {
+                  "type": "boolean",
+                  "const": false
+                }
+              }
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "properties": {
+                "edit_target": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "no_edit"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                }
+              }
+            },
+            {
+              "properties": {
+                "suggested_rewrite": {
+                  "$ref": "#/$defs/copy"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "missing_detail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recommendation_id",
+        "information_needed"
+      ],
+      "properties": {
+        "recommendation_id": {
+          "$ref": "#/$defs/recommendation_id"
+        },
+        "information_needed": {
+          "$ref": "#/$defs/copy",
+          "description": "A short phrase naming the specific fact needed for the linked action, e.g. the tests you ran on failed uploads."
+        }
+      }
+    },
+    "conflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recommendation_id",
+        "clarification_needed"
+      ],
+      "properties": {
+        "recommendation_id": {
+          "$ref": "#/$defs/recommendation_id"
+        },
+        "clarification_needed": {
+          "$ref": "#/$defs/copy",
+          "description": "Exact disputed attribute in the linked consistency recommendation."
+        }
+      }
+    }
+  }
+}
