@@ -5,6 +5,19 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-07
+
+### Upgrade order
+1. Create the SecureString `/novio/production/scaledown-api-key` in the AWS console.
+2. Add the `fetch-novio-scaledown-key` policy to `InstanceRole` through a change set, then install the updated scripts and run `refresh-openrouter.sh apply` on the host. Follow [deploy/README.md](deploy/README.md), section "ScaleDown key on an existing stack".
+
+### Fixed
+- CV skill search ("Find skills") no longer answers 503 `analysis_unavailable` in production: the API container now receives `SCALEDOWN_API_KEY`. `refresh-openrouter.sh apply` fetches both keys in one snapshot and one API recreate and fails before changing anything if the ScaleDown parameter is missing; `check` verifies both keys.
+
+### Changed
+- Fresh stacks take an explicit AMI ID (`Ami` is `AWS::EC2::Image::Id` with no default), so a newer AMI no longer replaces the server on its own.
+- The instance role includes `AmazonSSMManagedInstanceCore` for Session Manager access (there is no SSH).
+
 ## [0.9.0] - 2026-12-06
 
 ### Upgrade order
@@ -211,7 +224,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.6.0...v0.7.0
