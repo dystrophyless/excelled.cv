@@ -19,7 +19,9 @@ import { mockCompanyProfile } from "./support/vacancies-api";
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/auth/me", (route) => {
     const from = route.request().headers()["referer"] ?? "";
-    const role = new URL(from, "http://localhost").pathname.startsWith("/company") ? "employer" : "student";
+    // the employer reference templates (candidate, pipeline) show the employer layout, so /me answers as an employer there too
+    const path = new URL(from, "http://localhost").pathname;
+    const role = path.startsWith("/company") || /^\/styleguide\/templates\/(candidate|pipeline)/.test(path) ? "employer" : "student";
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ account: account(role) }) });
   });
   // the role layouts show the profile name in the account menu (003-profiles)
@@ -75,8 +77,9 @@ test("demo routes show the templates and highlight the nav", async ({ page }, in
   // the student nav (Opportunities only, current) is asserted in opportunities.spec.ts
   await page.goto("/styleguide/templates/tracker");
   await expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible();
-  await page.goto("/company/candidates/c1");
-  await expect(page.getByRole("link", { name: "Vacancies" })).toHaveAttribute("aria-current", "page");
+  // 011: the old demo route /company/candidates/:id is gone; the template lives on in the styleguide
+  await page.goto("/styleguide/templates/candidate");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
 test("account menu opens and lists profile actions", async ({ page }, info) => {
@@ -228,7 +231,7 @@ test("dashboard: a failed block retries on its own, the rest stays usable", asyn
 
 // the student's demo bell is gone (004); the employer layout keeps its bell, so the notification centre is tested there
 test("notifications: badge, panel, mark all read, open an item", async ({ page }) => {
-  await page.goto("/company/candidates/c1");
+  await page.goto("/styleguide/templates/candidate");
   const bell = page.getByTestId("notifications-button");
   await expect(bell).toHaveAccessibleName("Notifications, 3 unread");
   await bell.click();
@@ -241,13 +244,13 @@ test("notifications: badge, panel, mark all read, open an item", async ({ page }
   await panel.getByRole("button", { name: "Mark all as read" }).click();
   await expect(bell).toHaveAccessibleName("Notifications");
   await panel.getByTestId("notification").filter({ hasText: "Dana Sultanova" }).click();
-  await expect(page).toHaveURL(/\/company\/candidates\/c5$/);
+  await expect(page).toHaveURL(/\/company\/vacancies\/v1$/);
   await expect(page.getByRole("dialog", { name: /Notifications/ })).toBeHidden();
 });
 
 test("tooltip on a header button opens below it, inside the viewport", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "no hover on touch");
-  await page.goto("/company/candidates/c1");
+  await page.goto("/styleguide/templates/candidate");
   const bell = page.getByTestId("notifications-button");
   await bell.hover();
   const tip = page.getByRole("tooltip", { name: "Notifications" });

@@ -77,7 +77,7 @@ export function PipelineTemplate() {
         <Cluster gap={10} nowrap>
           <Avatar name={c.name} size="sm" decorative />
           <div className={styles.rowMain}>
-            <span className={styles.rowTitle}><Link to={`/company/candidates/${c.id}`}>{c.name}</Link></span>
+            <span className={styles.rowTitle}><Link to={`/styleguide/templates/candidate/${c.id}`}>{c.name}</Link></span>
             <span className={styles.rowMeta}>{c.university} · {c.year}</span>
           </div>
         </Cluster>
@@ -141,7 +141,7 @@ export function PipelineTemplate() {
                     {!loading && items.length === 0 && (
                       <p className={styles.columnEmpty}>{stage === "applied" ? "New applicants appear here" : "No one here yet"}</p>
                     )}
-                    {!loading && items.map((c) => <CandidateCard key={c.id} candidate={c} to={`/company/candidates/${c.id}`} actions={menu(c)} />)}
+                    {!loading && items.map((c) => <CandidateCard key={c.id} candidate={c} to={`/styleguide/templates/candidate/${c.id}`} actions={menu(c)} />)}
                   </section>
                 );
               })}
@@ -156,7 +156,7 @@ export function PipelineTemplate() {
               getRowId={(c) => c.id}
               loading={loading}
               defaultSort={{ key: "match", direction: "desc" }}
-              onRowClick={(c) => navigate(`/company/candidates/${c.id}`)}
+              onRowClick={(c) => navigate(`/styleguide/templates/candidate/${c.id}`)}
               empty={<EmptyState icon={<Icon name="candidates" size={20} />} title={q ? "No candidates match your search" : "No applicants yet"} description={q ? "Try a name, university or skill." : "Share the vacancy — applicants appear here, ranked by match."} />}
             />
           )}
@@ -169,7 +169,7 @@ export function PipelineTemplate() {
                 columns={columns}
                 rows={rejected}
                 getRowId={(c) => c.id}
-                onRowClick={(c) => navigate(`/company/candidates/${c.id}`)}
+                onRowClick={(c) => navigate(`/styleguide/templates/candidate/${c.id}`)}
                 empty={<EmptyState icon={<Icon name="success" size={20} />} title="No one here" description="Candidates you mark “Not selected” appear here." />}
               />
             </Stack>

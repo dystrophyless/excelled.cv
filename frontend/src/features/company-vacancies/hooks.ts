@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { meKey, type Account } from "@/features/auth/api";
+import { useAccountId } from "@/features/auth/hooks";
+import { candidatesBase } from "@/features/candidates/api";
 import { ApiError } from "@/lib/api";
 import {
   catalog, catalogKey, changeStatus, create, get, kzDate, list, remove, skills, skillsKey, update, vacanciesKey, vacancyKey,
@@ -56,9 +58,39 @@ export function useVacancyList(status: StatusFilter, q: string) {
   return useQuery({ queryKey: vacanciesKey(status, q), queryFn: gated(gate, () => list(status, q)), retry: false, placeholderData: keepPreviousData });
 }
 
-export function useVacancy(id: string) {
+/**
+ * What the vacancy API itself says, counted only when it is an answer fetched since this screen opened: a cached `paused`
+ * from earlier, or a failed GET (500, offline), says nothing. A fresh not-open status or a fresh 404 is a refusal.
+ */
+function useVacancyAnswer(id: string) {
   const gate = useProfileGate();
-  return useQuery({ queryKey: vacancyKey(id), queryFn: gated(gate, () => get(id)), retry: false });
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  const query = useQuery({ queryKey: vacancyKey(id), queryFn: gated(gate, () => get(id)), retry: false });
+  // `isFetchedAfterMount`: this observer has seen a real answer, not only what the cache held when it opened
+  const freshData = query.isFetchedAfterMount && query.isSuccess ? query.data : undefined;
+  const status = freshData && freshData.status !== "open" ? freshData.status : null;
+  const gone = query.error instanceof ApiError && query.error.status === 404 && query.isFetchedAfterMount;
+  const refused = status !== null || gone;
+  // 011: a refusal stops the vacancy's candidate requests still in flight (a late 200 must not write personal data back),
+  // then removes the answers nobody is showing; the screens that are showing one handle their own state
+  useEffect(() => {
+    if (!refused) return;
+    const base = candidatesBase(accountId, id);
+    void queryClient.cancelQueries({ queryKey: base });
+    queryClient.removeQueries({ queryKey: base, predicate: (q) => q.getObserversCount() === 0 });
+  }, [refused, queryClient, accountId, id]);
+  return { query, status, title: freshData?.title ?? null, closedBy: freshData?.closedBy ?? null, gone };
+}
+
+export function useVacancy(id: string) {
+  return useVacancyAnswer(id).query;
+}
+
+/** The vacancy API's refusal of the candidates of a vacancy (fresh answers only). */
+export function useVacancyRefusal(id: string) {
+  const { status, title, closedBy, gone } = useVacancyAnswer(id);
+  return { status, title, closedBy, gone };
 }
 
 /** Every successful write refreshes the lists and puts the server's copy (new `version`) in the vacancy cache. */

@@ -134,11 +134,11 @@ export const STUDENT_NOTIFICATIONS: NotificationItem[] = [
 ];
 
 export const EMPLOYER_NOTIFICATIONS: NotificationItem[] = [
-  { id: "e1", icon: "candidate", tone: "accent", group: "Today", unread: true, time: "1h ago", to: "/company/candidates/c1",
+  { id: "e1", icon: "candidate", tone: "accent", group: "Today", unread: true, time: "1h ago", to: "/company/vacancies/v1",
     title: h("span", null, b("Maya Akhmetova"), " applied · 86% match"), detail: "Backend Intern (Python)" },
   { id: "e2", icon: "candidates", tone: "accent", group: "Today", unread: true, time: "3h ago", to: "/company/vacancies/v1",
     title: h("span", null, b("5 new applicants"), " for Backend Intern (Python)") },
-  { id: "e3", icon: "interview", tone: "warning", group: "Earlier", unread: true, time: "Yesterday", to: "/company/candidates/c5",
+  { id: "e3", icon: "interview", tone: "warning", group: "Earlier", unread: true, time: "Yesterday", to: "/company/vacancies/v1",
     title: h("span", null, b("Dana Sultanova"), " confirmed the interview"), detail: "Thu, 6 Nov · 11:00" },
   { id: "e4", icon: "deadline", group: "Earlier", time: "2 days ago", to: "/company/vacancies",
     title: h("span", null, b("iOS Developer Intern"), " closes in 3 weeks") },
