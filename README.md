@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.10.0-2f6bff)
+![Version](https://img.shields.io/badge/version-0.11.0-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.11.0** | Recommended candidates: employers see visible students matching an open vacancy at 25% or more, ranked by match percent; 20 per page with the top three on the vacancy page. Candidate profiles include the vacancy match split, contacts and CV download; students control employer visibility |
 | **0.10.0** | Matches: a ranked page of up to 10 opportunities with a match percent, the percent and a skills summary on every opportunity, and short AI reasons via OpenRouter |
 | **0.9.4** | Fix release: Find skills no longer drops a random line of listed skills on CVs with more than 30 technologies; databases and cloud/DevOps platforms are a separate skill type |
 | **0.9.3** | Fix release: CV upload pages are rendered in grayscale, so long photo-heavy CVs stay under the upload cap |
@@ -40,9 +41,13 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 | **0.2.0** | Sign up, sign in and password reset for students and employers |
 | **0.1.0** | Design system, reference page templates and the design workflow |
 
-Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): recommended candidates for employers (US-23), then career directions (US-22). See [CHANGELOG.md](CHANGELOG.md).
+Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): career directions. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
+
+**Recommended candidates** (`specs/011-candidate-matching`)
+- Employers see visible students matching each open vacancy at 25% or more, ranked by the same match percent students see (Required 70 / Nice 20 / field 10), 20 at a time; the top three appear below Applicants.
+- Candidate pages show the full profile, vacancy match split, sign-in email, contacts and Download CV. Students can hide or show themselves to employers; existing students answer a one-time notice before appearing. Access is checked on every request; no AI is used.
 
 **Accounts** (`specs/001-user-auth`)
 - Student and employer roles, chosen on the first sign-up step with nothing preselected; email verified with a 6-digit code.
@@ -183,7 +188,8 @@ feature: [auth](specs/001-user-auth/contracts/auth-api.md), [vacancies](specs/00
 | Accounts | `POST /auth/register` · `/auth/resend-code` · `/auth/verify-email` · `/auth/token` · `/auth/sign-out` · `GET /auth/me` |
 | Password reset | `POST /auth/password-reset/request` · `/verify` · `/confirm` |
 | Catalog & skills | `GET /catalog` · `GET /skills?q=` |
-| Profiles | `GET/POST/PUT /student/profile` · `GET/POST/PUT /company/profile` |
+| Profiles | `GET/POST/PUT /student/profile` · `GET/POST/PUT /company/profile` · `PUT /student/profile/visibility` · `POST /student/profile/visibility/notice` |
+| Candidates (employer) | `GET /company/vacancies/{id}/candidates` · `GET /company/vacancies/{id}/candidates/{profile_id}` · `GET /company/vacancies/{id}/candidates/{profile_id}/cv` |
 | CV (student) | `GET/POST /student/cv` · `PUT/DELETE /student/cv/{id}` · `GET /student/cv/{id}/file` |
 | Opportunities (student) | `GET /student/opportunities` (`q`, `type`, `format`, `city`, `field`, `sort`, `page`) · `GET /student/opportunities/{id}` |
 | Vacancies (employer) | `GET /company/vacancies` · `POST /company/vacancies` · `GET/PUT/DELETE /company/vacancies/{id}` · `POST /company/vacancies/{id}/status` |

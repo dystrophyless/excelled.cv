@@ -5,6 +5,21 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-08
+
+### Added
+- Employers see students matching each open vacancy at 25% or more, ranked by the same match percent students see (Required 70 / Nice 20 / field 10), 20 at a time with “Show more”; the top three appear below Applicants on the vacancy page.
+- Candidate pages show the full profile, vacancy match split, sign-in email, contacts and Download CV. Access is re-checked on every request; refusals share one “not available” response. Candidate and visibility routes are no-store, and candidate access logs omit query strings.
+- Students can hide or show themselves to employers on My profile. New students see the visibility line during onboarding; existing students answer a one-time notice before becoming visible.
+- Student profile visibility columns (`visible_to_employers`, `visibility_changed_at`, `visibility_told_at`) are added idempotently by `create_tables`.
+- Sign-out in one tab ends the session in other tabs.
+
+### Changed
+- Seed candidate data with `python -m src.scripts.matching_seed --candidates` (isolated local databases only: `novio_test`, `novio_qs*`, `novio_dev*`); `--check-best-fit` checks the top-three best-fit result.
+
+### Security
+- Candidate access is checked for the employer’s own open vacancy and a visible student who matches it on every request; no AI is used.
+
 ## [0.10.0] - 2026-12-07
 
 ### Upgrade order
@@ -264,7 +279,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.4...v0.10.0
 [0.9.4]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.2...v0.9.3
