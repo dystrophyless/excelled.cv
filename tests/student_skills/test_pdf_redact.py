@@ -1,7 +1,10 @@
 """Redaction before upload (R13). Invented student and CV; PDFs are generated here."""
 
 import base64
+import ctypes
+import io
 import json
+import random
 
 import httpx
 import pypdfium2
@@ -12,7 +15,7 @@ from src.profile_analysis.inputs import private_literals, redaction_spec
 from src.student_skills import pdf_redact
 from src.student_skills._pdf_worker import build_patterns, is_contact_url
 from src.student_skills.models import CvAnalysisOutcome as Outcome
-from src.student_skills.pdf_redact import RedactionFailed, redact_pdf
+from src.student_skills.pdf_redact import _MAX_OUTPUT, RedactionFailed, redact_pdf
 from tests.student_skills.test_analysis import settle  # noqa: F401
 from tests.student_skills.test_pdf_check import _pdf
 from tests.student_skills.test_skill_endpoints import cv_id, found_response, runner, start, state  # noqa: F401
@@ -282,6 +285,53 @@ async def test_scan_like_pdf_is_rendered_not_passed_through():
     redacted = await redact_pdf(scan, NAME)
     assert redacted != scan
     assert_image_only(pypdfium2.PdfDocument(redacted))
+
+
+def photo_pdf(pages=10, width=1700, height=2200) -> bytes:
+    """Full-page photo-like pages (a noisy gradient at 200 dpi), built without Pillow."""
+    rnd = random.Random(1)
+    noise = bytes(rnd.randrange(16) * 4 for _ in range(width * 8))
+    rows = bytearray()
+    for y in range(height):
+        offset = (y * 13) % (width * 5)
+        rows += bytes((value + y * 200 // height) & 255 for value in noise[offset:offset + width * 3])
+    bitmap = pypdfium2.PdfBitmap.new_native(width, height, raw.FPDFBitmap_BGR)
+    ctypes.memmove(bitmap.buffer, bytes(rows), len(rows))
+    document = pypdfium2.PdfDocument.new()
+    for _ in range(pages):
+        page = document.new_page(PAGE_W, PAGE_H)
+        image = pypdfium2.PdfImage.new(document)
+        image.set_bitmap(bitmap)
+        image.set_matrix(pypdfium2.PdfMatrix().scale(PAGE_W, PAGE_H))
+        page.insert_obj(image)
+        page.gen_content()
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+async def test_pages_are_rendered_as_grayscale():
+    original = cv_pdf(links=[], raw_lines=["1 0 0 rg 100 100 200 100 re f", "0 0 1 rg 320 100 80 100 re f"])
+    colour = pypdfium2.PdfDocument(original)[0].render(scale=1, may_draw_forms=False)
+    offset = 642 * colour.stride + 150 * colour.n_channels
+    red = bytes(colour.buffer)[offset:offset + 3]
+    assert red[2] > 200 and red[0] < 50  # the fixture really is coloured (BGR)
+    document, bitmap = render(await redact_pdf(original, NAME))
+    (image,) = list(document[0].get_objects())
+    metadata = image.get_metadata()
+    assert metadata.bits_per_pixel == 8
+    data = bytes(bitmap.buffer)
+    for x, y in ((150, 642), (350, 642)):
+        offset = y * bitmap.stride + x * bitmap.n_channels
+        assert data[offset] == data[offset + 1] == data[offset + 2]
+    assert_black(bitmap, MASKED[0])
+    assert_readable(bitmap, KEPT[2])
+
+
+async def test_ten_photo_pages_stay_under_the_output_cap():
+    redacted = await redact_pdf(photo_pdf(), NAME)
+    assert len(redacted) < _MAX_OUTPUT
+    assert len(pypdfium2.PdfDocument(redacted)) == 10
 
 
 @pytest.mark.parametrize("data", [b"%PDF-1.4\nnot an openable document", b"", _pdf(pages=11)])

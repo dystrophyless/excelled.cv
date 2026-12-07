@@ -179,3 +179,6 @@ are logged by type only. No automatic retry: a retry is the student's decision.
 - **Fail closed**: any worker failure, limit or timeout ends the run as `failed` and nothing is sent. The attempt counts
   against the 24 h allowance (it held a worker slot), so a file that keeps failing cannot be retried without limit.
 - **Limit**: text drawn inside an image (a scan, or a contact inside a picture) cannot be found and is not masked.
+- **Grayscale (2026-12-07, 0.9.3)**: pages are rendered as 8-bit grayscale. Ten full-page photos in colour peaked at
+  305 MB and produced 25.7 MB (over the cap, so the run failed); in grayscale 147 MB and 8.7 MB. Colour is not needed
+  for skill extraction; ScaleDown recall on real CVs was unchanged.
