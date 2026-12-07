@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { toast } from "@/components/ui";
 import { useNavigate } from "react-router";
 import { useMe } from "@/features/auth/hooks";
 import { handleSessionError } from "@/features/cv/hooks";
@@ -10,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { EMPTY_PROFILE_CATALOG } from "./api";
 import { ANALYSIS_PATH } from "@/features/profile-analysis/returnTo";
 import { ROUTES } from "./form";
-import { useProfileCatalog, useStudentProfile } from "./hooks";
+import { useProfileCatalog, useSetVisibility, useStudentProfile } from "./hooks";
 import type { LoadState } from "./model";
 import { StudentProfileView } from "./views/StudentProfileView";
 
@@ -24,6 +25,7 @@ export function StudentProfilePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const analysis = useProfileAnalysis();
+  const setVisibility = useSetVisibility();
   // S1 follows the existing 401 rule: the session ended, the guards send the visitor to sign-in
   useEffect(() => {
     if (skills.error) handleSessionError(queryClient, skills.error);
@@ -58,6 +60,21 @@ export function StudentProfilePage() {
         changed: Boolean(analysis.data?.complete && analysis.data.analysis?.outOfDate),
         onGoTo: (to) => void navigate(to, { state: to.includes("start=1") ? { fromEntry: true } : undefined }),
       }}
+      visibility={
+        // until the student has answered the notice (even after Esc / X) the server does not list them: the private state, as under S6
+        profile.data && !profile.data.visibilityNotice
+          ? {
+              visible: profile.data.visibleToEmployers ?? true,
+              busy: setVisibility.isPending,
+              // saved at once; nothing flips until the server has answered, and a failure leaves the setting as it was
+              onChange: (visible) =>
+                setVisibility.mutate(visible, {
+                  onSuccess: () => toast.success(visible ? "Visible to employers" : "Hidden from employers"),
+                  onError: () => toast.error("Couldn't save", { description: "Your setting didn't change. Try again." }),
+                }),
+            }
+          : undefined
+      }
       routes={{ edit: ROUTES.studentEdit }}
       onRetry={() => {
         if (profile.isError) void profile.refetch();

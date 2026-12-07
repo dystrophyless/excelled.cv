@@ -4,6 +4,7 @@ import { Icon } from "@/components/icons";
 import { AppShell, Avatar, Button, NotificationCenter, ProfileMenu, type NavItem } from "@/components/ui";
 import { useMe, useSignOut } from "@/features/auth/hooks";
 import { useCompanyProfile, useStudentProfile } from "@/features/profiles/hooks";
+import { VisibilityNotice } from "@/features/profiles/VisibilityNotice";
 import { EMPLOYER_NOTIFICATIONS } from "@/mocks/data";
 import styles from "./layouts.module.css";
 
@@ -30,7 +31,7 @@ export function studentNavFor(pathname: string, search: string): NavItem[] {
 
 export const EMPLOYER_NAV: NavItem[] = [
   { to: "/company", label: "Home", icon: "home", end: true },
-  { to: "/company/vacancies", label: "Vacancies", icon: "vacancy", also: ["/company/candidates"] },
+  { to: "/company/vacancies", label: "Vacancies", icon: "vacancy" },
 ];
 
 type Account = { name: string; email: string; setup?: { done: number; total: number; next?: string } };
@@ -129,6 +130,8 @@ export function StudentLayout({ children }: { children: ReactNode }) {
       }
     >
       {children}
+      {/* 011 S6: once, for a student who existed before the feature */}
+      {me?.role === "student" && me.has_profile && <VisibilityNotice />}
     </AppShell>
   );
 }

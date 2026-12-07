@@ -5,10 +5,10 @@ import { dropAnalysis } from "@/features/profile-analysis/api";
 import { dropOpportunities } from "@/features/opportunities/api";
 import { ApiError } from "@/lib/api";
 import {
-  companyProfileKey, createCompany, createStudent, getCompany, getStudent, profileCatalog, profileCatalogKey, studentProfileKey,
-  updateCompany, updateStudent,
+  companyProfileKey, createCompany, createStudent, getCompany, getStudent, markVisibilityNoticeSeen, profileCatalog, profileCatalogKey, setVisibility,
+  studentProfileKey, updateCompany, updateStudent, type ApiVisibility,
 } from "./api";
-import type { CompanyValues, StudentValues } from "./model";
+import type { CompanyValues, StudentProfile, StudentValues } from "./model";
 
 const HOUR = 3_600_000;
 
@@ -35,7 +35,7 @@ export function useStudentProfile({ enabled = true }: { enabled?: boolean } = {}
   const accountId = useAccountId();
   return useQuery({
     queryKey: studentProfileKey(accountId),
-    queryFn: () => getStudent().catch(notFoundResetsMe(queryClient)),
+    queryFn: ({ signal }) => getStudent(signal).catch(notFoundResetsMe(queryClient)),
     enabled: enabled && accountId !== undefined,
     retry: (count, error) => !(error instanceof ApiError && error.status < 500 && error.status > 0) && count < 1,
   });
@@ -109,4 +109,35 @@ export function useUpdateCompanyProfile() {
 export function useProfileExists() {
   const queryClient = useQueryClient();
   return () => markHasProfile(queryClient, true);
+}
+
+/**
+ * 011: both visibility routes answer with a partial object. It is merged into the cached profile; `version`, `updatedAt` and the
+ * rest stay as they are, and nothing the 010 matches depend on is dropped (never the profile update hook).
+ */
+async function mergeVisibility(queryClient: QueryClient, accountId: number | undefined, v: ApiVisibility) {
+  // a profile read that started before this write may still be in flight: it would put the old visibility back
+  await queryClient.cancelQueries({ queryKey: studentProfileKey(accountId) });
+  queryClient.setQueryData<StudentProfile>(studentProfileKey(accountId), (p) =>
+    p && { ...p, visibleToEmployers: v.visible_to_employers, visibilityChangedAt: v.visibility_changed_at, visibilityNotice: v.visibility_notice });
+}
+
+/** PUT /api/student/profile/visibility — the profile toggle and "Hide from employers" in the notice. */
+export function useSetVisibility() {
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: (visible: boolean) => setVisibility(visible),
+    onSuccess: (v) => mergeVisibility(queryClient, accountId, v),
+  });
+}
+
+/** POST /api/student/profile/visibility/notice — "OK": marks the notice seen and changes nothing else. */
+export function useVisibilityNoticeSeen() {
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: markVisibilityNoticeSeen,
+    onSuccess: (v) => mergeVisibility(queryClient, accountId, v),
+  });
 }

@@ -2,9 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockSkills as mockStudentSkills } from "./support/skills-api";
 import { expectNoA11yViolations } from "./support/a11y";
 import { mockCv } from "./support/cv-api";
-import { mockSignOut, signedInAs, signedOut } from "./support/auth-api";
+import { mockSignIn, mockSignOut, signedInAs, signedOut } from "./support/auth-api";
 import {
-  companyServer, mockCompanyCreate, mockProfileCatalog, mockStudentCreate, mockStudentProfile, newEmployer, newStudent,
+  companyServer, mockCompanyCreate, mockProfileCatalog, mockStudentCreate, mockStudentProfile, mockVisibility, newEmployer, newStudent,
   studentProfileFixture, studentServer, type Sink,
 } from "./support/profiles-api";
 import { mockOpportunities } from "./support/opportunities-api";
@@ -126,6 +126,7 @@ test.describe("US1 student profile", () => {
       full_name: "Maya Akhmetova", university: "Satbayev University", degree: "bachelor", major: "Computer Science",
       study_year: 3, graduated: false, gpa: null, looking_for_fields: ["backend", "data_engineering"],
       position_types: ["internship"], city: "almaty", about: null, projects: [], languages: [],
+      visibility_line_shown: true,
     });
   });
 
@@ -1249,5 +1250,245 @@ test.describe("edit forms: Enter and sticky chrome", () => {
     await page.keyboard.press("Enter");
     await expect(bar(page)).toHaveCount(0);
     expect(server.puts).toHaveLength(1);
+  });
+});
+
+/* ── 011 S4–S6: visible to employers ─────────────────────────────────────── */
+
+test.describe("011 visibility", () => {
+  test.skip(({ isMobile }) => isMobile, "the widths are set inside the tests (1440 and 390)");
+  const toggle = (page: Page) => page.getByTestId("visibility-toggle");
+  const status = (page: Page) => page.getByTestId("visibility-status");
+  const notice = (page: Page) => page.getByTestId("visibility-notice");
+
+  test.beforeEach(async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+    await mockCv.none(page);
+  });
+
+  test.describe("S4 My profile", () => {
+    test("visible: status, sentence and the button are in the first viewport at 1440 (SC-006)", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await mockStudentProfile.ok(page, { ...FULL, visible_to_employers: true, visibility_changed_at: null, visibility_notice: false });
+      await page.goto("/app/profile");
+      await expect(status(page)).toHaveText("Visible to employers");
+      await expect(status(page)).toHaveAttribute("data-visible", "true");
+      await expect(page.getByTestId("visibility-block")).toContainText("Employers whose open vacancies you match see your profile, contacts, sign-in email and CV.");
+      await expect(toggle(page)).toHaveText("Hide from employers");
+      const box = (await toggle(page).boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(900);
+      await expect(page.getByTestId("visibility-notice")).toHaveCount(0);
+    });
+
+    test("hide, then show again: saved at once, toast, the header and the sentence flip", async ({ page }) => {
+      await mockStudentProfile.ok(page, FULL);
+      const ctl = await mockVisibility(page);
+      await page.goto("/app/profile");
+      await toggle(page).click();
+      await expect(status(page)).toHaveText("Hidden from employers");
+      await expect(status(page)).toHaveAttribute("data-visible", "false");
+      await expect(page.getByTestId("visibility-block")).toContainText("Employers can't see your profile, contacts, email or CV. Your matches stay the same.");
+      await expect(page.getByTestId("toast").filter({ hasText: "Hidden from employers" })).toBeVisible();
+      await expect(toggle(page)).toHaveText("Show to employers");
+      await toggle(page).click();
+      await expect(status(page)).toHaveText("Visible to employers");
+      await expect(page.getByTestId("toast").filter({ hasText: "Visible to employers" })).toBeVisible();
+      expect(ctl.puts).toEqual([{ visible: false }, { visible: true }]);
+      // the answer was merged: the rest of the profile and its version are untouched
+      await expect(page.getByTestId("owner-panel")).toContainText("Profile updated 20 Nov 2026");
+      await expect(page.getByTestId("student-profile")).toContainText("Suleyman Demirel University");
+    });
+
+    test("loading: a neutral skeleton in the panel heading, no privacy claim yet", async ({ page }) => {
+      await mockStudentProfile.ok(page, FULL);
+      await page.route("**/api/student/profile", async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        return route.fallback();
+      });
+      await page.goto("/app/profile");
+      await expect(page.getByTestId("owner-panel")).toHaveAttribute("aria-busy", "true");
+      await expect(page.getByTestId("owner-panel")).not.toContainText("Only you can see your profile");
+      await expect(status(page)).toHaveText("Visible to employers");
+    });
+
+    test("hidden profile loads hidden", async ({ page }) => {
+      await mockStudentProfile.ok(page, { ...FULL, visible_to_employers: false, visibility_changed_at: "2026-12-06T10:00:00Z", visibility_notice: false });
+      await page.goto("/app/profile");
+      await expect(status(page)).toHaveText("Hidden from employers");
+      await expect(toggle(page)).toHaveText("Show to employers");
+    });
+
+    test("saving shows loading on the button; a failure changes nothing and says so", async ({ page }) => {
+      await mockStudentProfile.ok(page, FULL);
+      const ctl = await mockVisibility(page, { delayMs: 500, fail: true });
+      await page.goto("/app/profile");
+      await toggle(page).click();
+      await expect(toggle(page)).toHaveAttribute("aria-busy", "true");
+      await expect(page.getByTestId("toast").filter({ hasText: "Couldn't save" })).toContainText("Your setting didn't change. Try again.");
+      await expect(status(page)).toHaveText("Visible to employers");
+      await expect(toggle(page)).toHaveText("Hide from employers");
+      ctl.fail = false;
+      ctl.delayMs = 0;
+      await toggle(page).click();
+      await expect(status(page)).toHaveText("Hidden from employers");
+    });
+
+    for (const width of [1440, 390]) {
+      test(`axe at ${width}: visible and hidden`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await mockStudentProfile.ok(page, FULL);
+        await mockVisibility(page);
+        await page.goto("/app/profile");
+        await expect(status(page)).toBeVisible();
+        await expectNoHorizontalScroll(page);
+        await expectNoA11yViolations(page);
+        await toggle(page).click();
+        await expect(status(page)).toHaveText("Hidden from employers");
+        await expectNoA11yViolations(page);
+      });
+    }
+  });
+
+  test("S5 onboarding: the line is on the last step and the POST says it was shown", async ({ page }) => {
+    const { posted } = await startOnboarding(page);
+    await fillName(page);
+    await fillUniversity(page);
+    await fillMajor(page);
+    await page.getByRole("checkbox", { name: "Internship" }).check();
+    await page.getByRole("radio", { name: "I'm not sure yet" }).check();
+    await cont(page).click();
+    await expectStep(page, "About");
+    await expect(page.getByText("Employers whose open vacancies you match see your profile, contacts, email and CV. You can hide it on My profile.")).toBeVisible();
+    await expectNoA11yViolations(page);
+    await save(page).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ visibility_line_shown: true });
+    // a student created with the line shown never gets the notice
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test.describe("S6 notice", () => {
+    const OLD = { ...FULL, visible_to_employers: true, visibility_changed_at: null, visibility_notice: true };
+
+    test("shows once on a student page; OK records it and keeps the profile visible", async ({ page }) => {
+      await mockStudentProfile.ok(page, OLD);
+      const ctl = await mockVisibility(page);
+      await page.goto("/app/profile");
+      await expect(notice(page)).toBeVisible();
+      await expect(notice(page)).toContainText("Employers can now see your profile");
+      await expect(notice(page)).toContainText("When you match one of their open vacancies, employers see your profile, contacts, sign-in email and CV.");
+      await expect(page.getByTestId("notice-ok")).toBeFocused();
+      await page.getByTestId("notice-ok").click();
+      await expect(notice(page)).toHaveCount(0);
+      expect(ctl.notices).toBe(1);
+      expect(ctl.puts).toEqual([]);
+      await expect(status(page)).toHaveText("Visible to employers");
+    });
+
+    test("Hide from employers hides and records it, with a toast", async ({ page }) => {
+      await mockStudentProfile.ok(page, OLD);
+      const ctl = await mockVisibility(page);
+      await page.goto("/app/profile");
+      await page.getByTestId("notice-hide").click();
+      await expect(notice(page)).toHaveCount(0);
+      expect(ctl.puts).toEqual([{ visible: false }]);
+      expect(ctl.notices).toBe(0);
+      await expect(page.getByTestId("toast").filter({ hasText: "Hidden from employers" })).toBeVisible();
+      await expect(status(page)).toHaveText("Hidden from employers");
+    });
+
+    test("Esc closes it without a request, it stays closed on the next page and returns on the next visit", async ({ page }) => {
+      await mockStudentProfile.ok(page, OLD);
+      const ctl = await mockVisibility(page);
+      await page.goto("/app/profile");
+      await expect(notice(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(notice(page)).toHaveCount(0);
+      expect(ctl.puts).toEqual([]);
+      expect(ctl.notices).toBe(0);
+      // nothing was saved and the server does not list the student yet: the panel stays private, as behind the notice
+      await expect(page.getByTestId("owner-panel")).toContainText("Only you can see your profile for now");
+      await expect(page.getByTestId("visibility-block")).toHaveCount(0);
+      await expect(status(page)).toHaveCount(0);
+      await page.reload();
+      await expect(notice(page)).toBeVisible();
+      await expect(page.getByTestId("student-profile")).toBeVisible();
+    });
+
+    test("a notice closed with Esc comes back after signing out and in again in the same tab", async ({ page }) => {
+      await mockStudentProfile.ok(page, OLD);
+      await mockVisibility(page);
+      await mockSignOut.ok(page);
+      await page.goto("/app/profile");
+      await expect(notice(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(notice(page)).toHaveCount(0);
+      await signedOut(page);
+      await page.getByTestId("account-menu").click();
+      await page.getByRole("menuitem", { name: "Log out" }).click();
+      await expect(page).toHaveURL(/\/sign-in/);
+      await mockSignIn.ok(page, "student");
+      await page.getByLabel("Email").fill(EMAIL);
+      await page.getByLabel("Password", { exact: true }).fill("Correct-horse-1");
+      await page.getByRole("button", { name: "Log in" }).click();
+      await signedInAs(page, "student", EMAIL);
+      // the first student page of the new session shows the notice again
+      await expect(notice(page)).toBeVisible();
+    });
+
+    test("a profile read that was in flight cannot put the old visibility back after Hide", async ({ page }) => {
+      await mockStudentProfile.ok(page, { ...FULL, visible_to_employers: true, visibility_changed_at: null, visibility_notice: false });
+      await mockVisibility(page);
+      await page.route("**/api/student/profile", async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return route.fallback();
+      });
+      await page.goto("/app/profile");
+      await expect(status(page)).toHaveText("Visible to employers");
+      // the profile is asked again (the tab regains focus), slowly, and the student hides themselves meanwhile
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await toggle(page).click();
+      await expect(status(page)).toHaveText("Hidden from employers");
+      await page.waitForTimeout(1500);
+      await expect(status(page)).toHaveText("Hidden from employers");
+    });
+
+    test("saving: both buttons wait; a failure keeps it open with the error, then OK works", async ({ page }) => {
+      await mockStudentProfile.ok(page, OLD);
+      const ctl = await mockVisibility(page, { delayMs: 400, fail: true });
+      await page.goto("/app/profile");
+      await page.getByTestId("notice-ok").click();
+      await expect(page.getByTestId("notice-hide")).toBeDisabled();
+      await expect(notice(page).getByText("Couldn't save")).toBeVisible();
+      await expect(notice(page)).toContainText("Your choice wasn't saved. Try again.");
+      ctl.fail = false;
+      await page.getByTestId("notice-ok").click();
+      await expect(notice(page)).toHaveCount(0);
+    });
+
+    test("an account that has been told never sees it", async ({ page }) => {
+      await mockStudentProfile.ok(page, { ...FULL, visible_to_employers: true, visibility_changed_at: null, visibility_notice: false });
+      await page.goto("/app/profile");
+      await expect(page.getByTestId("student-profile")).toBeVisible();
+      await expect(notice(page)).toHaveCount(0);
+    });
+
+    for (const width of [1440, 390]) {
+      test(`axe at ${width}: the notice and its error`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await mockStudentProfile.ok(page, OLD);
+        await mockVisibility(page, { fail: true });
+        await page.goto("/app/profile");
+        await expect(notice(page)).toBeVisible();
+        await expectNoA11yViolations(page);
+        await page.getByTestId("notice-ok").click();
+        await expect(notice(page).getByText("Couldn't save")).toBeVisible();
+        await expectNoA11yViolations(page);
+      });
+    }
   });
 });

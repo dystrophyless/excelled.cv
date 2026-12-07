@@ -18,6 +18,20 @@
   background: var(--color-line-subtle);
 }
 
+/* 011: the visibility block in the owner panel: one sentence, one button */
+.visibility {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-12);
+}
+
+.visibilityText {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
 .charCount {
   font-variant-numeric: tabular-nums;
 }
