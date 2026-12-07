@@ -43,7 +43,7 @@ async def test_request_and_answer():
         schema = response_format['json_schema']['schema']
         assert schema['type'] == 'object'
         properties = schema['properties']
-        assert set(properties) == {'technology', 'tool', 'method', 'soft_skill'}
+        assert set(properties) == {'technology', 'infrastructure', 'tool', 'method', 'soft_skill'}
         for field in properties.values():
             assert field['type'] == 'string'
             assert 'Copy the skill name as written' in field['description']
