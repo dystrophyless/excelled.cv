@@ -27,11 +27,13 @@ _URL = (
     rf"|(?:mailto:|tel:|www\.){_URL_CHARS}+)"
 )
 _BARE_URL = (
-    rf"(?<![\w@.\-])(?:[^\W_](?:[\w-]*[^\W_])?\.)+[^\W\d_]{{2,}}"
+    rf"(?<![\w@.\-])(?:[^\W_](?:[\w-]*[^\W_])?\.)+(?!js(?!\w))[^\W\d_]{{2,}}"
     rf"(?![\w@-]|\.[\w-])(?::\d+)?(?:[/?#]{_URL_CHARS}*)?"
 )
-# These exact bare technology names are overloaded as domain-shaped tokens. URLs with
-# a scheme, path, port or query are still masked, as are subdomains of these names.
+# There is no ".js" top-level domain: a bare token ending in ".js" (Chart.js, Three.js) is a
+# technology and the pattern above never matches it. These other exact bare names are overloaded
+# as domain-shaped tokens. URLs with a scheme, path, port or query are still masked, as are
+# subdomains of these names.
 _DOTTED_TECH_NAMES = frozenset({'node.js', 'next.js', 'vue.js', 'asp.net', 'socket.io'})
 _PHONE_SEPARATORS = r"[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000()\[\]-]"
 # Dates, date ranges and year-months are not phones, even though they are digits and separators.
@@ -153,13 +155,40 @@ def _looks_like_handle(handle: str) -> bool:
     return len(handle) >= 4 or any(char.isdigit() or char in '-_.' for char in handle)
 
 
-def _name_patterns(full_name: str) -> tuple[str, str]:
-    full = r'\s+'.join(map(re.escape, full_name.split()))
+def _name_forms(full_name: str) -> list[str]:
     # Standalone parts must be at least three letters and retain their capitalization
     # (or be all caps). Do not redact ordinary lowercase words such as "will".
     parts = {form for part in re.findall(r'[^\W\d_]{3,}', full_name) if part[0].isupper()
              for form in (part, part.upper())}
-    return full, '|'.join(map(re.escape, sorted(parts, key=lambda v: (-len(v), v))))
+    return sorted(parts, key=lambda v: (-len(v), v))
+
+
+def _name_patterns(full_name: str) -> tuple[str, str]:
+    full = r'\s+'.join(map(re.escape, full_name.split()))
+    return full, '|'.join(map(re.escape, _name_forms(full_name)))
+
+
+def private_literals(
+    *, email: str | None, phone: str | None, whatsapp: str | None, telegram: str | None, links: Sequence[str | None],
+) -> dict[str, list[str | None]]:
+    """The stored contact values of one student, by kind, as masked from text (R3)."""
+    telegram = (telegram or '').strip()
+    return {'email': [email], 'phone': [phone, whatsapp],
+            'link': [*links, *([telegram] if '/' in telegram else []), f'@{telegram.lstrip("@")}' if telegram else None],
+            'handle': [*map(_profile_handle, links), telegram.lstrip('@') if '/' not in telegram else None]}
+
+
+def redaction_spec(full_name: str | None, private: Mapping[str, Sequence[str | None]] | None = None) -> dict:
+    """Patterns and literals as plain data, for the isolated PDF worker that cannot import this module."""
+    literals = {}
+    for kind, values in (private or {}).items():
+        if kind == 'handle':
+            values = [v for v in values if v and _looks_like_handle(v)]
+        literals[kind] = sorted({v for v in values if v})
+    return {
+        'contacts': _CONTACTS.pattern, 'tech': sorted(_DOTTED_TECH_NAMES),
+        'full': ' '.join((full_name or '').split()), 'parts': _name_forms(full_name or ''), 'literals': literals,
+    }
 
 
 def _mask_pattern(private: Mapping[str, Sequence[str | None]], full_name: str | None) -> re.Pattern:
@@ -238,8 +267,6 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | Non
     if row is None:
         return None
     links = (row.linkedin_url, row.github_url, row.website_url)
-    telegram = (row.telegram or '').strip()
-    exact_telegram = [telegram] if '/' in telegram else []
     return build_inputs(
         university=row.university, degree=row.degree, major=row.major, study_year=row.study_year,
         graduated=row.graduated, gpa=row.gpa, fields=row.fields,
@@ -248,7 +275,6 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | Non
         about=row.about,
         full_name=row.full_name,
         private={'redacted': [LABELS[row.city] if row.city and row.city.value != 'other' else None, row.cv_name],
-                 'email': [row.email], 'phone': [row.phone, row.whatsapp],
-                 'link': [*links, *exact_telegram, f'@{telegram.lstrip("@")}' if telegram else None],
-                 'handle': [*map(_profile_handle, links), telegram.lstrip('@') if '/' not in telegram else None]},
+                 **private_literals(email=row.email, phone=row.phone, whatsapp=row.whatsapp,
+                                    telegram=row.telegram, links=links)},
     )

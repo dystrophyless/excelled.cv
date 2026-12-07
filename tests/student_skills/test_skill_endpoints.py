@@ -23,12 +23,17 @@ from tests.student_skills.test_repository import NOW, analysis
 BASE = "/api/student/skills"
 
 
+async def _unredacted(pdf, _name, _private):
+    # The fixtures' CVs are not parseable PDFs; redaction has its own tests (test_pdf_redact.py).
+    return pdf
+
+
 @pytest.fixture
 async def runner(monkeypatch):
     from src.student_skills.analysis import AnalysisService
 
     clock = SimpleNamespace(now=NOW)
-    service = AnalysisService(clock=lambda: clock.now)
+    service = AnalysisService(clock=lambda: clock.now, redactor=_unredacted)
     monkeypatch.setattr("src.student_skills.router.settings", SimpleNamespace(scaledown_api_key=SecretStr("test-key")))
     # Not monkeypatch: Starlette's State keeps values outside __dict__, so monkeypatch would delete the original.
     original = app.state.skill_analysis

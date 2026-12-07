@@ -159,3 +159,23 @@ are logged by type only. No automatic retry: a retry is the student's decision.
   a second provider contract, and depends on PDFium's text coverage and reading order; partial or badly ordered text can
   hide real skills. It also needs worker output and request size limits and the same no-logging/no-storage guarantees.
   Keep it as a follow-up only if a live comparison shows the simpler change is insufficient.
+
+## R13. Redact the CV before upload (2026-12-07)
+- **Report**: "Find skills" sent the whole PDF, with the name, email, phone and contact links, to ScaleDown (US), which also
+  returned contact platforms as skills despite the R12 prompt rule.
+- **Decision**: Fix at the input. In the isolated PDF worker (new `redact` mode, same process isolation as the page check; 1 GiB
+  address space, 30 s CPU, 40 s wall) every page is read with PDFium and masked as one box per match: contact patterns from
+  `profile_analysis/inputs.py` (emails, URLs, bare domains, phones, @handles; a bare `*.js` token is a technology), the
+  profile's stored email, phone, handles and link URLs as literals, and the student's full name and capitalized name parts.
+  Name matching also runs on a whitespace-free copy of the page text (letter-spaced names) and lets parts of five or more
+  letters take up to three letters after the stem (plural, case endings). Link annotations to contact or profile URLs
+  (host table plus profile path shape; repository, project, app and store links excluded) are blacked out; platform labels
+  are masked only on a line that holds a contact. Pages are rendered at about 200 dpi without annotation appearances or
+  forms and rebuilt as an image-only PDF (no text, links or metadata), which is uploaded instead of the original (same
+  request shape). Output above 25 MB fails. Worker protocol: stdin is a 4-byte length, a JSON header (patterns, literals,
+  page limit) and the PDF; stdout is `R`+PDF or `F`.
+- **No text layer** (scan, photo): nothing can be masked, so the content is sent as is, but still as the re-rendered
+  image-only copy, so metadata and links do not leave.
+- **Fail closed**: any worker failure, limit or timeout ends the run as `failed` and nothing is sent. The attempt counts
+  against the 24 h allowance (it held a worker slot), so a file that keeps failing cannot be retried without limit.
+- **Limit**: text drawn inside an image (a scan, or a contact inside a picture) cannot be found and is not masked.

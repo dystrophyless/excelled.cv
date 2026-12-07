@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.9.1-2f6bff)
+![Version](https://img.shields.io/badge/version-0.9.2-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.9.2** | Fix release: CV skill search redacts the name and contacts and uploads an image-only PDF |
 | **0.9.1** | Fix release: CV skill search gets its ScaleDown key in production; fresh stacks pin the AMI and allow Session Manager |
 | **0.9.0** | Profile analysis and AI wording via OpenRouter, with per-field feedback, guided steps, rewrites or templates; 5 analyses per 24 hours |
 | **0.8.0** | CV skills: find skills in the PDF CV, review and save them, or add them by hand; CV uploads are PDF only |
