@@ -228,7 +228,7 @@ including "0 of N" (quickstart 1 and 5).
 - [X] T027 [P] (ui-builder) Styleguide: `MatchBars` section and the Split view reference
   (`frontend/src/pages/styleguide/templates/split.tsx`) match the approved page and `design-system/templates.md` (Split
   view, round 7 B) and `patterns.md` §18
-- [ ] T028 [P] Version 0.x minor bump for the feature: `CHANGELOG.md`, README version table and badge, `pyproject.toml`,
+- [X] T028 [P] Version 0.x minor bump for the feature: `CHANGELOG.md`, README version table and badge, `pyproject.toml`,
   `uv.lock`, `frontend/package.json`, `frontend/package-lock.json` (docs-sync)
 - [X] T029 Full check run (verifier): build, oxlint, lint:css, pytest on `novio_test`, Playwright; then walk
   `quickstart.md` (quickstart-runner); then `/speckit-design-qa`
