@@ -1,14 +1,19 @@
-"""Seed invented data for 010 opportunity matching (quickstart, live check set, cold students).
+"""Seed invented data for opportunity matching and recommended candidates.
 
     uv run python -m src.scripts.matching_seed --quickstart   # employer, opportunities A-E, two students
     uv run python -m src.scripts.matching_seed --live-set     # 10 students, 20 opportunities (SC-001/SC-007) + reference
     uv run python -m src.scripts.matching_seed --cold         # 10 more students nobody has opened Matches for (SC-006)
 
-Refuses to run when ENVIRONMENT=production (the default when the variable is unset: set ENVIRONMENT=development).
-Everything is invented: companies, people, e-mails (`@fictional.example`), texts. Every account has the password
-`SEED_PASSWORD` so a reviewer can sign in. Opportunities are inserted open, with a deadline 30 days from now.
+    uv run python -m src.scripts.matching_seed --candidates       # replace the 011 candidates fixture
+    uv run python -m src.scripts.matching_seed --check-best-fit  # read SC-005 rankings from that fixture
 
-Idempotency: each mode runs in one transaction and is all or nothing. A mode whose marker accounts already exist
+Refuses to run when ENVIRONMENT=production (the default when the variable is unset: set ENVIRONMENT=development).
+Writing modes require a loopback connection to an isolated database named novio_test, novio_qs*, or novio_dev*.
+Everything is invented: companies, people, e-mails (`@fictional.example`), texts. Every account has the password
+`SEED_PASSWORD` so a reviewer can sign in. The 010 opportunities are inserted open with a deadline 30 days from now.
+The 011 modes use the dedicated `@candidates-seed.example` domain and a separate labelled reference.
+
+Idempotency in 010: each seed mode runs in one transaction and is all or nothing. A mode whose marker accounts already exist
 (its employer for --quickstart, the first employer for --live-set, the first cold student for --cold) writes nothing,
 prints "already seeded" and exits 0. To seed again, delete those users first. `--cold` needs the live set (it matches
 against its opportunities) and refuses with exit code 1 if it is missing. `--live-set` also (re)writes
@@ -27,18 +32,20 @@ import asyncio
 import json
 import selectors
 import sys
-from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from dataclasses import dataclass, field, replace
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalog.enums import City, CompanySize, Degree, Industry, LanguageLevel, WorkFormat
 from src.catalog.enums import VacancyField as F
 from src.catalog.enums import VacancyType as T
 from src.matching.score import MIN_PERCENT, match_rank_key, score
+from src.scripts.candidates_seed_data import OTHER_POSTING, PORTFOLIOS, POSTINGS, Portfolio, Posting
 from src.skills.normalize import skill_key
 
 if TYPE_CHECKING:
@@ -47,6 +54,8 @@ if TYPE_CHECKING:
 SEED_PASSWORD = "matching-seed-pass"
 REFERENCE_PATH = Path(__file__).resolve().parents[2] / "specs" / "010-opportunity-matching" / "reference" / "matching-set.json"
 EMAIL_DOMAIN = "fictional.example"
+CANDIDATES_DOMAIN = "candidates-seed.example"
+BEST_FIT_PATH = REFERENCE_PATH.parents[2] / "011-candidate-matching" / "reference" / "best-fit.json"
 LABELLING_RULE = " ".join(__doc__.split("Best-fit labelling rule (SC-001): ")[1].split())
 
 
@@ -1092,26 +1101,30 @@ async def _employer(db: AsyncSession, employer: Employer, password_hash: str) ->
     return user
 
 
-async def _student(db: AsyncSession, student: Student, password_hash: str) -> int:
+async def _student(
+    db: AsyncSession, student: Student, password_hash: str, *, email: str | None = None,
+    profile_values: dict | None = None, project_base_url: str | None = None,
+) -> int:
     from src.profiles.models import StudentLanguage, StudentProfile, StudentProject
     from src.student_skills.models import StudentSkill, StudentSkillState
     from src.users.models import User, UserRole
 
-    user = User(email=student.email, hashed_password=password_hash, role=UserRole.student)
+    user = User(email=email or student.email, hashed_password=password_hash, role=UserRole.student)
     db.add(user)
     await db.flush()
     profile = StudentProfile(
         user_id=user.id, full_name=student.name, university=student.university, degree=student.degree,
         major=student.major, study_year=student.year, graduated=student.year is None,
-        looking_for_fields=list(student.fields), position_types=list(student.types), city=City.almaty,
-        about=student.about,
+        looking_for_fields=list(student.fields), position_types=list(student.types), about=student.about,
+        **({"city": City.almaty} | (profile_values or {})),
     )
     db.add(profile)
     await db.flush()
     db.add_all([StudentSkill(profile_id=profile.id, key=skill_key(name), name=name, position=position)
                 for position, name in enumerate(student.skills)])
     db.add(StudentSkillState(profile_id=profile.id, skills_version=1))
-    db.add_all([StudentProject(profile_id=profile.id, position=position, title=title, description=description)
+    db.add_all([StudentProject(profile_id=profile.id, position=position, title=title, description=description,
+                               url=f"{project_base_url}/{position + 1}" if project_base_url else None)
                 for position, (title, description) in enumerate(student.projects)])
     db.add(StudentLanguage(profile_id=profile.id, position=0, language="English", level=LanguageLevel.fluent))
     return profile.id
@@ -1137,9 +1150,27 @@ async def _opportunity(db: AsyncSession, opp: Opp, owner: User, now: datetime, o
     return vacancy.id
 
 
+async def _require_seed_target(db: AsyncSession) -> None:
+    connection = await db.connection()
+    database = await connection.scalar(text("SELECT current_database()"))
+    # Inspect the libpq connection, not DATABASE_URL: connection options can override the URL host.
+    info = (await connection.get_raw_connection()).driver_connection.info
+    if (
+        info.host not in {"localhost", "127.0.0.1", "::1"}
+        or info.hostaddr not in {"127.0.0.1", "::1"}
+        # Production also uses the name novio and can be reached over a loopback tunnel.
+        or not (database == "novio_test" or (database and database.startswith(("novio_qs", "novio_dev"))))
+    ):
+        raise RuntimeError(
+            "Refusing to seed: the connected database must be novio_test, novio_qs*, or novio_dev* "
+            "on localhost, 127.0.0.1, or ::1. Use an isolated local database such as novio_qs011."
+        )
+
+
 async def seed_quickstart(db: AsyncSession, now: datetime | None = None) -> Seeded:
     from src.auth.utils import hash_password
 
+    await _require_seed_target(db)
     now = now or datetime.now(UTC)
     if await _exists(db, QS_EMPLOYER.email):
         return Seeded(created=False)
@@ -1156,6 +1187,7 @@ async def seed_quickstart(db: AsyncSession, now: datetime | None = None) -> Seed
 async def seed_live_set(db: AsyncSession, now: datetime | None = None, reference: Path | None = REFERENCE_PATH) -> Seeded:
     from src.auth.utils import hash_password
 
+    await _require_seed_target(db)
     now = now or datetime.now(UTC)
     if await _exists(db, EMPLOYERS[0].email):
         return Seeded(created=False)
@@ -1174,6 +1206,7 @@ async def seed_live_set(db: AsyncSession, now: datetime | None = None, reference
 async def seed_cold(db: AsyncSession) -> Seeded:
     from src.auth.utils import hash_password
 
+    await _require_seed_target(db)
     if await _exists(db, COLD_STUDENTS[0].email):
         return Seeded(created=False)
     if not await _exists(db, EMPLOYERS[0].email):
@@ -1185,12 +1218,206 @@ async def seed_cold(db: AsyncSession) -> Seeded:
     return result
 
 
+# ---------------------------------------------------------------- 011 candidates fixture
+
+
+CANDIDATE_EMPLOYERS = (
+    Employer(f"employer@{CANDIDATES_DOMAIN}", "Aspan Routeworks", Industry.it, CompanySize.s51_200,
+             "Dispatch and parcel tracking tools for independent retailers in Kazakhstan."),
+    Employer(f"other-employer@{CANDIDATES_DOMAIN}", "Sarybel Fieldmaps", Industry.consulting, CompanySize.s11_50,
+             "Route planning and pickup schedules for small greenhouse suppliers."),
+)
+
+_UNTOLD = {"untold-ok", "untold-hide"}
+_UNIVERSITIES = {
+    City.almaty: ("Al-Farabi Kazakh National University", "KBTU", "Satbayev University", "IITU"),
+    City.astana: ("Astana IT University", "L. N. Gumilyov Eurasian National University", "Nazarbayev University"),
+}
+_MAJORS = {
+    F.data_analytics: ("Information Systems", "Business Analytics", "Applied Mathematics", "Economics"),
+    F.backend: ("Software Engineering",), F.frontend: ("Computer Science",),
+    F.mobile: ("Software Engineering",), F.data_engineering: ("Information Systems",),
+    F.data_science: ("Applied Mathematics",), F.qa: ("Software Engineering",),
+    F.design: ("Interaction Design",), F.devops: ("Computer Engineering",), F.product: ("Management",),
+}
+
+
+def _cv_pdf(name: str, university: str, major: str, portfolio: Portfolio) -> bytes:
+    """One page with actual text and a byte-accurate xref, no assets or external renderer."""
+    lines = (f"{name} | Invented demo CV", f"{major} - {university}",
+             f"Project: {portfolio.first[0]}", f"Project: {portfolio.second[0]}",
+             "Skills: " + (", ".join(portfolio.skills) or "not listed"))
+    stream = b"BT /F1 11 Tf 15 TL 48 780 Td\n"
+    for line in lines:
+        text = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream += f"({text}) Tj T*\n".encode("ascii")
+    stream += b"ET\n"
+    objects = (
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"endstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    )
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for number, obj in enumerate(objects, start=1):
+        offsets.append(len(pdf))
+        pdf.extend(b"%d 0 obj\n" % number + obj + b"\nendobj\n")
+    xref = len(pdf)
+    pdf.extend(b"xref\n0 %d\n0000000000 65535 f \n" % len(offsets))
+    for offset in offsets[1:]:
+        pdf.extend(b"%010d 00000 n \n" % offset)
+    pdf.extend(b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(offsets), xref))
+    return bytes(pdf)
+
+
+async def _candidate_student(db: AsyncSession, portfolio: Portfolio, order: int, now: datetime, password_hash: str) -> int:
+    from src.cv.models import CvFormat, StudentCv
+    from src.profiles.models import StudentLanguage
+
+    slug = portfolio.slug
+    job = next(post for post in POSTINGS if post.field == portfolio.field)
+    city = job.city if portfolio.field != F.data_analytics or order % 4 else City.astana
+    if slug == "aruzhan-imer":
+        city = City.almaty
+    universities = _UNIVERSITIES[city]
+    university = universities[order % len(universities)]
+    majors = _MAJORS[portfolio.field]
+    major = majors[order % len(majors)]
+    degree = Degree.master if slug == "ansar-oren" or order % 11 == 7 else Degree.bachelor
+    year = (1 + order % 2) if degree == Degree.master else (None, 4, 3, 2)[order % 4]
+    types = (job.type,) if portfolio.field != F.data_analytics else (
+        (T.full_time, T.internship) if year in (None, 4) else (T.internship,)
+    )
+    about = " ".join((portfolio.interest, portfolio.first[1], portfolio.second[1]))
+    student = Student(slug, portfolio.name, university, major, year, (portfolio.field,), types,
+                      portfolio.skills, about, (portfolio.first, portfolio.second), degree=degree)
+
+    # The boundary students share both score and edit time, exercising the final ID tie-break during pagination.
+    days_since_edit = 10 if slug in ("tie-kamila", "tie-arman") else 2 + order
+    site = f"https://{CANDIDATES_DOMAIN}/portfolio/{slug}"
+    contacts = ({"website_url": site} if order % 2 else {"github_url": f"https://{CANDIDATES_DOMAIN}/code/{slug}"})
+    if slug == "fit-25":
+        contacts = {}  # the sign-in email is still returned to the matching employer
+    profile_id = await _student(
+        db, student, password_hash, email=f"{slug}@{CANDIDATES_DOMAIN}", project_base_url=f"{site}/projects",
+        profile_values={
+            "city": city, "gpa": Decimal(300 + (order * 13) % 91) / 100,
+            "created_at": now - timedelta(days=120), "updated_at": now - timedelta(days=days_since_edit),
+            "visible_to_employers": slug != "hidden", "visibility_told_at": None if slug in _UNTOLD else now,
+            "visibility_changed_at": now if slug == "hidden" else None, **contacts,
+        },
+    )
+    db.add(StudentLanguage(profile_id=profile_id, position=1, language="Kazakh",
+                           level=LanguageLevel.native if order % 4 else LanguageLevel.fluent))
+    if order % 3 != 0:
+        db.add(StudentLanguage(profile_id=profile_id, position=2, language="Russian",
+                               level=LanguageLevel.fluent if order % 3 == 1 else LanguageLevel.intermediate))
+    if slug != "no-cv":
+        pdf = _cv_pdf(portfolio.name, university, major, portfolio)
+        db.add(StudentCv(profile_id=profile_id, file_name=f"{portfolio.name.replace(' ', '_')}_CV.pdf",
+                         format=CvFormat.pdf, size_bytes=len(pdf), content=pdf, uploaded_at=now))
+    return profile_id
+
+
+async def _candidate_opportunity(db: AsyncSession, posting: Posting, owner: User, now: datetime, order: int) -> int:
+    from src.vacancies import repository, rules
+    from src.vacancies.deadlines import closes_at_for
+    from src.vacancies.models import ClosedBy, Vacancy, VacancyStatus
+
+    status = {"paused": VacancyStatus.paused, "draft": VacancyStatus.draft,
+              "closed": VacancyStatus.closed}.get(posting.key, VacancyStatus.open)
+    apply_by = max(date(2027, 1, 31), (now + timedelta(days=45)).date())
+    vacancy = Vacancy(
+        employer_id=owner.id, title=posting.title, type=posting.type, field=posting.field, city=posting.city,
+        format=posting.format, description=posting.description.strip(), apply_by=apply_by,
+        closes_at=closes_at_for(apply_by), status=status,
+        published_at=None if status == VacancyStatus.draft else now - timedelta(hours=order + 1),
+        closed_by=ClosedBy.employer if status == VacancyStatus.closed else None,
+        closed_at=now if status == VacancyStatus.closed else None,
+    )
+    # Direct insertion is intentional: the normal publish rule rejects the two legacy skill lists.
+    db.add(vacancy)
+    await db.flush()
+    required, nice = rules.resolve_skills(list(posting.required), list(posting.nice))
+    await repository.set_skills(db, vacancy.id, required, nice)
+    return vacancy.id
+
+
+async def seed_candidates(db: AsyncSession, now: datetime | None = None) -> Seeded:
+    from src.auth.utils import hash_password
+    from src.users.models import User
+
+    await _require_seed_target(db)
+    now = now or datetime.now(UTC)
+    # Only this mode's accounts are replaced; their profiles, CVs, sessions and vacancies cascade.
+    await db.execute(delete(User).where(User.email.endswith(f"@{CANDIDATES_DOMAIN}", autoescape=True)))
+    password_hash = hash_password(SEED_PASSWORD)
+    owners = [await _employer(db, employer, password_hash) for employer in CANDIDATE_EMPLOYERS]
+    result = Seeded(employers=[owner.id for owner in owners])
+    analyst = POSTINGS[0]
+    extras = (
+        replace(analyst, key="paused", title="Paused — Fulfillment Analyst"),
+        replace(analyst, key="draft", title="Draft — Reporting Analyst"),
+        replace(analyst, key="closed", title="Closed — Delivery Performance Analyst"),
+        replace(analyst, key="legacy-empty", title="Legacy Analyst (No Skills)", required=(), nice=()),
+        replace(analyst, key="legacy-optional", title="Legacy Analyst (Nice to Have Only)", required=(),
+                nice=("Power BI", "Tableau")),
+    )
+    for order, posting in enumerate((*POSTINGS, *extras, OTHER_POSTING)):
+        owner = owners[1] if posting.key == OTHER_POSTING.key else owners[0]
+        result.opportunities[posting.key] = await _candidate_opportunity(db, posting, owner, now, order)
+    for order, portfolio in enumerate(PORTFOLIOS):
+        result.students[f"{portfolio.slug}@{CANDIDATES_DOMAIN}"] = await _candidate_student(
+            db, portfolio, order, now, password_hash)
+    return result
+
+
+async def check_best_fit() -> int:
+    """Print the frozen SC-005 labels against the actual first three candidates per vacancy."""
+    from src.candidates.repository import read_candidates
+    from src.database import SessionMaker
+    from src.profiles.models import StudentProfile
+    from src.users.models import User
+    from src.vacancies.models import Vacancy
+
+    reference = json.loads(BEST_FIT_PATH.read_text(encoding="utf-8"))
+    labels = reference["opportunities"]
+    async with SessionMaker() as db:
+        employer_id = await db.scalar(select(User.id).where(User.email == reference["employer_email"]))
+        if employer_id is None:
+            raise RuntimeError("Candidates fixture is missing: run --candidates first.")
+        vacancies = (await db.execute(select(Vacancy.title, Vacancy.id).where(Vacancy.employer_id == employer_id))).all()
+        students = dict((await db.execute(
+            select(User.email, StudentProfile.id).join(StudentProfile, StudentProfile.user_id == User.id)
+            .where(User.email.in_([label["student_email"] for label in labels]))
+        )).tuples().all())
+
+    now = datetime.now(UTC)
+    total = 0
+    for label in labels:
+        title, email = label["title"], label["student_email"]
+        ids = [vacancy_id for vacancy_title, vacancy_id in vacancies if vacancy_title == title]
+        if len(ids) != 1 or email not in students:
+            raise RuntimeError(f"Missing or ambiguous fixture data for {title}: run --candidates to restore it.")
+        snapshot = await read_candidates(employer_id, ids[0], now, after=None, limit=3)
+        in_top_three = any(item.profile_id == students[email] for item in snapshot.items)
+        print(f"{title}: {'yes' if in_top_three else 'no'} ({email})")
+        total += in_top_three
+    print(f"{total} of {len(labels)} best-fit students in the top 3")
+    return total
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Seed invented data for opportunity matching.")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--quickstart", action="store_true")
     group.add_argument("--live-set", action="store_true")
     group.add_argument("--cold", action="store_true")
+    group.add_argument("--candidates", action="store_true")
+    group.add_argument("--check-best-fit", action="store_true")
     args = parser.parse_args(argv)
 
     from src.config import settings
@@ -1199,15 +1426,20 @@ def main(argv: list[str] | None = None) -> int:
         print("Refusing to run: ENVIRONMENT=production. Set ENVIRONMENT=development.", file=sys.stderr)
         return 2
 
-    async def run() -> Seeded:
+    async def run() -> Seeded | None:
         from src.database import SessionMaker, async_engine
 
         try:
+            if args.check_best_fit:
+                await check_best_fit()
+                return None
             async with SessionMaker.begin() as db:
                 if args.quickstart:
                     return await seed_quickstart(db)
                 if args.live_set:
                     return await seed_live_set(db)
+                if args.candidates:
+                    return await seed_candidates(db)
                 return await seed_cold(db)
         finally:
             await async_engine.dispose()
@@ -1218,11 +1450,16 @@ def main(argv: list[str] | None = None) -> int:
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
         return 1
+    if result is None:
+        return 0
     if not result.created:
         print("already seeded: nothing written")
     else:
         print(f"seeded: {len(result.employers)} employers, {len(result.opportunities)} opportunities, "
               f"{len(result.students)} students (password: {SEED_PASSWORD})")
+    if args.candidates:
+        print("Employers:", ", ".join(employer.email for employer in CANDIDATE_EMPLOYERS))
+        print("Students:", ", ".join(result.students))
     return 0
 
 
