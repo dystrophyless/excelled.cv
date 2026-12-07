@@ -9,6 +9,7 @@ from src.auth.dependencies import CurrentAccount, require_role
 from src.auth.exceptions import api_error
 from src.database import get_session
 from src.profiles import repository
+from src.profiles.dependencies import profile_required
 from src.profiles.schemas import (
     CompanyProfileIn,
     CompanyProfileOut,
@@ -16,6 +17,8 @@ from src.profiles.schemas import (
     StudentProfileIn,
     StudentProfileOut,
     StudentProfileUpdate,
+    VisibilityOut,
+    VisibilityUpdate,
 )
 
 router = APIRouter()
@@ -71,6 +74,23 @@ async def update_student_profile(body: StudentProfileUpdate, account: Student, d
             raise profile_not_found()
         raise version_conflict(repository.student_out(current).model_dump(mode="json"))
     return repository.student_out(profile)
+
+
+async def _save_visibility(account: CurrentAccount, db: AsyncSession, *, visible: bool | None = None) -> VisibilityOut:
+    result = await repository.write_visibility(db, account.user.id, visible=visible)
+    if result is None:
+        raise profile_required("Create your profile to manage your visibility to employers.")
+    return result
+
+
+@router.put("/student/profile/visibility", response_model=VisibilityOut)
+async def update_student_visibility(body: VisibilityUpdate, account: Student, db: Db):
+    return await _save_visibility(account, db, visible=body.visible)
+
+
+@router.post("/student/profile/visibility/notice", response_model=VisibilityOut)
+async def acknowledge_visibility_notice(account: Student, db: Db):
+    return await _save_visibility(account, db)
 
 
 # ---- company ----------------------------------------------------------------------------------

@@ -130,7 +130,7 @@ class LanguageIn(BaseModel):
     level: LanguageLevel
 
 
-class StudentProfileIn(BaseModel):
+class _StudentProfileFields(BaseModel):
     full_name: Required(2, 80)
     university: Required(2, 120)
     degree: Degree
@@ -173,7 +173,11 @@ class StudentProfileIn(BaseModel):
         return value
 
 
-class StudentProfileUpdate(StudentProfileIn):
+class StudentProfileIn(_StudentProfileFields):
+    visibility_line_shown: bool = False
+
+
+class StudentProfileUpdate(_StudentProfileFields):
     version: int
 
 
@@ -188,7 +192,17 @@ class LanguageOut(BaseModel):
     level: LanguageLevel
 
 
-class StudentProfileOut(BaseModel):
+class VisibilityUpdate(BaseModel):
+    visible: bool
+
+
+class VisibilityOut(BaseModel):
+    visible_to_employers: bool
+    visibility_changed_at: UtcDatetime | None
+    visibility_notice: bool
+
+
+class StudentProfileOut(VisibilityOut):
     full_name: str
     university: str
     degree: Degree
