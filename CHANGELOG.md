@@ -5,6 +5,17 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-07
+
+### Fixed
+- Profile analysis no longer sends technology names such as Chart.js, Three.js or p5.js as `[link]`: a bare token ending in `.js` is never treated as a domain.
+- ScaleDown no longer returns contact platforms (GitHub, LinkedIn, Telegram) from a CV header as skills, because they are removed before the upload.
+
+### Changed
+- "Find skills" redacts the CV before it leaves the server. Emails, phone numbers, links, domains, @handles and the student's name (also letter-spaced, plural or declined, e.g. Russian case endings) are blacked out, together with the email, phone, handles and links stored in the profile. Contact and profile links (`mailto:`, `tel:`, LinkedIn, Telegram, WhatsApp, Instagram, Facebook, VK, X/Twitter, Behance, Dribbble, Kaggle, LeetCode, Codeforces, Stack Overflow and Habr users, Medium authors, GitHub/GitLab profile pages) lose their visible label too, as do platform labels such as "GitHub | LinkedIn | Telegram" on a line that holds a contact. Repository, app and store links, technology names and ordinary words keep their text.
+- The upload is a new image-only PDF (pages rendered at about 200 dpi, annotation appearances not drawn, output capped at 25 MB): it has no text layer, links or metadata. Redaction runs in the existing isolated PDF worker. If it fails, nothing is sent and the analysis ends as `failed`; the attempt counts against the daily allowance.
+- A PDF with no text layer at all (a scan or photo) cannot be masked; it is sent as the same kind of image-only copy, with its content unchanged.
+
 ## [0.9.1] - 2026-12-07
 
 ### Upgrade order
@@ -225,6 +236,7 @@ Feature `001-user-auth`.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
 [Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.1...HEAD
+[0.9.2]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.7.0...v0.8.0
