@@ -32,10 +32,6 @@ export function cvFormatOf(name: string): CvFormat | null {
   return ext === "pdf" || ext === "docx" ? ext : null;
 }
 
-export function formatFileSize(bytes: number) {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 export const formatLabel = (f: CvFormat) => f.toUpperCase();
 
 const hasAt = (bytes: Uint8Array, text: string) => {

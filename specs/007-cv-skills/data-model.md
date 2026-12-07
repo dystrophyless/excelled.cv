@@ -30,7 +30,7 @@ No row means both versions are 1 with no skills; it is created on the first writ
 | `profile_id` | integer | indexed |
 | `cv_id` | uuid | the analysed CV; no foreign key |
 | `started_at` | timestamptz | not null |
-| `deadline_at` | timestamptz | not null, `started_at + 60 s` |
+| `deadline_at` | timestamptz | not null, `started_at + 180 s` (raised from 60 s on 2026-12-04: ScaleDown latency) |
 | `sent_at` | timestamptz | null until the dispatch claim; cleared only when the request definitely did not leave (R6) |
 | `finished_at` | timestamptz | null while running |
 | `outcome` | enum `cv_analysis_outcome` | null while running |

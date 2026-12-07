@@ -19,8 +19,8 @@ Parameters:
     Default: onboarding@resend.dev
     AllowedPattern: '[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+'
   Ami:
-    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Type: AWS::EC2::Image::Id
+    Description: Current Amazon Linux 2023 x86_64 AMI ID in the stack's region. Changing it replaces the server.
 
 Resources:
   Network:
@@ -104,6 +104,8 @@ Resources:
             Principal:
               Service: ec2.amazonaws.com
             Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore'
       Policies:
         - PolicyName: fetch-novio-resend-key
           PolicyDocument:
@@ -112,6 +114,20 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/novio/production/resend-api-key'
+        - PolicyName: fetch-novio-openrouter-key
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/novio/production/openrouter-api-key'
+        - PolicyName: fetch-novio-scaledown-key
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/novio/production/scaledown-api-key'
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -151,6 +167,7 @@ Resources:
       UserData:
         Fn::Base64: !Sub |
           #!/usr/bin/env bash
+          { set +x; } 2>/dev/null
           set -euo pipefail
 
           finish() {
@@ -188,7 +205,7 @@ Resources:
           echo "b8840f5008c447f41fce0a57ae3adeab42c89b1eb6e6012524bcabbfb4ffbaf6  $plugin" | sha256sum --check
           chmod 0755 "$plugin"
 
-          for name in compose.yaml pull-release.sh smoke.sh; do
+          for name in compose.yaml pull-release.sh smoke.sh refresh-openrouter.sh; do
             curl --fail --silent --show-error --retry 4 --output "/opt/novio/$name" \
               "https://raw.githubusercontent.com/dystrophyless/excelled.cv/${BootstrapRevision}/deploy/$name"
           done
@@ -199,12 +216,27 @@ Resources:
             printf 'POSTGRES_PASSWORD=%s\nSECRET_KEY=%s\n' \
               "$(openssl rand -hex 32)" "$(openssl rand -hex 48)" > "$env_file"
           fi
-          sed -i '/^NOVIO_SITE=/d; /^NOVIO_FRONTEND_ORIGIN=/d; /^RESEND_API_KEY=/d; /^RESEND_FROM_EMAIL=/d' "$env_file"
           resend_key=$(aws ssm get-parameter --region '${AWS::Region}' \
             --name /novio/production/resend-api-key --with-decryption --query 'Parameter.Value' --output text)
           [[ "$resend_key" =~ ^re_[a-zA-Z0-9_-]+$ ]]
-          printf 'NOVIO_SITE=%s\nNOVIO_FRONTEND_ORIGIN=%s\nRESEND_API_KEY=%s\nRESEND_FROM_EMAIL=%s\n' \
-            '${Address}' '${FrontendOrigin}' "$resend_key" '${ResendFromEmail}' >> "$env_file"
+          # Inject only the key; the API image owns the endpoint allowlist and caps.
+          if ! openrouter_key=$(aws ssm get-parameter --region '${AWS::Region}' --no-cli-pager \
+            --name /novio/production/openrouter-api-key --with-decryption --query 'Parameter.Value' --output text 2>/dev/null) ||
+            [[ ! "$openrouter_key" =~ ^sk-or-v1-[a-zA-Z0-9_-]+$ ]]; then
+            echo 'Cannot load the OpenRouter SecureString.' >&2
+            exit 1
+          fi
+          if ! scaledown_key=$(aws ssm get-parameter --region '${AWS::Region}' --no-cli-pager \
+            --name /novio/production/scaledown-api-key --with-decryption --query 'Parameter.Value' --output text 2>/dev/null) ||
+            [[ ! "$scaledown_key" =~ ^[^[:space:]]+$ ]]; then
+            echo 'Cannot load the ScaleDown SecureString.' >&2
+            exit 1
+          fi
+          chmod 0600 "$env_file"
+          sed -i '/^NOVIO_SITE=/d; /^NOVIO_FRONTEND_ORIGIN=/d; /^RESEND_API_KEY=/d; /^RESEND_FROM_EMAIL=/d; /^OPENROUTER_API_KEY=/d; /^SCALEDOWN_API_KEY=/d' "$env_file"
+          printf 'NOVIO_SITE=%s\nNOVIO_FRONTEND_ORIGIN=%s\nRESEND_API_KEY=%s\nRESEND_FROM_EMAIL=%s\nOPENROUTER_API_KEY=%s\nSCALEDOWN_API_KEY=%s\n' \
+            '${Address}' '${FrontendOrigin}' "$resend_key" '${ResendFromEmail}' "$openrouter_key" "$scaledown_key" >> "$env_file"
+          unset openrouter_key scaledown_key
 
           cat > /etc/systemd/system/novio-deploy.service <<'UNIT'
           [Unit]

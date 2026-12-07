@@ -17,6 +17,11 @@
   width: min(var(--width-form), calc(100vw - 2 * var(--gutter)));
 }
 
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
 .dialog::backdrop {
   background: var(--color-backdrop);
 }
@@ -33,23 +38,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  max-height: calc(100dvh - 2 * var(--gutter) - 70px);
+  /* the header and the footer tray stay in view: only .scroll scrolls (the dialog is capped at 100dvh minus gutters) */
+  flex: 0 1 auto;
+  min-height: 0;
   overflow: hidden;
-  padding: var(--space-20) 0;
+  padding: var(--space-20);
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card-lg);
   box-shadow: var(--shadow-raised);
 }
 
-/* no footer on the tray: the card may use the space the footer would take */
-.dialog:not(:has(.footer)) .card {
-  max-height: calc(100dvh - 2 * var(--gutter) - 2 * var(--tray-padding));
-}
-
 .head {
   flex: none;
-  padding: 0 var(--space-20);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -65,22 +66,28 @@
   letter-spacing: var(--tracking-h3);
 }
 
-.scroll {
-  display: grid;
-  gap: var(--space-6);
-  min-height: 0;
-  overflow: auto;
-  padding: 0 var(--space-20);
-  overscroll-behavior: contain;
-}
-
 .description {
   font-size: var(--text-body);
   line-height: var(--leading-reading);
   color: var(--color-text);
+  flex: none;
+}
+
+/* the one scrolling region (description + body); padding + negative margin keep a focused field's halo from being clipped */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: calc(-1 * var(--space-4));
+  padding: var(--space-4);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .body {
+  flex: none;
   margin-top: var(--space-10);
 }
 
@@ -111,6 +118,7 @@
 }
 
 .footer {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -135,4 +143,9 @@
 .dialog[data-overflow="visible"] .card,
 .dialog[data-overflow="visible"] .scroll {
   overflow: visible;
+}
+
+/* footer buttons line up with the card's content edges: the footer sits in the tray's padding, so it needs the card's border (1px) and padding */
+.footer[data-inset="content"] {
+  padding-inline: calc(var(--space-20) + 1px);
 }

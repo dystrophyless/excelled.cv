@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from pydantic import SecretStr
 
 logger = logging.getLogger(__name__)
 _ASSETS = Path(__file__).parent / 'assets'
@@ -157,7 +158,7 @@ class CompletionAssets:
 
 
 class OpenRouterClient:
-    def __init__(self, *, api_key: str | None = None, transport: httpx.AsyncBaseTransport | None = None,
+    def __init__(self, *, api_key: SecretStr | str | None = None, transport: httpx.AsyncBaseTransport | None = None,
                  keep_raw: bool = False, assets: CompletionAssets | None = None):
         # Filled by every call for diagnostics (the wire-check script): numbers, allowlisted names and a fixed failure
         # category. `raw` (the response text) is kept only when keep_raw is set, for diagnostics scripts, never in production.
@@ -166,7 +167,8 @@ class OpenRouterClient:
             from src.config import settings
 
             api_key = settings.openrouter_api_key
-        self.api_key = api_key
+        # Kept as SecretStr so the key never shows in repr or logs; unwrapped only for the HTTP header.
+        self.api_key = SecretStr(api_key) if isinstance(api_key, str) else api_key
         self.transport = transport
         self.keep_raw = keep_raw
         self.assets = assets
@@ -183,7 +185,7 @@ class OpenRouterClient:
             body = assets.build_request(payload)
             async with asyncio.timeout(timeout):
                 async with httpx.AsyncClient(transport=self.transport, timeout=timeout) as client:
-                    async with client.stream('POST', _URL, headers={'Authorization': f'Bearer {self.api_key}'}, json=body) as response:
+                    async with client.stream('POST', _URL, headers={'Authorization': 'Bearer ' + (self.api_key.get_secret_value() if self.api_key else '')}, json=body) as response:
                         http_status = response.status_code
                         self.last_call['http_status'] = http_status
                         data = bytearray()

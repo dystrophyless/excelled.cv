@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 import httpx
+from pydantic import SecretStr
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -102,7 +103,7 @@ class ReasonService:
     """One service per app. Clock, key and HTTP transport can be injected without any network access."""
 
     def __init__(
-        self, *, clock: Callable[[], datetime] = _now, api_key: str | None = None,
+        self, *, clock: Callable[[], datetime] = _now, api_key: SecretStr | str | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         self.clock = clock
@@ -113,12 +114,16 @@ class ReasonService:
         self._reserved = 0
 
     @property
-    def api_key(self) -> str:
-        return settings.openrouter_api_key if self._api_key is None else self._api_key
+    def api_key(self) -> SecretStr | None:
+        """The provider key, or None when AI reasons are off (unset or empty)."""
+        key = settings.openrouter_api_key if self._api_key is None else self._api_key
+        if isinstance(key, str):
+            key = SecretStr(key)
+        return key if key is not None and key.get_secret_value() else None
 
     @property
     def enabled(self) -> bool:
-        return bool(self.api_key)
+        return self.api_key is not None
 
     async def shutdown(self) -> None:
         tasks = tuple(self.tasks)
@@ -136,7 +141,7 @@ class ReasonService:
             if pending is not None:
                 return snapshot, pending
 
-    async def _admit(self, profile_id: int, snapshot: MatchesSnapshot, key: str) -> bool | None:
+    async def _admit(self, profile_id: int, snapshot: MatchesSnapshot, key: SecretStr) -> bool | None:
         """Sweep/admit in a short write transaction. None requests a fresh response snapshot."""
         reserved = False
         job = None
@@ -217,7 +222,7 @@ class ReasonService:
             row.profile_version, row.skills_version = markers.profile_version, markers.skills_version
             row.vacancy_version = markers.vacancy_version
 
-    async def _run(self, job: Job, key: str) -> None:
+    async def _run(self, job: Job, key: SecretStr) -> None:
         result = {}
         outcome = Outcome.failed
         try:

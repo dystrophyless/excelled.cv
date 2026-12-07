@@ -7,6 +7,7 @@ from sqlalchemy import func, select, text
 
 from src.cv.models import CvFormat, StudentCv
 from src.student_skills import repository
+from src.student_skills.analysis import _DEADLINE
 from src.student_skills.models import CvAnalysis, CvAnalysisOutcome as Outcome
 from src.student_skills.models import StudentSkill, StudentSkillState, StudentSkillSuggestion
 from tests.cv.helpers import pdf_bytes
@@ -17,7 +18,7 @@ NOW = datetime(2026, 11, 28, 12, tzinfo=UTC)
 def analysis(profile_id, cv_id, started_at, *, finished_at=None, outcome=None, sent_at=None):
     return CvAnalysis(
         id=uuid.uuid4(), profile_id=profile_id, cv_id=cv_id, started_at=started_at,
-        deadline_at=started_at + timedelta(seconds=60), finished_at=finished_at, outcome=outcome, sent_at=sent_at,
+        deadline_at=started_at + _DEADLINE, finished_at=finished_at, outcome=outcome, sent_at=sent_at,
     )
 
 
@@ -32,7 +33,7 @@ async def test_defaults_do_not_create_a_state_row(db, make_user, make_student_pr
     assert await repository.read_state(profile.id, account_id=profile.user_id, available=False, now=NOW) == {
         "account_id": profile.user_id, "skills_version": 1, "suggestions_version": 1, "skills": [], "suggestions": [], "cv": None,
         "analysis": {"available": False, "running": None, "last": None, "remaining": 5, "resets_at": None},
-        "limits": {"max_skills": 30, "max_length": 40, "max_pages": 10, "daily_analyses": 5}, "now": NOW,
+        "limits": {"max_skills": 100, "max_length": 40, "max_pages": 10, "daily_analyses": 5}, "now": NOW,
     }
     assert await db.scalar(select(func.count()).select_from(StudentSkillState)) == 0
 
@@ -79,7 +80,7 @@ async def test_state_has_every_field_and_uses_one_read_only_snapshot(db, make_us
             "last": {"id": last.id, "cv_id": cv_id, "outcome": Outcome.protected, "finished_at": last.finished_at},
             "remaining": 0, "resets_at": NOW + timedelta(hours=1),
         },
-        "limits": {"max_skills": 30, "max_length": 40, "max_pages": 10, "daily_analyses": 5}, "now": NOW,
+        "limits": {"max_skills": 100, "max_length": 40, "max_pages": 10, "daily_analyses": 5}, "now": NOW,
     }
     later = await repository.read_state(pid, account_id=profile.user_id, available=True, now=NOW)
     assert (later["skills_version"], later["skills"]) == (8, ["SQL", "GO", "Zig"])
@@ -88,7 +89,7 @@ async def test_state_has_every_field_and_uses_one_read_only_snapshot(db, make_us
 async def test_expired_current_analysis_is_reported_as_failed_without_writing(db, make_user, make_student_profile):
     profile = await make_student_profile(await make_user())
     cv_id = uuid.uuid4()
-    expired = analysis(profile.id, cv_id, NOW - timedelta(seconds=60))
+    expired = analysis(profile.id, cv_id, NOW - _DEADLINE)
     db.add_all([make_cv(profile.id, cv_id), expired])
     await db.commit()
     before = await repository.read_state(profile.id, account_id=profile.user_id, available=True, now=NOW - timedelta(microseconds=1))
@@ -171,7 +172,7 @@ async def test_cv_changed_is_kept_only_when_it_finished_after_the_current_upload
 async def test_expired_pending_of_an_older_cv_is_not_reported(db, make_user, make_student_profile):
     profile = await make_student_profile(await make_user())
     old_cv, cv_id = uuid.uuid4(), uuid.uuid4()
-    db.add_all([make_cv(profile.id, cv_id), analysis(profile.id, old_cv, NOW - timedelta(seconds=60))])
+    db.add_all([make_cv(profile.id, cv_id), analysis(profile.id, old_cv, NOW - _DEADLINE)])
     await db.commit()
     state = await repository.read_state(profile.id, account_id=profile.user_id, available=True, now=NOW)
     assert state["analysis"]["running"] is None and state["analysis"]["last"] is None

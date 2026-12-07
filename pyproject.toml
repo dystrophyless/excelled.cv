@@ -1,12 +1,13 @@
 [project]
 name = "novio"
-version = "0.8.0"
+version = "0.9.4"
 description = "Career platform that matches students' skills with internships and junior jobs."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi[standard]>=0.141.1",
     "httpx>=0.28.1",
+    "jsonschema>=4.26",
     "psycopg[binary]>=3.3.5",
     "pwdlib[argon2]>=0.3.1",
     "pydantic-settings>=2.15.0",

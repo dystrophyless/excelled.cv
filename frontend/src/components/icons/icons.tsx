@@ -1,7 +1,7 @@
 import type { SVGProps } from "react";
 import {
   ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Banknote, Bell, Bookmark, Briefcase, Building2, CalendarClock,
-  CalendarDays, ChartNoAxesColumn, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp,
+  CalendarDays, ChartNoAxesColumn, ChartNoAxesColumnIncreasing, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus,
   CircleX, Clapperboard, Clock, CodeXml, Copy, Download, Ellipsis, ExternalLink, Eye, EyeOff, Factory, FileText,
   FolderGit2, Globe, GraduationCap, Handshake, History, House, Inbox, Info, Landmark, Languages, LayoutDashboard, Link,
   Lock, LogOut, Mail, MapPin, Megaphone, Menu, MessageSquare, Pencil, Phone, Plus, Presentation, Puzzle, RotateCcw,
@@ -49,6 +49,7 @@ export const ICONS = {
   // ── Status ───────────────────────────────────────────
   info: Info,
   success: CircleCheck,
+  gap: CircleMinus,            // something the profile doesn't show yet (008 field notes); neutral, never red
   error: CircleAlert,
   warning: TriangleAlert,
   rejected: CircleX,
@@ -63,6 +64,7 @@ export const ICONS = {
   logout: LogOut,
   profile: UserRound,
   analytics: ChartNoAxesColumn,
+  analysis: ChartNoAxesColumnIncreasing, // the student's profile analysis (008): readiness by stage
   // ── Novio domain ─────────────────────────────────────
   vacancy: Briefcase,          // any opportunity (internship or job)
   company: Building2,

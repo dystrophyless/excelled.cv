@@ -61,7 +61,7 @@ Prototype screens: `/prototypes/003-profiles/onboarding` · `/profile` · `/prof
 - **Version conflict follows 002**: warning Alert, nothing saved; "Load latest version" replaces the form with the server's
   profile, or "Save" again replaces the server's version with the user's edits (an explicit choice, never silent).
 - **Every text field shows its limit** (FR-004): short fields in the hint ("up to 80 characters"), long ones as a live
-  counter ("171 of 1000 characters"); `maxLength` stops typing at the limit.
+  counter ("171 of 2000 characters"; About 2000, project description 1500, company description 1000); `maxLength` stops typing at the limit.
 
 ### Data for the ready-made answers (for plan / contracts)
 
@@ -146,7 +146,7 @@ main:
 | Element | Text |
 |---|---|
 | Full name | label "Full name" · placeholder "e.g. Maya Akhmetova" · hint "First and last name · up to 80 characters" |
-| About me | placeholder "e.g. Third-year student who likes building APIs and is looking for a backend internship." · hint "{n} of 1000 characters" |
+| About me | placeholder "e.g. Third-year student who likes building APIs and is looking for a backend internship." · hint "{n} of 2000 characters" (rows 4; Enter = a new line, kept as typed) |
 | Field errors | "Enter your full name" · "Enter at least 2 characters" · "Use {max} characters or fewer" · "Choose or enter your university" · "Choose your degree" · "Choose or enter your major" · "Choose your year of study" · "Choose a year from 1 to {max}, or Graduated" (stale data only) · "Choose one: I know which field, or I'm not sure yet" · "Pick at least one field, or choose I'm not sure yet" · "Choose up to 3 fields" (API / stale only) · "Choose at least one position type" |
 | Summary (> 1 error on a step) | "Fix {n} fields to continue" (steps 1–4) / "Fix {n} fields to save" (step 5) · labels joined " · " (e.g. "University · Degree") |
 | Save error | "Couldn't save your profile" · "Check your connection and try again. Nothing you typed is lost." |
@@ -216,7 +216,17 @@ TwoColumn end 360 sticky (below 1024: the owner panel follows the profile card)
           Section "About": text | empty → prompt + "+ Write about yourself" (→ edit#about)   (below Looking for: round 16)
           Section "Education": entry = 40 icon tile (education) · title row "{University}" ……… "GPA 3.45" (right, if set)
                     · meta "{university city}" (when listed)
-          Section "Projects" (only if any): per project tile (project) · title · description (13/20) · link "github.com/…"
+          Section "Projects" (only if any): a native list, rows 24 apart; per project a block: tile (project) beside the title
+                    (h3, 15/22 medium ink) · description (Prose) 8 below the title · link 12 below the description (8 below the
+                    title when there is no description). Missing fields take no space. Link: ink, medium, persistent underline,
+                    label = host + path (no scheme, query or fragment; one-line ellipsis on the label only), 14px external icon
+                    as a separate element; href untouched; accessible name = label + project title + "(opens in a new tab)";
+                    focus ring; min height 40 on phones. Below 640 the description and link start at the card's content edge
+                    (no icon indent); tile and title stay together. Full text, no clamp / "Show more".
+          Prose (About + project descriptions; plain text, no Markdown/HTML): a single newline = a line break; a blank-line run =
+                    a new paragraph (12 between blocks); consecutive lines starting with "- " = a bulleted list (items 6 apart,
+                    indent 20); CRLF normalised and surplus blank lines collapsed for display only (storage keeps the text).
+                    14/21 --color-text, measure max 70ch, overflow-wrap anywhere.
           Section "Languages" (only if any), full width: language (ink) · level (muted) pairs
           Section "Contacts" (only if any): ONE block — a hairline-bordered list (radius control), one row per channel;
                     the whole row is the link: logo 20 · label (13, muted, fixed 80 column) · value (14 medium ink) ·
@@ -257,6 +267,7 @@ them (one entry point each). About keeps its round 7 prompt.
 |---|---|---|
 | default | everything filled (all six sections); panel = Coming soon only (no completeness) | full profile |
 | partial | Master's graduate, city, about, GPA 3.80, languages; panel "4 of 6 added", Add on Projects + Contacts | some optional data |
+| long-text | prototype state: About and a project with paragraphs, a "- " list, a very long link, plus a link-only project | long authored texts |
 | minimal | onboarding data only, "I'm not sure yet" (Looking for = "Open to any field"); no city, About prompt, no GPA, no extra sections; panel "0 of 6 added" | required only |
 | loading | skeletons (identity, About lines, two entry tiles, panel lines + footer), Edit disabled, `aria-busy` | query pending |
 | error | "My profile" + Card EmptyState error + Try again | query error |
@@ -306,14 +317,14 @@ Modal "Leave without saving?" (data-testid leave-dialog)
 | Position type | first in the section (as onboarding): `ChoiceGroup` with 3 `Checkbox`es |
 | Fields of work | Combobox `multiple max=3` over the 12 fields (descriptions as second lines), hint "Up to 3. Each field says what the role does" · under it Checkbox "I'm not sure yet" / "Show me vacancies from every field" — ticked: `fieldChoice = "unsure"`, the Combobox is disabled with "Open to any field" but the chosen fields stay in memory and come back when unticked. **Why a checkbox here, not round 15's two cards:** a form, not a wizard step — nothing long to scroll past, the fields are a compact Combobox, and the two-card question would weigh more than the answer (patterns.md §16: cards only in wizard steps). |
 | Position type | `ChoiceGroup` legend "Position type" with 3 `Checkbox`es (Internship · Full-time · Part-time) |
-| Project row | header "Project {n}" + ghost icon button "Remove project {n}" (Tooltip) · TextField Title (hint "Up to 80 characters") · TextareaField "What it does (optional)" rows 2, counter "{n} of 300 characters" · TextField "Link (optional)", hint "Code, demo or write-up · we add https:// if it's missing"; rows separated by a hairline |
+| Project row | header "Project {n}" + ghost icon button "Remove project {n}" (Tooltip) · TextField Title (hint "Up to 80 characters") · TextareaField "What it does (optional)" rows 4, placeholder "What you built, with what, for whom. Lines starting with “- ” make a list.", counter "{n} of 1500 characters" · TextField "Link (optional)", hint "Code, demo or write-up · we add https:// if it's missing"; rows separated by a hairline |
 | Language row | Combobox "Language {n}" (`LANGUAGES` A–Z, free text, clearable, inFlow) · SelectField "Level" (Native · Fluent · Intermediate · Basic) · ghost icon "Remove language {n}"; desktop 3fr / 2fr / button on one line, < 640 language + remove on one line, level under it, hairline between rows |
 | Add buttons | secondary sm "+ Add project" / "+ Add language" (focus moves to the new row's first field); at 10: text "You've added 10, the maximum"; empty list: "No projects yet." / "No languages yet." |
 | Contacts | TextFields (all optional): Phone `type=tel` placeholder "+7 701 123 45 67" · WhatsApp `type=tel` placeholder "+7 701 123 45 67", hint "The number you use in WhatsApp" (same rule as phone) · Telegram "@username" · LinkedIn "linkedin.com/in/you" · GitHub "github.com/you" · Website "you.dev" |
 
 Remove acts at once (no dialog): it is undone with Discard; focus moves to the section's Add button.
 
-**Field errors** (in addition to S1): "Enter a GPA from 0.00 to 4.00, like 3.45" · "Enter the project title" · "Use 300 characters or fewer" ·
+**Field errors** (in addition to S1): "Enter a GPA from 0.00 to 4.00, like 3.45" · "Enter the project title" · "Use 1500 characters or fewer" (project description; About: "Use 2000 characters or fewer") ·
 "Enter a link like github.com/you/project" · "Choose or enter a language" · "{Language} is already in your list" ·
 "Choose a level" · "Enter a phone number like +7 701 123 45 67" (phone and WhatsApp) · "Enter a username like @maya_a: 5–32 letters, digits or _" ·
 "Enter a link like linkedin.com/in/you" / "github.com/you" / "you.dev". Summary labels: field labels, rows as "Project {n}" /
@@ -558,6 +569,7 @@ Removed in round 13: `currentYear` (all student views), `cities` on `StudentProf
 | 15 | 2026-11-23 | Owner: "If a person picks 'I'm not sure yet' they still have to scroll past the list to Position type and Continue"; "Contacts should be one visual block, not two; add WhatsApp; real logos (GitHub, Telegram, WhatsApp, LinkedIn)" | Step 4 restructured: Position type first, then "Do you know which field you want?" (I know which field / I'm not sure yet, radio cards, nothing preselected); the 12 fields only after "I know" (fields kept in memory when switching); live-region cue; new errors "Choose one: I know which field, or I'm not sure yet" / "Pick at least one field, or choose I'm not sure yet"; model `exploring` → `fieldChoice`. States `looking-for` (nothing chosen), `looking-for-exploring`, `looking-for-fields`, `looking-for-max`, `looking-for-error`. S3: Position type first; the "I'm not sure yet" checkbox kept (justified) and now keeps fields in memory. Contacts: one bordered list, row = brand logo · label · value · external cue, whole row the link; WhatsApp added (model, edit, mocks, validation = phone, wa.me link; still one "Contacts" item in the panel). `BrandIcon` (Simple Icons CC0 GitHub / Telegram / WhatsApp, LinkedIn "in" bug) + `--color-brand-*` tokens [novio]; foundations.md § 6 documents the exception; round 14's Lucide stand-ins removed. |
 | 16 | 2026-11-23 | Approved; owner accepted: Looking for above About, GPA 4.0 only, exploring wording kept | S2 section order: identity · Looking for · About · Education · Projects · Languages · Contacts. Kit Combobox max-focus bug fixed. Screens `profile.*` order change applies on the next snap (design QA). |
 | 16a | 2026-11-23 | Design QA (fixes, no design change) | Combobox opens on pointer / typing / ArrowDown, not on focus; S2 skeleton in the round 16 order; ChoiceCard titles top-aligned across a row; company-onboarding screenshots re-snapped with the current Stepper; profile.* re-snapped with Looking for above About. |
+| 17 | 2026-12-01 | Owner: line breaks stick together; the project link reads like a continuation of the description. Sol High design review (screenshots in `design/qa/project-rows-review/`) | S2 short texts rendered by one plain-text block renderer (line break, paragraph, "- " list; 70ch; --text-reading), Projects as a native list with h3 titles, rhythm title 8 description 12 link, 24 between rows, link-only 8; link keeps the kit ExternalLink with persistent underline, host + path label with ellipsis, separate 14px icon, 40px min height on phones; phone body starts at the content edge. S3: About limit 2000, project description 1500 (rows 4), counters updated. Prototype state `long-text`; screenshots `screens/profile.long-text.{desktop,mobile}.png`. |
 
 ## 7. Approval
 

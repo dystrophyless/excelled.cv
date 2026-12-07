@@ -15,6 +15,7 @@ import { LandingPage } from "@/features/landing/LandingPage";
 import { MatchesPage } from "@/features/matches/MatchesPage";
 import { OpportunitiesPage } from "@/features/opportunities/OpportunitiesPage";
 import { OpportunityPage } from "@/features/opportunities/OpportunityPage";
+import { ProfileAnalysisPage } from "@/features/profile-analysis/ProfileAnalysisPage";
 import { CompanyOnboardingPage } from "@/features/profiles/CompanyOnboardingPage";
 import { CompanyProfilePage } from "@/features/profiles/CompanyProfilePage";
 import { StudentOnboardingPage } from "@/features/profiles/StudentOnboardingPage";
@@ -33,7 +34,7 @@ import { PrototypeRoute } from "@/prototypes/prototype-route";
  * with the real <XxxPage /> (wrapped in its role layout). Already real:
  *   - auth (001): sign-in, sign-up (+ verify), reset-password (+ verify, confirm);
  *   - company-vacancies (002): /company/vacancies, /new, /:id, /:id/edit;
- *   - cv skills (007): /app/profile/skills;
+ *   - cv skills (007): /app/profile/skills; profile analysis (008): /app/profile/analysis;
  *   - profiles (003): /onboarding, /app/profile, /app/profile/edit, /company/onboarding, /company/profile;
  *   - matching (010): /app/matches;
  *   - student opportunities (004): /app/opportunities and /app/opportunities/:id. The student's old demo paths /app, /app/vacancies,
@@ -93,6 +94,8 @@ export const router = createBrowserRouter([
   { path: "/app/profile/edit", element: <RequireRole role="student"><StudentProfileEditPage /></RequireRole> },
   // 007 S2: skills (find in the CV, review, edit); the View renders StudentLayout itself
   { path: "/app/profile/skills", element: <RequireRole role="student"><SkillsPage /></RequireRole> },
+  // 008 S2: profile analysis; the View renders StudentLayout itself
+  { path: "/app/profile/analysis", element: <RequireRole role="student"><ProfileAnalysisPage /></RequireRole> },
   student("/app/settings", SettingsTemplate),
   // Employer
   { path: "/company", element: <RequireRole role="employer"><Navigate to="/company/vacancies" replace /></RequireRole> },

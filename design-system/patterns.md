@@ -168,7 +168,45 @@ Scrollbars are thin and themed globally.
 - Testing: `getByRole("radio" | "checkbox", { name: label })` — the name is the label only; the description is the
   accessible description. Click the role, not the text (the native input covers the card).
 
-## 17. A ranked set made for the user (approved, 010)
+## 17. AI results (008 Profile analysis, revised in round 4)
+
+An AI answer is turned into things to do, never shown as a report to read, and never as verified advice.
+
+- **Status first, short.** A compact tray whose label ("AI feedback on your profile") is the only AI marker, at most one
+  short recovery message, then one line per item (the label as a bold lead-in on phones). No caveat line, no dates, no
+  summary paragraph, no definitions, no sources: every line must change what the student does.
+- **One send action per page**, on that tray's footer (Analyze / Update / Try again); the footer exists only when something
+  can be sent. No consent notice (owner, 008 round 10). Elsewhere only non-sending links ("Go to update", phones only).
+- **"Start here" = one real edit.** The first open step, with its button, right after the status tray — at 390×844 its title
+  and reason are in the first screen even with maximum-length content. The other steps follow ("More to improve": profile
+  fixes, then skills). Quiet strengths last.
+- **Only grounded findings render.** Every step has a target (an Edit profile section, or a skill to review in Skills); strengths
+  cite the profile in their reason. Duplicates are dropped, contradicted rows suppressed (the server drops a "missing" skill the profile
+  lists), and fewer than three rows is fine: nothing is padded. A skill not in the profile is "not listed", never "not known".
+  No model-written demand superlatives ("most teams", "more than any other").
+- **The student can disagree.** Each open step has a ghost "Hide" (no run spent; toast with Undo; "1 hidden · Show again").
+- **Deep links round-trip.** A step opens its target with `?back=` (Edit profile `#section`; Skills `?add=Docker`, kept as an
+  unsaved addition, waiting CV suggestions kept). Save or Back returns to the step, scrolled into view and focused; one toast
+  "Saved"; the result is marked out of date once. Acted-on steps read just "Docker added to Skills" / "Projects edited" —
+  never the stale instruction.
+- **Recovery keeps the old result.** One message at the top ("Update failed.", "You can update again 3 Dec at 09:40." —
+  limits are rolling, never "today"), the retry visible without scrolling at 390.
+- **No scores; plus and minus apart.** Show evidence per item as up to two short lines: a success check (`success` icon) with
+  what is already there, a neutral minus (`gap` icon) with what is missing — never one sentence mixing both, no "Strengths:"
+  labels (sr-only "Shown:" / "Missing:" for screen readers). When neither exists (the model gave no note) say only "No feedback for this field yet. If you've done a project in this area, describe what you built." with a secondary **Edit projects** (2+ blank fields: one shared action after the list), never a claim about the profile. No grades,
+  levels, percentages or 0–100 numbers.
+- **Plain words.** Every AI line is a concrete sentence about the user's own data in words a 2nd-year student understands —
+  never a bare category ("tooling", "stack", "pipeline"). A minus says what to add ("None of your projects says how it runs
+  on a server (for example with Docker)"), a plus names the evidence ("A Telegram bot with about 900 users, built with …").
+- **Announce outside `aria-busy`**: an `sr-only role=status` line ("Analyzing your profile.", "Analysis updated."); when the
+  send button disappears, focus goes to the tray heading; when a row is hidden, to the row that took its place.
+- **The first run may start from the entry.** While no result exists, the entry on another page opens the result page with
+  `?start=1`, which starts at once when nothing stands in the way (then removes
+  `start` with replace). Updates and retries never start by themselves.
+- **Entries elsewhere are tiny.** On another page: a secondary header button (desktop) or a text link under the title
+  (phone), plus at most a "Profile changed" tag. Never a block in a sticky aside.
+
+## 18. A ranked set made for the user (approved, 010)
 
 - A set the system picked (matches, recommendations) is its own page, never a tab or a block that repeats the catalogue
   (rejected: a "For you" tab; "Start with these" picks above the catalogue; one-at-a-time and lanes were not chosen).

@@ -1,10 +1,10 @@
 # Research: CV Skills
 
 ## R1. AI service
-- **Decision**: `POST https://api.scaledown.xyz/v1/chat/completions`, a constant in code (not a setting), with `x-api-key`,
-  model `extract`, the PDF as base64 in `document`, `document_mime_type: application/pdf`, the constant user message `"CV"`,
-  and a flat `response_format` JSON schema with four string fields: `technology`, `tool`, `method`, `soft_skill`, each with a
-  plain-English description. The student never sees the four types.
+- **Decision**: `POST https://api.scaledown.ai/v1/chat/completions`, shared with profile analysis, with `x-api-key`,
+  model `extract`, the PDF as base64 in `document`, `document_mime_type: application/pdf`, a constant user message with
+  extraction instructions (R12), and a flat `response_format` JSON schema with four string fields: `technology`, `tool`,
+  `method`, `soft_skill`, each with a plain-English description. The student never sees the four types.
 - **Transport**: `httpx.AsyncClient(verify=True, follow_redirects=False, trust_env=False)`: TLS verified, no redirects, no proxy
   from the environment. Tests inject `httpx.MockTransport`; the destination never changes in tests.
 - **Rationale**: owner's choice. Four fields found 39 of 40 skills where one found 36.
@@ -13,6 +13,9 @@
   one entity per name, in reading order; `start` = `end` = 0, `context` is the placeholder, `ocr_text` empty; a blank page gave
   `entities: []`; a scan was read; a wrong password gave 422 `{"detail": "could not open PDF: ... Incorrect password ..."}`.
   A sanitized copy of these shapes is the test fixture (`tests/student_skills/fixtures/`).
+- **2026-12-02 host update**: ScaleDown’s documentation names the `.ai` host as the default. A check with an invented CV
+  returned the same extraction result in 8.7 s on the current host versus 90.2 s on the previous host, beyond the app’s
+  then-60 s deadline (raised to 180 s on 2026-12-04: ScaleDown latency). Both clients now use the shared constant in `src/scaledown_http.py`; the API key and request shape did not change.
 - **Alternatives**: OpenRouter (paid balance for files); own dictionary; cleaned text (owner chose the file).
 
 ## R2. Key and availability
@@ -33,7 +36,7 @@
 - **Alternatives**: byte search for `/Encrypt` (unreliable); parsing in the API process; no check.
 
 ## R4. Running an analysis
-- **Decision**: `POST` validates, inserts a `cv_analyses` row with `deadline_at = started_at + 60 s`, commits, and only then
+- **Decision**: `POST` validates, inserts a `cv_analyses` row with `deadline_at = started_at + 180 s` (raised from 60 s on 2026-12-04: ScaleDown latency), commits, and only then
   schedules an in-process task; it returns 202. The task owns its own database session. Phases:
   1. **Check** (R3) on the CV bytes read for the analysed `cv_id`, outside any transaction.
   2. **Dispatch claim** — one short transaction with the common locks (R5): the job is still unfinished, `deadline_at` has not
@@ -44,7 +47,7 @@
      finished_at IS NULL AND deadline_at > now`; zero rows → the result is discarded. If the CV is no longer `cv_id` → outcome
      `cv_changed` and nothing else changes. On `found`, suggestions are recomputed against the current skills (R8) and replace
      the old ones; on `nothing_found` old suggestions are deleted; on any error they stay.
-- **Deadline** (FR-009): one limit of 60 s from `started_at` covers queueing, check, call and finish. A row unfinished after
+- **Deadline** (FR-009): one limit of 180 s (raised from 60 s on 2026-12-04: ScaleDown latency) from `started_at` covers queueing, check, call and finish. A row unfinished after
   `deadline_at` is terminal `failed`: `GET` reports it so, and the next `POST` (or the next state read that writes) retires it
   under the locks. Nothing else needs a sweeper; a server crash is recovered the same way.
 - **Admission**: at most 4 analyses run in the process at once; a fifth `POST` gets 503 `analysis_busy` (not counted, nothing
@@ -103,9 +106,8 @@ are logged by type only. No automatic retry: a retry is the student's decision.
   «ағылшын», «орыс», «қазақ», with or without «язык» / «тілі»); names already saved are dropped; a name whose key exists in the
   shared `skills` table takes that spelling; the first 50 in the order received. Candidates are deduplicated by key and capped at 200 before any
   database lookup.
-- Not checked against the CV's text: the service returns none (owner's decision). Suggestions start unselected. No confidence
-  threshold: correct answers came with 0.23. Text in the CV can only change which names are suggested; nothing in the answer is
-  executed or followed.
+- The server does not compare suggestions to the CV text or apply additional semantic filters (R12). Suggestions start
+  unselected. No confidence threshold: correct answers came with 0.23. Nothing in the answer is executed or followed.
 
 ## R9. Profile skills are not shared skills
 - `student_skills` stores name and key and does not reference `skills`; matching compares keys later. Nothing from students,
@@ -137,3 +139,47 @@ are logged by type only. No automatic retry: a retry is the student's decision.
 - Panel priority: running → suggestions → the last outcome for the current CV → ready. Foot priority: not available → limit
   reached (reset time) → Replace CV after `protected`, `unreadable`, `too_long` → notice + Find skills. A failed analysis while
   older suggestions wait keeps them and shows the toast "Couldn't find skills. Your earlier suggestions are still here."
+
+## R12. Steer CV skill extraction at the provider (2026-12-01)
+- **Report**: The owner saw contact/profile platforms, an unlisted library, and CV results presented as skills. Some of those
+  suggestions did not appear in the PDF text. The owner's CV was not used for development or testing.
+- **Decision**: Keep `extract` and the PDF upload, including provider OCR for scans. Ask for named skills the candidate lists
+  or uses. Put the rules in each of the four existing schema descriptions and in the existing user message: copy the name
+  as written, do not infer related skills or paraphrase results, and distinguish a profile link from use of a tool (for
+  example, a GitHub link versus GitHub Actions as a named tool). The server keeps R8 unchanged; it does not add a platform
+  blocklist, a phrase heuristic, or local text matching.
+- **Evidence and limit**: R1 verifies the request shape with a user message and schema descriptions. The public ScaleDown
+  documentation index points to prompt compression, and its linked OpenAPI file returned 404; it did not document another
+  `extract` instruction field or establish whether user-message text affects entity extraction. The mock test verifies the
+  outbound request, not the model's behavior. A live comparison on the same invented PDF is needed to establish the effect.
+- **Alternative if extraction still over-suggests**: Read a bounded text layer in the existing PDFium worker and send it as
+  data to `toolcall`, with explicit system instructions and a forced skill-submission tool as in profile analysis. Route
+  image-only or unusable text layers to PDF `extract` for OCR, without sending both requests for a single run. This provides
+  an explicit instruction channel for text PDFs but changes the transmitted representation (CV text instead of the PDF), adds
+  a second provider contract, and depends on PDFium's text coverage and reading order; partial or badly ordered text can
+  hide real skills. It also needs worker output and request size limits and the same no-logging/no-storage guarantees.
+  Keep it as a follow-up only if a live comparison shows the simpler change is insufficient.
+
+## R13. Redact the CV before upload (2026-12-07)
+- **Report**: "Find skills" sent the whole PDF, with the name, email, phone and contact links, to ScaleDown (US), which also
+  returned contact platforms as skills despite the R12 prompt rule.
+- **Decision**: Fix at the input. In the isolated PDF worker (new `redact` mode, same process isolation as the page check; 1 GiB
+  address space, 30 s CPU, 40 s wall) every page is read with PDFium and masked as one box per match: contact patterns from
+  `profile_analysis/inputs.py` (emails, URLs, bare domains, phones, @handles; a bare `*.js` token is a technology), the
+  profile's stored email, phone, handles and link URLs as literals, and the student's full name and capitalized name parts.
+  Name matching also runs on a whitespace-free copy of the page text (letter-spaced names) and lets parts of five or more
+  letters take up to three letters after the stem (plural, case endings). Link annotations to contact or profile URLs
+  (host table plus profile path shape; repository, project, app and store links excluded) are blacked out; platform labels
+  are masked only on a line that holds a contact. Pages are rendered at about 200 dpi without annotation appearances or
+  forms and rebuilt as an image-only PDF (no text, links or metadata), which is uploaded instead of the original (same
+  request shape). Output above 25 MB fails. Worker protocol: stdin is a 4-byte length, a JSON header (patterns, literals,
+  page limit) and the PDF; stdout is `R`+PDF or `F`.
+- **No text layer** (scan, photo): nothing can be masked, so the content is sent as is, but still as the re-rendered
+  image-only copy, so metadata and links do not leave.
+- **Fail closed**: any worker failure, limit or timeout ends the run as `failed` and nothing is sent. The attempt counts
+  against the 24 h allowance (it held a worker slot), so a file that keeps failing cannot be retried without limit.
+- **Limit**: text drawn inside an image (a scan, or a contact inside a picture) cannot be found and is not masked.
+- **Grayscale (2026-12-07, 0.9.3)**: pages are rendered as 8-bit grayscale. Ten full-page photos in colour peaked at
+  305 MB and produced 25.7 MB (over the cap, so the run failed); in grayscale 147 MB and 8.7 MB. Colour is not needed
+  for skill extraction; ScaleDown recall on real CVs was unchanged.
+- **Skill types (2026-12-07, 0.9.4)**: ScaleDown caps each entity type at 30 results (`top_n` and `threshold` do not lift it). On a strong CV the single broad `technology` type hit exactly 30 on every call and randomly dropped a whole skills line (Databases or DevOps). The schema now has five types: `technology` (languages, frameworks, libraries) and `infrastructure` (databases, cloud, DevOps platforms), plus `tool`, `method`, `soft_skill`. No type reaches the cap and results are stable run to run.

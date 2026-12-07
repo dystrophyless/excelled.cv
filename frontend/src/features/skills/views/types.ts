@@ -38,6 +38,8 @@ export type SkillsViewProps = {
   /** The dialog that is open */
   confirm?: SkillsConfirm | null;
   routes: { profile: string; cv: string; signIn: string };
+  /** The back link's label when opened from elsewhere (008: "Profile analysis"); default "My profile" */
+  backLabel?: string;
   onFind: () => void;
   onAdd: (name: string) => void;
   onRemove: (name: string) => void;

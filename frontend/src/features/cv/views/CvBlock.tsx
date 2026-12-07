@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Alert, Button, FileUpload, Modal, Skeleton } from "@/components/ui";
 import { formatDate } from "@/features/profiles/model";
+import { useCompact } from "@/features/skills/views/parts";
 import {
-  NOTICE_TEXT, cvErrorText, cvFormatOf, cvHint, formatFileSize, formatLabel,
+  NOTICE_TEXT, cvErrorText, cvHint,
   type CvError, type CvFile, type CvLimits, type CvLoadState, type CvNotice, type CvPick,
 } from "../model";
 import styles from "./cv.module.css";
@@ -37,6 +38,10 @@ export type CvBlockProps = {
   onCancelRemove: () => void;
   onDownload: () => void;
   onRetryLoad?: () => void;
+  /** "Try again" after a load error is running (the control stays mounted, loading) */
+  retrying?: boolean;
+  /** The read waits for the network (offline): the error state stays with "Try again" enabled, and recovery focus is still owed */
+  paused?: boolean;
   onDismissError?: () => void;
   onDismissNotice?: () => void;
 };
@@ -85,25 +90,18 @@ export function MiddleName({ name, wrap }: { name: string; wrap?: boolean }) {
 }
 
 /** One file as a flat entry (icon tile · name · meta). Used in the block and in the dialogs. */
-export function CvFileRow({ name, meta, wrap, children }: { name: string; meta: ReactNode; wrap?: boolean; children?: ReactNode }) {
+export function CvFileRow({ name, meta, wrap, children }: { name: string; meta?: ReactNode; wrap?: boolean; children?: ReactNode }) {
   return (
     <div className={styles.row} data-testid="cv-file">
       <span className={styles.tile} aria-hidden="true"><Icon name="cv" size={20} /></span>
       <span className={styles.text}>
         <MiddleName name={name} wrap={wrap} />
-        <span className={styles.meta}>{meta}</span>
+        {meta && <span className={styles.meta}>{meta}</span>}
         {children}
       </span>
     </div>
   );
 }
-
-const pickMeta = (p: CvPick) => {
-  const f = cvFormatOf(p.name);
-  return `${f ? `${formatLabel(f)} · ` : ""}${formatFileSize(p.size)}`;
-};
-
-const storedMeta = (cv: CvFile) => `${formatLabel(cv.format)} · ${formatFileSize(cv.sizeBytes)}`;
 
 /**
  * The CV block of the owner panel (S1 on /app/profile): heading "CV", then one of
@@ -116,11 +114,15 @@ export function CvBlock(p: CvBlockProps) {
   const phase = cv ? "stored" : pending ? "chosen" : "none";
   const ready = p.state === "ready";
   const busy = p.busy;
+  const compact = useCompact();
+  const size = compact ? "md" : "sm";
 
   const uploadRef = useRef<HTMLButtonElement>(null);
   const storedRef = useRef<HTMLDivElement>(null);
   const zoneRef = useRef<HTMLDivElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
+  const blockRef = useRef<HTMLElement>(null);
+  const retried = useRef(false); // the student pressed "Try again" and the result is not in yet
 
   // Focus management (FR-017): the control that just disappeared is replaced by the next logical one.
   const seen = useRef<{ phase: string; id?: string } | null>(null);
@@ -133,6 +135,18 @@ export function CvBlock(p: CvBlockProps) {
     else if (phase === "stored" && (before.phase !== "stored" || before.id !== cv?.id)) storedRef.current?.focus();
     else if (phase === "none" && before.phase !== "none") zoneRef.current?.querySelector<HTMLElement>("input[type=file]")?.focus();
   }, [ready, phase, cv?.id]);
+
+  // Recovery after "Try again": on success focus moves to the stored CV (or the file input); on failure it stays on the button.
+  // Never on the initial load, and not when focus has already moved elsewhere on the page.
+  useEffect(() => {
+    if (!retried.current || p.state === "loading" || p.retrying || p.paused) return;
+    retried.current = false;
+    if (p.state !== "ready") return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !blockRef.current?.contains(active)) return;
+    if (cv) storedRef.current?.focus();
+    else zoneRef.current?.querySelector<HTMLElement>("input[type=file]")?.focus();
+  }, [p.state, p.retrying, p.paused, cv]);
 
   // A file dropped beside the zone must not make the browser open it and leave the page; the zone's own drop still works
   const dropZoneShown = ready && phase === "none";
@@ -181,27 +195,34 @@ export function CvBlock(p: CvBlockProps) {
       <Alert tone="error" title="Couldn't load your CV" data-testid="cv-load-error">
         <span className={styles.alertBody}>
           Check your connection and try again.
-          <Button variant="secondary" size="sm" icon={<Icon name="retry" />} onClick={p.onRetryLoad}>Try again</Button>
+          <Button
+            variant="secondary"
+            size={size}
+            icon={<Icon name="retry" />}
+            loading={p.retrying}
+            onClick={() => { retried.current = true; p.onRetryLoad?.(); }}
+          >
+            Try again
+          </Button>
         </span>
       </Alert>
     );
   } else if (phase === "stored" && cv) {
     body = (
       <div className={styles.stored} ref={storedRef} tabIndex={-1} role="group" aria-label={`Your CV: ${cv.fileName}`} data-testid="cv-stored">
-        <CvFileRow name={cv.fileName} meta={storedMeta(cv)}>
-          <span className={`${styles.meta} ${styles.status}`} data-testid="cv-status">
-            <Icon name="success" size={14} className={styles.statusIcon} aria-hidden="true" />
+        <CvFileRow name={cv.fileName}>
+          <span className={styles.meta} data-testid="cv-status">
             Uploaded {formatDate(cv.uploadedAt)}
           </span>
         </CvFileRow>
         <div className={styles.actions}>
-          <Button variant="secondary" size="sm" icon={<Icon name="download" />} loading={busy === "downloading"} onClick={p.onDownload}>
+          <Button variant="secondary" size={size} icon={compact ? undefined : <Icon name="download" />} loading={busy === "downloading"} onClick={p.onDownload}>
             Download
           </Button>
-          <Button variant="secondary" size="sm" icon={<Icon name="upload" />} onClick={() => replaceInput.current?.click()}>
+          <Button variant="secondary" size={size} icon={compact ? undefined : <Icon name="upload" />} onClick={() => replaceInput.current?.click()}>
             Replace
           </Button>
-          <Button variant="ghost" size="sm" onClick={p.onAskRemove}>
+          <Button variant="ghost" size={size} onClick={p.onAskRemove}>
             Remove
           </Button>
         </div>
@@ -212,12 +233,12 @@ export function CvBlock(p: CvBlockProps) {
     const uploading = busy === "uploading";
     body = (
       <div className={styles.pending} data-testid="cv-chosen">
-        <CvFileRow name={pending.name} meta={uploading ? "Uploading…" : pickMeta(pending)} />
+        <CvFileRow name={pending.name} meta={uploading ? "Uploading…" : undefined} />
         <div className={styles.actions}>
-          <Button variant="secondary" size="sm" icon={<Icon name="upload" />} loading={uploading} onClick={p.onUpload} ref={uploadRef}>
+          <Button variant="secondary" size={size} icon={<Icon name="upload" />} loading={uploading} onClick={p.onUpload} ref={uploadRef}>
             Upload CV
           </Button>
-          <Button variant="ghost" size="sm" disabled={uploading} onClick={p.onCancelPending}>Cancel</Button>
+          <Button variant="ghost" size={size} disabled={uploading} onClick={p.onCancelPending}>Cancel</Button>
         </div>
         {inlineError && errorAlert(inlineError)}
       </div>
@@ -246,7 +267,10 @@ export function CvBlock(p: CvBlockProps) {
   const removing = busy === "removing";
 
   return (
-    <section className={styles.block} id="cv-block" tabIndex={-1} aria-labelledby="cv-heading" aria-busy={p.state === "loading" || busy === "uploading" || undefined} data-testid="cv-block">
+    <>
+      {/* outside the aria-busy section, so it is still announced while the block is busy */}
+      <p className="sr-only" role="status" data-testid="cv-said">{busy === "uploading" ? "Uploading your CV" : ""}</p>
+    <section ref={blockRef} className={styles.block} id="cv-block" tabIndex={-1} aria-labelledby="cv-heading" aria-busy={p.state === "loading" || busy === "uploading" || undefined} data-testid="cv-block">
       <div className={styles.head}>
         <h2 className={styles.heading} id="cv-heading">CV</h2>
         {ready && phase === "none" && <span className={styles.meta} data-testid="cv-none">No CV yet</span>}
@@ -283,8 +307,8 @@ export function CvBlock(p: CvBlockProps) {
         data-testid="cv-replace-dialog"
         footer={
           <>
-            <Button variant="secondary" size="sm" disabled={saving} onClick={p.onCancelPending} data-autofocus>Keep current CV</Button>
-            <Button size="sm" loading={saving} onClick={p.onConfirmReplace}>Replace CV</Button>
+            <Button variant="secondary" size={size} disabled={saving} onClick={p.onCancelPending} data-autofocus>Keep current CV</Button>
+            <Button size={size} loading={saving} onClick={p.onConfirmReplace}>Replace CV</Button>
           </>
         }
       >
@@ -294,11 +318,11 @@ export function CvBlock(p: CvBlockProps) {
             <div className={styles.swap}>
               <div className={styles.swapItem}>
                 <span className={styles.swapLabel}>Current</span>
-                <CvFileRow name={cv.fileName} meta={`${storedMeta(cv)} · Uploaded ${formatDate(cv.uploadedAt)}`} wrap />
+                <CvFileRow name={cv.fileName} wrap />
               </div>
               <div className={styles.swapItem}>
                 <span className={styles.swapLabel}>New</span>
-                <CvFileRow name={pending.name} meta={pickMeta(pending)} wrap />
+                <CvFileRow name={pending.name} wrap />
               </div>
             </div>
           </div>
@@ -315,29 +339,30 @@ export function CvBlock(p: CvBlockProps) {
         data-testid="cv-remove-dialog"
         footer={
           <>
-            <Button variant="secondary" size="sm" disabled={removing} onClick={p.onCancelRemove} data-autofocus>Keep CV</Button>
-            <Button variant="destructive" size="sm" loading={removing} onClick={p.onConfirmRemove}>Remove CV</Button>
+            <Button variant="secondary" size={size} disabled={removing} onClick={p.onCancelRemove} data-autofocus>Keep CV</Button>
+            <Button variant="destructive" size={size} loading={removing} onClick={p.onConfirmRemove}>Remove CV</Button>
           </>
         }
       >
         {cv && (
           <div className={styles.dialogBody}>
             {p.error === "remove-failed" && errorAlert(cvErrorText("remove-failed"))}
-            <CvFileRow name={cv.fileName} meta={`${storedMeta(cv)} · Uploaded ${formatDate(cv.uploadedAt)}`} wrap />
+            <CvFileRow name={cv.fileName} wrap />
           </div>
         )}
       </Modal>
     </section>
+    </>
   );
 }
 
 /**
  * Mobile shortcut in the identity facts of the profile (shown below 1024, where the owner panel stacks under the card):
- * "Add CV" / "CV uploaded" ("CV" while loading or failed). Scrolls to the block (instantly with reduced motion) and focuses it.
+ * "Add CV" / "Manage CV" ("CV" while loading or failed). Scrolls to the block (instantly with reduced motion) and focuses it.
  * Render it as the `trailing` item of FactList.
  */
 export function CvJump({ state, hasCv }: { state: CvLoadState; hasCv: boolean }) {
-  const label = state !== "ready" ? "CV" : hasCv ? "CV uploaded" : "Add CV";
+  const label = state !== "ready" ? "CV" : hasCv ? "Manage CV" : "Add CV";
   return (
     <li className={styles.jumpItem}>
       <a

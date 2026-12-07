@@ -285,10 +285,10 @@ export function ProjectRows({ values, errors, onChange }: StudentFieldsProps) {
               <TextareaField
                 label="What it does"
                 optional
-                rows={2}
+                rows={4}
                 value={r.description}
                 maxLength={LIMITS.projectDescription}
-                placeholder="One or two sentences: what you built, with what, for whom."
+                placeholder="What you built, with what, for whom. Lines starting with “- ” make a list."
                 hint={charCount(r.description, LIMITS.projectDescription)}
                 error={errors?.[`projects.${i}.description`]}
                 onChange={(e) => set(i, { description: e.target.value })}

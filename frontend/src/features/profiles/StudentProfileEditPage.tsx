@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { toast } from "@/components/ui";
 import { useAccountId } from "@/features/auth/hooks";
+import { dropAnalysis } from "@/features/profile-analysis/api";
+import { savedReturn, sectionOfHash, validBack } from "@/features/profile-analysis/returnTo";
 import { EMPTY_PROFILE_CATALOG, studentProfileKey, toStudentProfile, updateStudent, type ApiStudentProfile } from "./api";
 import { useEditForm, useSectionFromHash } from "./edit";
 import { ROUTES, isApiError, studentErrorsFrom } from "./form";
@@ -14,10 +16,21 @@ import { StudentProfileEditView } from "./views/StudentProfileEditView";
 
 const noop = () => {};
 
+/**
+ * Opened from an analysis step (008, research R12): `?back=` is used only for the exact analysis path, the back link says
+ * "Profile analysis", and a successful Save returns there with `edited=<section>` (the section of the `#hash`).
+ */
+function useAnalysisReturn() {
+  const { search, hash } = useLocation();
+  const back = validBack(new URLSearchParams(search).get("back"));
+  return { back, section: sectionOfHash(hash), backLabel: back ? "Profile analysis" : undefined, profileRoute: back ?? ROUTES.studentProfile };
+}
+
 /** S3 — /app/profile/edit. Loads the profile and the catalog, then hands over to `EditForm`, which owns the form. */
 export function StudentProfileEditPage() {
   const profile = useStudentProfile();
   const catalog = useProfileCatalog();
+  const ret = useAnalysisReturn();
   useSectionFromHash(Boolean(profile.data && catalog.data));
 
   if (profile.data && catalog.data) return <EditForm loaded={profile.data} catalog={catalog.data} />;
@@ -28,7 +41,8 @@ export function StudentProfileEditPage() {
       values={EMPTY_STUDENT}
       dirty={false}
       catalog={EMPTY_PROFILE_CATALOG}
-      routes={{ profile: ROUTES.studentProfile }}
+      backLabel={ret.backLabel}
+      routes={{ profile: ret.profileRoute }}
       onChange={noop}
       onSave={noop}
       onDiscard={noop}
@@ -46,6 +60,7 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const accountId = useAccountId();
+  const ret = useAnalysisReturn();
   const f = useEditForm<StudentProfile, StudentValues, StudentErrors>({
     loaded,
     toValues: toStudentValues,
@@ -53,6 +68,8 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
     save: async (values, version) => {
       const saved = await updateStudent(values, version);
       queryClient.setQueryData(studentProfileKey(accountId), saved);
+      // 008: the analysis may now be out of date (or the profile incomplete): drop it, the page reads it again
+      dropAnalysis(queryClient, accountId);
       return saved;
     },
     conflictProfile: (error) => {
@@ -64,9 +81,10 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
     },
     serverErrors: studentErrorsFrom,
     onSaved: (_before, _after, leave) => {
-      toast.success(PROFILE_TOASTS.saved);
+      // from an analysis step: one toast "Saved" and back to the step, with the section marked as edited (even without changes)
+      toast.success(ret.back ? "Saved" : PROFILE_TOASTS.saved);
       leave();
-      navigate(ROUTES.studentProfile);
+      navigate(ret.back ? savedReturn(ret.back, ret.section) : ROUTES.studentProfile);
     },
   });
 
@@ -80,7 +98,8 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
       saving={f.saving}
       leaveOpen={f.leaveOpen}
       catalog={catalog}
-      routes={{ profile: ROUTES.studentProfile }}
+      backLabel={ret.backLabel}
+      routes={{ profile: ret.profileRoute }}
       onChange={f.onChange}
       onSave={f.onSave}
       onDiscard={f.onDiscard}

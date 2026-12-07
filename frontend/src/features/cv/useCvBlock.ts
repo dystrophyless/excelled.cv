@@ -72,6 +72,7 @@ export function useCvBlock(): CvBlockProps {
   const [error, setError] = useState<CvError | undefined>();
   const [notice, setNotice] = useState<CvNotice | undefined>();
   const [busy, setBusy] = useState<Busy | undefined>();
+  const [retrying, setRetrying] = useState(false); // "Try again" after a load error (the query reads "pending" meanwhile)
 
   const limits = query.data?.limits ?? CV_LIMITS;
   const cv = query.data?.cv ?? null;
@@ -291,8 +292,11 @@ export function useCvBlock(): CvBlockProps {
     });
   };
 
+  const paused = query.fetchStatus === "paused";
+
   return {
-    state: query.data ? "ready" : query.isError ? "error" : "loading",
+    // paused = offline: the read waits for the network, so the error state with an enabled "Try again" stands in for the skeleton
+    state: query.data ? "ready" : query.isError || retrying || paused ? "error" : "loading",
     cv,
     limits,
     pending,
@@ -322,7 +326,12 @@ export function useCvBlock(): CvBlockProps {
       setError(undefined);
     },
     onDownload,
-    onRetryLoad: () => void query.refetch(),
+    onRetryLoad: () => {
+      setRetrying(true);
+      void query.refetch().finally(() => setRetrying(false));
+    },
+    retrying: retrying && !query.data && !paused,
+    paused: paused && !query.data,
     onDismissError: () => setError(undefined),
     onDismissNotice: () => setNotice(undefined),
   };

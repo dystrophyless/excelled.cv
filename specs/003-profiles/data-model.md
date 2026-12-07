@@ -1,5 +1,9 @@
 # Data model: Student and company profiles
 
+**2026-12-01 (008):** Student About accepts up to 2000 characters; project description accepts up to 1500.
+`create_tables` widens existing `student_projects.description` from `varchar(300)` to `varchar(1500)` without updating rows.
+About remains `text`; the company description limit is unchanged.
+
 ## `student_profiles`
 
 | Column | Type | Rules |
@@ -16,7 +20,7 @@
 | `looking_for_fields` | `vacancy_field[]` | 0–3 distinct values (same enum as vacancies); empty = "I'm not sure yet" |
 | `position_types` | `vacancy_type[]` | required, 1–3 distinct values (internship, full_time, part_time) |
 | `city` | `city` enum, null | optional (existing catalog) |
-| `about` | text, null | optional, ≤ 1000 chars |
+| `about` | text, null | optional, ≤ 2000 chars |
 | `phone` | varchar(20), null | optional; digits, spaces, `+ - ( )`, 7–20 chars |
 | `whatsapp` | varchar(20), null | optional; a phone number, same rule as `phone` (opens `https://wa.me/<digits>`) |
 | `telegram` | varchar(33), null | optional; stored without "@", 5–32 chars `[A-Za-z0-9_]` |
@@ -34,7 +38,7 @@ Check constraint: `(graduated AND study_year IS NULL) OR (NOT graduated AND stud
 | `profile_id` | FK `student_profiles.id` ON DELETE CASCADE | |
 | `position` | smallint | display order, 0-based |
 | `title` | varchar(80) | required, 2–80 |
-| `description` | varchar(300), null | optional |
+| `description` | varchar(1500), null | optional |
 | `url` | varchar(200), null | optional http(s) URL |
 
 At most 10 per profile.

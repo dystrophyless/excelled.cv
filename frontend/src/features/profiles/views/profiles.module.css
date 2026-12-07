@@ -103,13 +103,32 @@
   overflow-wrap: anywhere;
 }
 
-.about {
-  margin: 0;
+/* Short free texts (About, project descriptions): single newline = line break, blank line = paragraph, "- " lines = list */
+.prose {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+  max-width: 70ch;
   font-size: var(--text-reading);
   line-height: var(--leading-reading);
   color: var(--color-text);
-  white-space: pre-line;
   overflow-wrap: anywhere;
+}
+
+.proseParagraph {
+  margin: 0;
+}
+
+.proseList {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0 0 0 var(--space-20);
+  list-style: disc outside;
+}
+
+.about {
+  margin: 0;
 }
 
 .emptyPrompt {
@@ -271,19 +290,121 @@
   color: var(--color-ink);
 }
 
-.entryBody {
+/* Projects: a native list; tile + title on the first row, description and link under the title (under the header on phones) */
+.projects {
+  display: grid;
+  gap: var(--space-24);
   margin: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-  color: var(--color-text);
+  padding: 0;
+  list-style: none;
+}
+
+.project {
+  display: grid;
+  grid-template-columns: var(--control-md) minmax(0, 1fr);
+  column-gap: var(--space-12);
+  align-items: start;
+  min-width: 0;
+}
+
+.projectTile {
+  display: grid;
+  place-items: center;
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  width: var(--control-md);
+  height: var(--control-md);
+  border-radius: var(--radius-control);
+  background: var(--color-tray);
+  color: var(--color-muted-strong);
+}
+
+.projectTitle {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
   overflow-wrap: anywhere;
 }
 
-.entryLink {
+.projectText {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: var(--space-8);
+}
+
+.projectLink {
+  grid-column: 2;
+  grid-row: 3;
   justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  max-width: 100%;
+  margin-top: var(--space-8);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
-  overflow-wrap: anywhere;
+  color: var(--color-ink);
+}
+
+.projectText + .projectLink {
+  margin-top: var(--space-12);
+}
+
+.projectLink:hover {
+  text-decoration: none;
+}
+
+.projectLink:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.projectLinkLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+}
+
+.projectLink:hover .projectLinkLabel {
+  text-decoration-color: var(--color-ink);
+}
+
+.projectLinkIcon {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.projectLink:hover .projectLinkIcon {
+  color: var(--color-ink);
+}
+
+@media (max-width: 639.98px) {
+  .projectTile {
+    grid-row: 1;
+  }
+
+  .projectTitle {
+    align-self: center;
+  }
+
+  .projectText,
+  .projectLink {
+    grid-column: 1 / -1;
+  }
+
+  .projectLink {
+    min-height: var(--control-md);
+  }
 }
 
 /* Languages and contacts: label → value pairs */
@@ -465,18 +586,8 @@
   transition: color var(--duration-fast) ease;
 }
 
-.contactRow:hover .contactIcon,
-.contactLink:hover .contactIcon {
+.contactRow:hover .contactIcon {
   color: var(--color-ink);
-}
-
-/* the project link keeps round 14's inline look */
-.contactLink {
-  display: inline-flex;
-  justify-self: start;
-  align-items: center;
-  gap: var(--space-8);
-  max-width: 100%;
 }
 
 @media (max-width: 639.98px) {
@@ -492,9 +603,10 @@
   .contactRow > .contactIcon { grid-area: ext; }
 }
 
-/* a project link: the contact-link look at the entry's meta size */
-.contactLink.entryLink {
-  min-height: 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
+/* ── Edit forms: focus, anchor jumps and validation focus land clear of the sticky header (top) and the unsaved bar (bottom) ──
+ * The document scrolls, so the padding goes on the root while an edit form is on the page. Bar = 16 offset + 56 height + air.
+ */
+:global(html):has(.editForm) {
+  scroll-padding-top: calc(var(--header-height) + var(--space-16));
+  scroll-padding-bottom: calc(var(--space-64) + var(--space-32));
 }

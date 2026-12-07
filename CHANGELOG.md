@@ -5,6 +5,70 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-07
+
+### Fixed
+- Find skills no longer drops a random line of listed skills on CVs with more than 30 technologies, because ScaleDown caps each skill type at 30; databases and cloud/DevOps platforms are now a separate type.
+
+## [0.9.3] - 2026-12-07
+
+### Changed
+- CV upload pages are rendered in grayscale, lowering worker memory and upload size so long photo-heavy CVs no longer exceed the 25 MB cap.
+
+## [0.9.2] - 2026-12-07
+
+### Fixed
+- Profile analysis no longer sends technology names such as Chart.js, Three.js or p5.js as `[link]`: a bare token ending in `.js` is never treated as a domain.
+- ScaleDown no longer returns contact platforms (GitHub, LinkedIn, Telegram) from a CV header as skills, because they are removed before the upload.
+
+### Changed
+- "Find skills" redacts the CV before it leaves the server. Emails, phone numbers, links, domains, @handles and the student's name (also letter-spaced, plural or declined, e.g. Russian case endings) are blacked out, together with the email, phone, handles and links stored in the profile. Contact and profile links (`mailto:`, `tel:`, LinkedIn, Telegram, WhatsApp, Instagram, Facebook, VK, X/Twitter, Behance, Dribbble, Kaggle, LeetCode, Codeforces, Stack Overflow and Habr users, Medium authors, GitHub/GitLab profile pages) lose their visible label too, as do platform labels such as "GitHub | LinkedIn | Telegram" on a line that holds a contact. Repository, app and store links, technology names and ordinary words keep their text.
+- The upload is a new image-only PDF (pages rendered at about 200 dpi, annotation appearances not drawn, output capped at 25 MB): it has no text layer, links or metadata. Redaction runs in the existing isolated PDF worker. If it fails, nothing is sent and the analysis ends as `failed`; the attempt counts against the daily allowance.
+- A PDF with no text layer at all (a scan or photo) cannot be masked; it is sent as the same kind of image-only copy, with its content unchanged.
+
+## [0.9.1] - 2026-12-07
+
+### Upgrade order
+1. Create the SecureString `/novio/production/scaledown-api-key` in the AWS console.
+2. Add the `fetch-novio-scaledown-key` policy to `InstanceRole` through a change set, then install the updated scripts and run `refresh-openrouter.sh apply` on the host. Follow [deploy/README.md](deploy/README.md), section "ScaleDown key on an existing stack".
+
+### Fixed
+- CV skill search ("Find skills") no longer answers 503 `analysis_unavailable` in production: the API container now receives `SCALEDOWN_API_KEY`. `refresh-openrouter.sh apply` fetches both keys in one snapshot and one API recreate and fails before changing anything if the ScaleDown parameter is missing; `check` verifies both keys.
+
+### Changed
+- Fresh stacks take an explicit AMI ID (`Ami` is `AWS::EC2::Image::Id` with no default), so a newer AMI no longer replaces the server on its own.
+- The instance role includes `AmazonSSMManagedInstanceCore` for Session Manager access (there is no SSH).
+
+## [0.9.0] - 2026-12-06
+
+### Upgrade order
+1. Back up the database.
+2. Run `uv run python -m src.scripts.create_tables`. This discards pre-release v1 profile analyses while keeping run history and quota, and widens the analysis card-count checks and the `student_skills` position check to 0..99.
+3. Set `OPENROUTER_API_KEY` for profile analysis and wording. Production stores it in SSM at `/novio/production/openrouter-api-key`; follow the rollout, rotation and rollback steps in [deploy/README.md](deploy/README.md).
+
+### Added
+- Profile analysis page at `/app/profile/analysis` and a Profile analysis entry on My profile. It provides per-field feedback, strengths and steps that lead to Edit profile or Skills and back; students can hide a step.
+- Analysis input includes studies, fields, position types, skills, projects, languages and About. Contacts in student text, including bare domains, are masked; name, contacts, links, city and CV are never sent. Demand skill labels that look like contacts are dropped.
+- Analyses are marked out of date after profile or skill edits and can be updated manually. Limit: 5 per rolling 24 hours, counted separately from CV skills; at least 5 saved skills and 1 project are required. The page shows a checklist of missing requirements, and removing the last project hides a stored analysis until a project is added.
+- Each target field gets one assessment paragraph in new analyses; older stored analyses continue to show their shown/missing lines. Up to 10 steps can be returned; the first five are shown, with “Show {n} more” and “Show fewer” controls. A step can offer a ready rewrite, a template with blanks, or AI questions in the “Improve with AI” dialog; wording is limited to 20 calls per rolling 24 hours.
+- Empty field notes give a prompt to describe a relevant project, with a shared Edit projects action when multiple fields need feedback. Steps include evidence from the student's text, an issue, reason and action. Strengths cite evidence; old analyses still show their title and reason. AI lines slightly over their limit are shortened at a word boundary with an ellipsis; field notes match labels and keys without regard to case.
+
+### Changed
+- Profile analysis and “Improve with AI” wording use OpenRouter with `deepseek/deepseek-v4.1-flash-1017`, a pinned provider route and high reasoning effort. `OPENROUTER_API_KEY` is the provider setting; NeuralDeep settings and the ScaleDown analysis fallback are removed. ScaleDown remains responsible for CV skill extraction only.
+- Prompt and JSON schemas are bundled assets; each generated item is validated against the bundled schema. `PROFILE_ANALYSIS_PROMPT_OVERRIDE` is available for development only.
+- Skill profiles accept up to 100 skills. CV analysis has a 180-second deadline.
+- Add-text steps (prepend or append) show no quote, and results say “Add at the start/end of …” rather than “Replaces”. Evidence matching ignores whitespace differences, including PDF line breaks.
+- Stricter masking of names, phone numbers and profile handles in data sent to the provider changes the fingerprint of some profiles; their saved analyses must be re-run before “Improve with AI” works.
+- Skills save accepts optional `keep_suggestions`.
+- Skills aside is denser: no CV file line, compact waiting state, one action row and more room for suggestions.
+- The stored CV panel omits format and size; CV dialogs omit the date, and the selected file is shown by name only. On phones, CV buttons are 40 px and the shortcut reads Manage CV or Add CV. Try again restores focus and remains available offline.
+- Profile edit forms do not save on Enter when unchanged; focused fields stay clear of the sticky header and action bar. About supports 2,000 characters and project descriptions 1,500; paragraphs, line breaks and `- ` lists are shown, with project links on their own line as host and path.
+- AI response strings are length-bounded before normalization.
+
+### Fixed
+- CV skill extraction now asks the provider to return only named skills written in the CV, excluding contact links, achievements, and inferred skills.
+- CV skill extraction uses ScaleDown's current API host; the old host had become slow enough to time out.
+
 ## [0.8.0] - 2026-11-29
 
 Feature `007-cv-skills`.
@@ -181,7 +245,12 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.4...HEAD
+[0.9.4]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.3...v0.9.4
+[0.9.3]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.2...v0.9.3
+[0.9.2]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.1...v0.9.2
+[0.9.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.5.0...v0.6.0

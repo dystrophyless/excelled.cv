@@ -19,6 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
+from pydantic import SecretStr
 
 from src.catalog.enums import Degree, VacancyField
 from src.config import settings
@@ -58,7 +59,7 @@ def invented_payload() -> dict:
     return build_ai_payload(profile, projects, opportunities, scrub_skill_names=student_skills)
 
 
-async def check(*, api_key: str, transport: httpx.AsyncBaseTransport | None = None,
+async def check(*, api_key: SecretStr | str, transport: httpx.AsyncBaseTransport | None = None,
                 raw_dir: Path | None = None) -> tuple[int, str]:
     """One call, one report. Returns (exit code, report text)."""
     payload = invented_payload()

@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from src.main import app
 from src.profiles.dependencies import student_profile_id
 from src.skills.models import Skill
+from src.student_skills.analysis import _DEADLINE
 from src.student_skills.models import CvAnalysis, CvAnalysisOutcome, StudentSkillState, StudentSkillSuggestion
 from tests.cv.helpers import CV_URL, upload
 from tests.student_skills.test_pdf_check import _pdf
@@ -22,12 +23,17 @@ from tests.student_skills.test_repository import NOW, analysis
 BASE = "/api/student/skills"
 
 
+async def _unredacted(pdf, _name, _private):
+    # The fixtures' CVs are not parseable PDFs; redaction has its own tests (test_pdf_redact.py).
+    return pdf
+
+
 @pytest.fixture
 async def runner(monkeypatch):
     from src.student_skills.analysis import AnalysisService
 
     clock = SimpleNamespace(now=NOW)
-    service = AnalysisService(clock=lambda: clock.now)
+    service = AnalysisService(clock=lambda: clock.now, redactor=_unredacted)
     monkeypatch.setattr("src.student_skills.router.settings", SimpleNamespace(scaledown_api_key=SecretStr("test-key")))
     # Not monkeypatch: Starlette's State keeps values outside __dict__, so monkeypatch would delete the original.
     original = app.state.skill_analysis
@@ -124,11 +130,31 @@ async def test_pre_dispatch_removal_and_running_conflict(client, student_with_pr
     assert current["analysis"]["remaining"] == 5 and not calls
 
 
+async def test_analysis_deadline_boundary(client, student_with_profile, cv_id, runner):
+    service, clock = runner
+    gate = asyncio.Event()
+
+    async def hold(_):
+        await gate.wait()
+
+    service.checker = hold
+    response = await start(client, student_with_profile, cv_id)
+    job_id = response.json()["analysis"]["running"]["id"]
+    clock.now += timedelta(seconds=179)
+    assert (await state(client, student_with_profile))["analysis"]["running"]["id"] == job_id
+    clock.now += timedelta(seconds=1)
+    analysis_state = (await state(client, student_with_profile))["analysis"]
+    assert analysis_state["running"] is None
+    assert analysis_state["last"]["id"] == job_id and analysis_state["last"]["outcome"] == "failed"
+    gate.set()
+    await asyncio.wait_for(asyncio.gather(*service.tasks), timeout=5)
+
+
 async def test_late_result_discarded_then_row_retired(client, student_with_profile, cv_id, runner, db):
     service, clock = runner
 
     async def late(_):
-        clock.now += timedelta(seconds=60)
+        clock.now += _DEADLINE
         return found_response()
 
     service.transport = httpx.MockTransport(late)
@@ -179,7 +205,7 @@ async def test_unavailable_access_and_validation_not_cacheable(client, student_w
     (["   "], "empty", ""),
     (["x" * 41], "too_long", "x" * 41),
     (["Rust", " rust "], "duplicate", "rust"),
-    ([str(i) for i in range(31)], "too_many", None),
+    ([str(i) for i in range(101)], "malformed", None),
     (["x"] * 101, "malformed", None),
     (["x" * 201], "malformed", "x" * 201),
     ([123], "malformed", None),

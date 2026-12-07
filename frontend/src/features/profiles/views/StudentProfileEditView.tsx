@@ -11,6 +11,7 @@ import {
   AboutField, CityField, ContactFields, ErrorSummary, FormAlert, FormSkeleton, FullNameField, LanguageRows, LeaveDialog,
   LookingForFields, ProjectRows, StudyFields, UnsavedBar,
 } from "./parts";
+import styles from "./profiles.module.css";
 
 export type StudentProfileEditViewProps = {
   /** Profile + catalog query */
@@ -28,6 +29,8 @@ export type StudentProfileEditViewProps = {
   leaveOpen?: boolean;
   catalog: ProfileCatalog;
   routes: { profile: string };
+  /** The back link's label when the edit was opened from elsewhere (008: "Profile analysis"); default "Profile" */
+  backLabel?: string;
   onChange: (patch: Partial<StudentValues>) => void;
   onSave: () => void;
   onDiscard: () => void;
@@ -45,7 +48,7 @@ export type StudentProfileEditViewProps = {
 export function StudentProfileEditView(p: StudentProfileEditViewProps) {
   const header = (
     <PageHeader
-      eyebrow={<BackLink to={p.routes.profile}>Profile</BackLink>}
+      eyebrow={<BackLink to={p.routes.profile}>{p.backLabel ?? "Profile"}</BackLink>}
       title="Edit profile"
       description="Keep your studies, goals and contacts up to date."
     />
@@ -79,7 +82,7 @@ export function StudentProfileEditView(p: StudentProfileEditViewProps) {
   const invalid = studentErrorLabels(p.errors);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!p.saving) p.onSave();
+    if (p.dirty && !p.saving) p.onSave();
   };
 
   return (
@@ -90,7 +93,7 @@ export function StudentProfileEditView(p: StudentProfileEditViewProps) {
           <FormAlert alert={p.formAlert} what="your profile" onLoadLatest={p.onLoadLatest} />
           <ErrorSummary labels={invalid} />
           <Card padding="lg">
-            <form onSubmit={submit} aria-label="Edit profile" noValidate data-testid="student-profile-form">
+            <form className={styles.editForm} onSubmit={submit} aria-label="Edit profile" noValidate data-testid="student-profile-form">
               <FormSection id="about-you" title="About you" description="Your name, city and a short intro.">
                 <FullNameField {...common} />
                 <div id="city"><CityField value={p.values.city} error={p.errors?.city} cities={p.catalog.cities} onChange={(city) => p.onChange({ city })} testId="student-city" /></div>

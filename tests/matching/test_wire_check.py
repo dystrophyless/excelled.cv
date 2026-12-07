@@ -63,7 +63,7 @@ def test_refuses_production_and_empty_key(monkeypatch, capsys):
     monkeypatch.setattr(settings, 'environment', 'production')
     assert wire.main([]) == 2
     monkeypatch.setattr(settings, 'environment', 'development')
-    monkeypatch.setattr(settings, 'openrouter_api_key', '')
+    monkeypatch.setattr(settings, 'openrouter_api_key', None)
     assert wire.main([]) == 2
     assert 'Refusing' in capsys.readouterr().err
 

@@ -69,10 +69,16 @@ export const stateOf = (detail: Record<string, unknown> | undefined): SkillsStat
 
 export const getSkills = async (signal?: AbortSignal): Promise<SkillsState> => toSkillsState(await api<ApiSkillsState>(BASE, { signal }));
 
-export const saveSkills = async (body: { accountId: number; skillsVersion: number; suggestionsVersion: number; skills: string[] }): Promise<SkillsState> =>
+/** `keepSuggestions` (008): the save deletes only the waiting suggestions it saved and keeps the rest; sent only when opened from an analysis step. */
+export const saveSkills = async (
+  body: { accountId: number; skillsVersion: number; suggestionsVersion: number; skills: string[]; keepSuggestions?: boolean },
+): Promise<SkillsState> =>
   toSkillsState(await api<ApiSkillsState>(BASE, {
     method: "PUT",
-    json: { account_id: body.accountId, skills_version: body.skillsVersion, suggestions_version: body.suggestionsVersion, skills: body.skills },
+    json: {
+      account_id: body.accountId, skills_version: body.skillsVersion, suggestions_version: body.suggestionsVersion, skills: body.skills,
+      ...(body.keepSuggestions ? { keep_suggestions: true } : {}),
+    },
   }));
 
 export const dismissSuggestions = async (accountId: number, suggestionsVersion: number): Promise<SkillsState> =>

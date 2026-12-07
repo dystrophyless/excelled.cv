@@ -7,7 +7,7 @@ import { MatchesView } from "@/features/matches/views/MatchesView";
  * Split view — approved archetype (010 Matches, round 7 B). A short ranked set made for the user: a quiet index
  * (vertical tablist, MatchBars + percent first) on the left, one reading tray on the right; below 1024 the index is the
  * page and a row opens the reading content in a Modal. It renders the real MatchesView with mock data (no copies).
- * See design-system/templates.md § Split view and patterns.md § 17.
+ * See design-system/templates.md § Split view and patterns.md § 18.
  */
 
 const STATES = ["default", "loading", "empty", "error"] as const;

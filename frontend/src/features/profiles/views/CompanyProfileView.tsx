@@ -8,6 +8,7 @@ import {
   type CompanyErrors, type CompanyValues, type LoadState, type ProfileCatalog, type ProfileFormAlert,
 } from "../model";
 import { CompanyBasicsFields, CompanyDetailsFields, ErrorSummary, FormAlert, FormSkeleton, LeaveDialog, UnsavedBar } from "./parts";
+import styles from "./profiles.module.css";
 
 export type CompanyProfileViewProps = {
   /** Company profile + catalog query */
@@ -72,7 +73,7 @@ export function CompanyProfileView(p: CompanyProfileViewProps) {
   const invalid = errorFields(COMPANY_FIELDS, p.errors);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!p.saving) p.onSave();
+    if (p.dirty && !p.saving) p.onSave();
   };
 
   return (
@@ -83,7 +84,7 @@ export function CompanyProfileView(p: CompanyProfileViewProps) {
           <FormAlert alert={p.formAlert} what="your company profile" onLoadLatest={p.onLoadLatest} />
           <ErrorSummary labels={invalid.map((f) => COMPANY_FIELD_LABEL[f])} />
           <Card padding="lg">
-            <form onSubmit={submit} aria-label="Company profile" noValidate data-testid="company-profile-form">
+            <form className={styles.editForm} onSubmit={submit} aria-label="Company profile" noValidate data-testid="company-profile-form">
               <FormSection title="Company" description="Who you are. A new name shows on all your vacancies right away.">
                 <CompanyBasicsFields {...common} />
               </FormSection>

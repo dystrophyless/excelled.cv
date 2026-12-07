@@ -22,6 +22,7 @@ import { PROFILE_STATES as SKILLS_PROFILE_STATES, SKILLS_STATES, SkillsPrototype
 import {
   CATALOGUE_STATES, CataloguePrototype, DETAILS_STATES as MATCH_DETAILS_STATES, DetailsPrototype, MATCHES_STATES, MatchesPrototype,
 } from "./010-opportunity-matching";
+import { ANALYSIS_STATES, AnalysisProfilePrototype, AnalysisPrototype, PROFILE_STATES as ANALYSIS_PROFILE_STATES, REFINE_STATES, RefinePrototype } from "./008-profile-analysis";
 
 /*
  * Feature prototypes, added by the ui-designer during /speckit-design.
@@ -109,6 +110,15 @@ export const PROTOTYPES: PrototypeEntry[] = [
       catalogue: { title: "Opportunities with percents (same shell)", states: CATALOGUE_STATES, Component: CataloguePrototype },
       details: { title: "Opportunity details with match", states: MATCH_DETAILS_STATES, Component: DetailsPrototype },
       "match-details": { title: "Opportunity details opened from Matches (← Matches)", states: MATCH_DETAILS_STATES, Component: DetailsPrototype },
+    },
+  },
+  {
+    id: "008-profile-analysis",
+    title: "Profile analysis",
+    screens: {
+      profile: { title: "My profile: the analysis entry", states: ANALYSIS_PROFILE_STATES, Component: AnalysisProfilePrototype },
+      analysis: { title: "Profile analysis", states: ANALYSIS_STATES, Component: AnalysisPrototype },
+      refine: { title: "AI questions: one at a time (revision 16)", states: REFINE_STATES, Component: RefinePrototype },
     },
   },
 ];
