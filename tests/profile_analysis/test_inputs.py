@@ -25,6 +25,7 @@ PRIVATE = (
 
 @pytest.mark.parametrize(('value', 'expected'), [
     ('Python 3.13, 2025, 3.67, C#, Node.js, Vue.js, ASP.NET, socket.io', 'Python 3.13, 2025, 3.67, C#, Node.js, Vue.js, ASP.NET, socket.io'),
+    ('Chart.js, Three.js, Express.js, D3.js and p5.js. See mysite.example.com.', 'Chart.js, Three.js, Express.js, D3.js and p5.js. See [link].'),
     ('Portfolio at portfolio.example.com. Try site.example.invalid?x=1 or portfolio.example.org:8443.',
      'Portfolio at [link]. Try [link] or [link].'),
     ('socket.io/docs and example.com.cn/path', '[link] and [link]'),

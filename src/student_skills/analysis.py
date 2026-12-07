@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.cv.models import StudentCv
 from src.database import SessionMaker
+from src.profile_analysis.inputs import private_literals
+from src.profiles.models import StudentProfile
 from src.skills.models import Skill
 from src.skills.normalize import skill_key
 from src.student_skills import repository, scaledown
@@ -22,6 +24,8 @@ from src.student_skills.models import CvAnalysis, StudentSkill, StudentSkillSugg
 from src.student_skills.models import CvAnalysisOutcome as Outcome
 from src.student_skills.names import filter_suggestions, normalize
 from src.student_skills.pdf_check import check_pdf
+from src.student_skills.pdf_redact import redact_pdf
+from src.users.models import User
 
 _LOG = logging.getLogger(__name__)
 _DEADLINE = timedelta(seconds=180)
@@ -62,11 +66,13 @@ class AnalysisService:
         *,
         clock: Callable[[], datetime] = _now,
         checker: Callable[[bytes], Awaitable[Outcome | None]] = check_pdf,
+        redactor: Callable[[bytes, str | None, dict], Awaitable[bytes]] = redact_pdf,
         extractor: Callable[..., Awaitable[scaledown.ExtractionResult]] = scaledown.extract,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         self.clock = clock
         self.checker = checker
+        self.redactor = redactor
         self.extractor = extractor
         self.transport = transport
         self.capacity = 4
@@ -140,10 +146,22 @@ class AnalysisService:
         begin = monotonic()
         result = scaledown.ExtractionResult(Outcome.failed)
         try:
+            full_name, private = None, {}
             async with SessionMaker() as db:
-                pdf = await db.scalar(
-                    select(StudentCv.content).where(StudentCv.profile_id == job.profile_id, StudentCv.id == job.cv_id)
-                ) if self.clock() < job.deadline_at else None
+                row = (await db.execute(
+                    select(StudentCv.content, StudentProfile, User.email)
+                    .join(StudentProfile, StudentProfile.id == StudentCv.profile_id)
+                    .join(User, User.id == StudentProfile.user_id)
+                    .where(StudentCv.profile_id == job.profile_id, StudentCv.id == job.cv_id)
+                )).one_or_none() if self.clock() < job.deadline_at else None
+                pdf = None
+                if row is not None:
+                    pdf, profile, email = row
+                    full_name = profile.full_name
+                    private = private_literals(
+                        email=email, phone=profile.phone, whatsapp=profile.whatsapp, telegram=profile.telegram,
+                        links=(profile.linkedin_url, profile.github_url, profile.website_url),
+                    )
             if pdf is None:
                 # Claim logic distinguishes expiration, CV changes and a deleted profile.
                 await self._claim(job, can_send=False)
@@ -152,13 +170,20 @@ class AnalysisService:
             if check is not None:
                 result = scaledown.ExtractionResult(check)
             else:
+                # Fail closed: a file that could not be redacted is never sent. The attempt still takes
+                # a place in the allowance (it held a worker slot), so failing files cannot be retried endlessly.
+                upload = None
+                try:
+                    upload = await self.redactor(pdf, full_name, private)
+                except Exception as exc:
+                    _LOG.warning("CV analysis %s: redaction failed: %s", job.id, type(exc).__name__)
                 if not await self._claim(job):
                     return
                 timeout = (job.deadline_at - self.clock() - _FINISH_MARGIN).total_seconds()
-                if timeout > 0:
+                if timeout > 0 and upload is not None:
                     # HTTPX limits individual I/O operations; also bound the entire call.
                     async with asyncio.timeout(timeout):
-                        result = await self.extractor(pdf, key, timeout, transport=self.transport)
+                        result = await self.extractor(upload, key, timeout, transport=self.transport)
         except Exception as exc:
             _LOG.warning("CV analysis %s failed: %s", job.id, type(exc).__name__)
 
