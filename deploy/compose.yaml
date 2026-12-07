@@ -29,7 +29,6 @@ services:
       SECRET_KEY: ${SECRET_KEY:?}
       ENVIRONMENT: production
       FRONTEND_ORIGIN: ${NOVIO_FRONTEND_ORIGIN:?}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:?}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}
       # The image owns the endpoint order and caps; inject only the key.
