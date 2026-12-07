@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 import { toast } from "@/components/ui";
 import { useAccountId } from "@/features/auth/hooks";
 import { dropAnalysis } from "@/features/profile-analysis/api";
+import { dropOpportunities } from "@/features/opportunities/api";
 import { savedReturn, sectionOfHash, validBack } from "@/features/profile-analysis/returnTo";
 import { EMPTY_PROFILE_CATALOG, studentProfileKey, toStudentProfile, updateStudent, type ApiStudentProfile } from "./api";
 import { useEditForm, useSectionFromHash } from "./edit";
@@ -70,6 +71,7 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
       queryClient.setQueryData(studentProfileKey(accountId), saved);
       // 008: the analysis may now be out of date (or the profile incomplete): drop it, the page reads it again
       dropAnalysis(queryClient, accountId);
+      dropOpportunities(queryClient); // 010: the matches are computed from the profile
       return saved;
     },
     conflictProfile: (error) => {
@@ -77,6 +79,7 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
       if (!current) return undefined;
       const p = toStudentProfile(current);
       queryClient.setQueryData(studentProfileKey(accountId), p);
+      dropOpportunities(queryClient);
       return p;
     },
     serverErrors: studentErrorsFrom,

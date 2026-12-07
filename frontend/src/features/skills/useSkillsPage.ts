@@ -6,6 +6,7 @@ import { meKey, type Account } from "@/features/auth/api";
 import { useMe } from "@/features/auth/hooks";
 import { handleSessionError } from "@/features/cv/hooks";
 import { dropAnalysis } from "@/features/profile-analysis/api";
+import { dropOpportunities } from "@/features/opportunities/api";
 import { validBack } from "@/features/profile-analysis/returnTo";
 import { ApiError } from "@/lib/api";
 import { dismissSuggestions, saveSkills, skillsKey, startAnalysis, stateOf, type SkillsState } from "./api";
@@ -143,6 +144,7 @@ export function useSkillsPage(): SkillsViewProps {
     }
     await queryClient.cancelQueries({ queryKey: key });
     queryClient.setQueryData<SkillsState>(key, next);
+    dropOpportunities(queryClient); // 010: a saved (or conflicting, newer) skills list changes every match
     return true;
   }, [queryClient, key, accountId]);
 

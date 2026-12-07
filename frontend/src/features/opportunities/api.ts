@@ -46,6 +46,15 @@ const PATH = "/api/student/opportunities";
 export const opportunitiesKey = (query: OpportunityQuery) => ["opportunities", toSearchParams(query).toString()] as const;
 export const opportunityKey = (id: string) => ["opportunity", id] as const;
 
+/**
+ * Every match (percent, On / Not on your profile, "Why it fits") is computed from the student's profile and skills: after
+ * either is saved the cached lists and details are old. Called by every save that raises the server's profile / skills version.
+ */
+export function dropOpportunities(queryClient: { invalidateQueries: (f: { queryKey: readonly unknown[] }) => unknown }) {
+  void queryClient.invalidateQueries({ queryKey: ["opportunities"] });
+  void queryClient.invalidateQueries({ queryKey: ["opportunity"] });
+}
+
 export const toOpportunityMatch = (m: ApiMatch): OpportunityMatch => ({
   status: m.status,
   percent: m.percent,

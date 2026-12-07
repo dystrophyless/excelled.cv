@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectNoA11yViolations, trackConsoleErrors } from "./support/a11y";
 import { matchRow, matched, mockMatches, noMatches, noSkills, tenRows } from "./support/matching-api";
-import { detailFixture, mockOpportunities, mockOpportunity, signedInStudent } from "./support/opportunities-api";
+import { detailFixture, mockOpportunities, mockOpportunity, scoredMatch, signedInStudent } from "./support/opportunities-api";
+import { skillsServer } from "./support/skills-api";
 
 /*
  * Feature 010-opportunity-matching — S1 Matches (US1). The API is mocked with page.route (support/matching-api.ts);
@@ -417,5 +418,33 @@ test.describe("Matches, below 1024", () => {
     await page.getByRole("main").getByRole("link", { name: "Matches" }).click();
     await expect(page).toHaveURL(/\/app\/matches\?selected=4$/);
     await expect(row(page, 4)).toBeFocused();
+  });
+});
+
+test.describe("Match freshness after a save", () => {
+  test.skip(({ isMobile }) => isMobile, "client-side navigation is the same on mobile");
+
+  /** In-app navigation without a reload: the query cache must survive it. */
+  const goTo = (page: Page, path: string) =>
+    page.evaluate((to) => { window.history.pushState({}, "", to); window.dispatchEvent(new PopStateEvent("popstate")); }, path);
+
+  test("details opened after a skills save show the new percent, not the cached one", async ({ page }) => {
+    let percent = 73;
+    await page.route(/\/api\/student\/opportunities\/1(\?.*)?$/, (route) =>
+      route.request().method() !== "GET" ? route.fallback()
+        : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(detailFixture({ id: 1, match: scoredMatch({ percent }) })) }));
+    await skillsServer(page, { skills: ["Python"] });
+    await page.goto("/app/opportunities/1");
+    await expect(page.getByTestId("decision-panel").getByTestId("match-percent")).toHaveAttribute("data-score", "73");
+
+    await goTo(page, "/app/profile/skills");
+    await page.getByRole("combobox", { name: "Add a skill" }).fill("Rust");
+    await page.keyboard.press("Enter");
+    percent = 88; // the server now scores the opportunity higher
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByTestId("skills-bar")).toHaveCount(0);
+
+    await goTo(page, "/app/opportunities/1?from=matches");
+    await expect(page.getByTestId("decision-panel").getByTestId("match-percent")).toHaveAttribute("data-score", "88");
   });
 });

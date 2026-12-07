@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { meKey, type Account } from "@/features/auth/api";
 import { useAccountId } from "@/features/auth/hooks";
 import { dropAnalysis } from "@/features/profile-analysis/api";
+import { dropOpportunities } from "@/features/opportunities/api";
 import { ApiError } from "@/lib/api";
 import {
   companyProfileKey, createCompany, createStudent, getCompany, getStudent, profileCatalog, profileCatalogKey, studentProfileKey,
@@ -73,6 +74,7 @@ export function useUpdateStudentProfile() {
     onSuccess: (profile) => {
       queryClient.setQueryData(studentProfileKey(accountId), profile);
       dropAnalysis(queryClient, accountId); // 008: completeness may have changed
+      dropOpportunities(queryClient); // 010: the matches are computed from the profile
     },
   });
 }
