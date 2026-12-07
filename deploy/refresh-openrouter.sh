@@ -18,7 +18,7 @@ usage() {
 }
 
 compose() (
-  unset OPENROUTER_API_KEY
+  unset OPENROUTER_API_KEY SCALEDOWN_API_KEY
   set -a
   # shellcheck disable=SC1090
   source "$1"
@@ -30,11 +30,19 @@ compose() (
 )
 
 check_key() {
-  if ! compose "$env_file" "$compose_file" exec -T api python -c \
-      'import os, sys; sys.exit(0 if os.environ.get("OPENROUTER_API_KEY") else 1)' >/dev/null 2>&1; then
-    fail 'Could not confirm OPENROUTER_API_KEY in the running API container.'
-  fi
-  printf '%s\n' 'OPENROUTER_API_KEY is present in the running API container.'
+  local name
+  for name in OPENROUTER_API_KEY SCALEDOWN_API_KEY; do
+    if ! compose "$env_file" "$compose_file" exec -T api python -c \
+        'import os, sys; sys.exit(0 if os.environ.get(sys.argv[1]) else 1)' "$name" >/dev/null 2>&1; then
+      fail "Could not confirm $name in the running API container."
+    fi
+  done
+  printf '%s\n' 'OPENROUTER_API_KEY and SCALEDOWN_API_KEY are present in the running API container.'
+}
+
+fetch_key() {
+  # $1 region, $2 parameter name; prints the value only to the caller's capture.
+  aws ssm get-parameter --region "$1" --no-cli-pager --name "$2" --with-decryption     --query 'Parameter.Value' --output text 2>/dev/null
 }
 
 mode=${1:-}
@@ -71,14 +79,19 @@ next_compose=$(mktemp "$app_dir/.compose.XXXXXXXX.yaml")
 if [[ "$mode" == apply ]]; then
   install -m 0640 -- "$3" "$next_compose"
   grep -Fq 'OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}' "$next_compose" || fail 'Use the updated deployment compose file.'
-  if ! key=$(aws ssm get-parameter --region "$2" --no-cli-pager \
-      --name /novio/production/openrouter-api-key --with-decryption --query 'Parameter.Value' --output text 2>/dev/null) ||
+  grep -Fq 'SCALEDOWN_API_KEY: ${SCALEDOWN_API_KEY:-}' "$next_compose" || fail 'Use the updated deployment compose file.'
+  # Fetch both before touching anything so a missing parameter changes nothing.
+  if ! key=$(fetch_key "$2" /novio/production/openrouter-api-key) ||
       [[ ! "$key" =~ ^sk-or-v1-[a-zA-Z0-9_-]+$ ]]; then
-    fail 'Cannot load the OpenRouter SecureString; check the region, parameter and instance role.'
+    fail 'Cannot load the OpenRouter SecureString /novio/production/openrouter-api-key; check the region, parameter and instance role.'
   fi
-  awk '!/^OPENROUTER_API_KEY=/' "$env_file" > "$next_env"
-  printf 'OPENROUTER_API_KEY=%s\n' "$key" >> "$next_env"
-  unset key
+  if ! scaledown_key=$(fetch_key "$2" /novio/production/scaledown-api-key) ||
+      [[ ! "$scaledown_key" =~ ^[^[:space:]]+$ ]]; then
+    fail 'Cannot load the ScaleDown SecureString /novio/production/scaledown-api-key; check the region, parameter and instance role.'
+  fi
+  awk '!/^OPENROUTER_API_KEY=/ && !/^SCALEDOWN_API_KEY=/' "$env_file" > "$next_env"
+  printf 'OPENROUTER_API_KEY=%s\nSCALEDOWN_API_KEY=%s\n' "$key" "$scaledown_key" >> "$next_env"
+  unset key scaledown_key
 else
   snapshot=$2
   [[ "$snapshot" =~ ^/var/lib/novio/openrouter-rollback\.[a-zA-Z0-9]{8}$ ]] || fail 'Pass the snapshot path reported by apply.'
