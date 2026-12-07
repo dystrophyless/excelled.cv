@@ -40,8 +40,8 @@ async def test_ai_payload_is_allowlisted_and_scrubbed(db, make_user, make_studen
         await make_user(email="account-only@fictional.example"),
         full_name="Élina Vóss",
         university="Orbit University elina@fictional.example",
-        major="VOSS Robotics",
-        about="Built simulators. Elina: +7 (700) 123-45-67 @orbit_handle https://github.com/orbit-example",
+        major="VÓSS Robotics",
+        about="Built simulators. Élina: +7 (700) 123-45-67 @orbit_handle https://github.com/orbit-example",
         phone="+17005550123",
         telegram="@profile_only",
         github_url="https://example.org/profile-only",
@@ -51,7 +51,7 @@ async def test_ai_payload_is_allowlisted_and_scrubbed(db, make_user, make_studen
     skill = "Python @orbit_handle"
     cv = b"CV_ONLY_MARKER"
     db.add_all([
-        StudentProject(profile_id=profile.id, position=0, title="Elina's Orbit API",
+        StudentProject(profile_id=profile.id, position=0, title="Élina's Orbit API",
                        description="Uses Python; orbit.fictional.example/docs", url="https://example.org/project-only"),
         StudentLanguage(profile_id=profile.id, position=0, language="English Voss", level=LanguageLevel.fluent),
         StudentSkill(profile_id=profile.id, key=skill_key(skill), name=skill, position=0),
@@ -61,21 +61,21 @@ async def test_ai_payload_is_allowlisted_and_scrubbed(db, make_user, make_studen
     await db.commit()
 
     opportunities = [AiOpportunity(
-        id=12, skill_names=("Python", "Voss SQL", "Redis @orbit_handle"),
-        description="Call ELINA at +7 (700) 123-45-67. " + "x" * 4900 + " Task: test billing endpoints.",
+        id=12,
+        description="Call ÉLINA at +7 (700) 123-45-67. " + "x" * 4900 + " Task: test billing endpoints.",
     )]
     body = await build_ai_input(db, profile.id, opportunities)
     assert body == await build_ai_input(db, profile.id, opportunities)
     assert body["student"] == {"records": [
-        {"source_id": "s1", "kind": "about", "about": "Built simulators. [removed]: [removed] [removed] [removed]"},
-        {"source_id": "s2", "kind": "project", "title": "[removed]'s Orbit API", "description": "Uses Python; [removed]"},
-        {"source_id": "s3", "kind": "education", "degree": "Bachelor's", "university": "Orbit University [removed]",
-         "major": "[removed] Robotics", "study_year": 3, "graduated": False},
+        {"source_id": "s1", "kind": "about", "about": "Built simulators. [redacted]: [phone] [link] [link]"},
+        {"source_id": "s2", "kind": "project", "title": "[redacted]'s Orbit API", "description": "Uses Python; [link]"},
+        {"source_id": "s3", "kind": "education", "degree": "Bachelor's", "university": "Orbit University [email]",
+         "major": "[redacted] Robotics", "study_year": 3, "graduated": False},
     ]}
     assert body["opportunities"] == [{
         "id": 12, "records": [
             {"source_id": "o12.d", "kind": "description",
-             "description": "Call [removed] at [removed]. " + "x" * 4900 + " Task: test billing endpoints."},
+             "description": "Call [redacted] at [phone]. " + "x" * 4900 + " Task: test billing endpoints."},
         ],
     }]
     serialized = json.dumps(body, ensure_ascii=False).casefold()

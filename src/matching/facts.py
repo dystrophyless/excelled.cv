@@ -1,5 +1,6 @@
 """Scoped match facts and the allowlist for the AI request (FR-015, research R10)."""
 
+import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -7,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalog.enums import LABELS, VacancyField
-from src.matching.scrub import scrub
+from src.profile_analysis.inputs import masker, row_private_values
 
 
 @dataclass(frozen=True)
@@ -53,57 +54,49 @@ async def load_student_facts(db: AsyncSession, profile_id: int) -> StudentFacts 
 class AiOpportunity:
     id: int
     description: str
-    skill_names: tuple[str, ...] = ()  # Local scrubber vocabulary only.
 
 
-async def build_ai_input(
-    db: AsyncSession, profile_id: int, opportunities: Iterable[AiOpportunity], *,
-    catalogue_skill_names: Iterable[str] | None = None,
-) -> dict | None:
+async def build_ai_input(db: AsyncSession, profile_id: int, opportunities: Iterable[AiOpportunity]) -> dict | None:
     """Build the request body in the caller's transaction; None if the profile is gone.
 
-    The reason worker must call this in the same repeatable-read snapshot as its marker checks.
+    The reason worker must call this in the same repeatable-read snapshot as its marker checks. The text is
+    masked with the profile analysis masking, from the same stored private values (research R3).
     """
+    from src.cv.models import StudentCv
     from src.profiles.models import StudentProfile, StudentProject
-    from src.skills.models import Skill
-    from src.student_skills.models import StudentSkill
+    from src.users.models import User
 
+    p = StudentProfile
     profile = (await db.execute(
         select(
-            StudentProfile.full_name, StudentProfile.degree, StudentProfile.university, StudentProfile.major,
-            StudentProfile.study_year, StudentProfile.graduated, StudentProfile.about,
-        ).where(StudentProfile.id == profile_id)
+            p.full_name, p.degree, p.university, p.major, p.study_year, p.graduated, p.about,
+            p.city, p.phone, p.whatsapp, p.telegram, p.linkedin_url, p.github_url, p.website_url,
+            select(User.email).where(User.id == p.user_id).scalar_subquery().label("email"),
+            select(StudentCv.file_name).where(StudentCv.profile_id == p.id).scalar_subquery().label("cv_name"),
+        ).where(p.id == profile_id)
     )).one_or_none()
     if profile is None:
         return None
-    skill_names = await db.scalars(select(StudentSkill.name).where(StudentSkill.profile_id == profile_id))
     projects = (await db.execute(
         select(StudentProject.title, StudentProject.description)
         .where(StudentProject.profile_id == profile_id)
         .order_by(StudentProject.position)
     )).all()
-    if catalogue_skill_names is None:
-        catalogue_skill_names = await db.scalars(select(Skill.name))
-    return build_ai_payload(profile, projects, opportunities, scrub_skill_names=(*catalogue_skill_names, *skill_names))
+    opportunities = tuple(opportunities)
+    # Masking is CPU work on up to 10 descriptions of 5000 characters: keep the event loop free.
+    return await asyncio.to_thread(
+        build_ai_payload, profile, projects, opportunities, private=row_private_values(profile),
+    )
 
 
-def build_ai_payload(
-    profile, projects, opportunities: Iterable[AiOpportunity], *,
-    scrub_skill_names: Iterable[str] = (),
-) -> dict:
+def build_ai_payload(profile, projects, opportunities: Iterable[AiOpportunity], *, private=None) -> dict:
     """Build the allowlisted request from ordered snapshot rows (or invented wire-check data).
 
     Source IDs are local to the request and deterministic for the same facts. Only the references,
     not the keys used to join them, leave the server.
     """
+    clean = masker(profile.full_name, private)
     opportunities = tuple(opportunities)
-    skill_names = {name.casefold() for name in scrub_skill_names}
-    for item in opportunities:
-        skill_names.update(name.casefold() for name in item.skill_names)
-
-    def clean(text: str) -> str:
-        return scrub(text, profile.full_name, skill_names=skill_names)
-
     student_records = []
 
     def student_record(kind: str, **facts) -> None:

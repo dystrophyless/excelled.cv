@@ -21,7 +21,7 @@ async def test_one_call_and_full_report():
         calls.append(json.loads(request.content))
         bridge = {
             'reason': 'Your Library API project relates to building small internal APIs.',
-            'evidence': {'student': {'source_id': 's2', 'field': 'title', 'quote': 'Library API'},
+            'evidence': {'student': {'source_id': 's2', 'field': 'description', 'quote': 'A REST service in FastAPI'},
                          'opportunity': {'source_id': 'o1.d', 'field': 'description', 'quote': 'small internal APIs'}},
         }
         reasons = [
@@ -43,7 +43,7 @@ async def test_one_call_and_full_report():
                      'Opportunity 1: grounding ready', 'Opportunity 2: grounding unavailable',
                      'Opportunity 3: grounding none',
                      'Student 01 (total): 2 bridges, 1 null, bridge share 66.7%; 1 ready, 1 unavailable, 0 failed',
-                     "evidence: {'student': {'source_id': 's2', 'field': 'title', 'quote': 'Library API'}", "evidence: None"):
+                     "evidence: {'student': {'source_id': 's2', 'field': 'description', 'quote': 'A REST service in FastAPI'}", "evidence: None"):
         assert expected in report
 
 

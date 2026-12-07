@@ -13,7 +13,6 @@ import json
 import selectors
 import sys
 from html import escape
-from itertools import chain
 from pathlib import Path
 from statistics import median
 from types import SimpleNamespace
@@ -39,7 +38,7 @@ class _RoundSettings(BaseSettings):
     openrouter_api_key: SecretStr = SecretStr("")
 
 
-def _round_input(student: Student, catalogue: list[str]) -> tuple[dict, list[dict]]:
+def _round_input(student: Student) -> tuple[dict, list[dict]]:
     ids = {opp.key: index for index, opp in enumerate(OPPS, start=1)}
     opportunities, pairs = [], []
     for percent, opp in shown_matches(student)[:MAX_MATCHES]:
@@ -51,7 +50,7 @@ def _round_input(student: Student, catalogue: list[str]) -> tuple[dict, list[dic
         full_name=student.name, degree=student.degree, university=student.university, major=student.major,
         study_year=student.year, graduated=student.year is None, about=student.about,
     )
-    payload = build_ai_payload(profile, list(student.projects), opportunities, scrub_skill_names=catalogue)
+    payload = build_ai_payload(profile, list(student.projects), opportunities)
     return payload, pairs
 
 
@@ -119,13 +118,11 @@ async def run_round(
     if not api_key.strip():
         raise RoundRefused("Refusing to run: OPENROUTER_API_KEY is empty.")
 
-    skill_groups = chain((opp.required + opp.nice for opp in OPPS), (student.skills for student in LIVE_STUDENTS))
-    catalogue = list(dict.fromkeys(chain.from_iterable(skill_groups)))
     assets = CompletionAssets.load()
     client = None if dry_run else OpenRouterClient(api_key=api_key, transport=transport, keep_raw=True, assets=assets)
     students, calls = [], 0
     for student_id in (_STUDENTS if student_ids is None else dict.fromkeys(student_ids)):
-        payload, pairs = _round_input(_STUDENTS[student_id], catalogue)
+        payload, pairs = _round_input(_STUDENTS[student_id])
         folder = out / student_id
         folder.mkdir(parents=True, exist_ok=True)
         _write_json(folder / "request.json", assets.build_request(payload))

@@ -31,6 +31,9 @@ _FREE_TEXT = {
 
 _STRUCTURED = {"education": {"degree", "study_year", "graduated"}}
 _STUDENT_KINDS = {"about", "project", "education"}
+# What the masking puts in place of private text (src/profile_analysis/inputs.py). A reason cannot repeat it.
+_MASK_TOKENS = ("[link]", "[phone]", "[email]", "[redacted]")
+_MIN_QUOTE_WORDS, _MIN_QUOTE_CHARS = 3, 12
 
 
 def _normal(text: str) -> str:
@@ -54,6 +57,8 @@ def _resolves(support: Any, sources: dict[str, dict], allowed_kinds: set[str]) -
         quote = support.get("quote")
         if not isinstance(quote, str) or not (span := _normal(quote)) or span not in _normal(value):
             return False
+        if len(span.split()) < _MIN_QUOTE_WORDS and len(span) < _MIN_QUOTE_CHARS:
+            return False
     elif field not in _STRUCTURED.get(record["kind"], ()) or "quote" in support or (isinstance(value, str) and not value.strip()):
         return False
     return True
@@ -63,6 +68,8 @@ def _sentence(reason: Any) -> bool:
     if not isinstance(reason, str) or len(reason) > 200 or '\n' in reason or '\r' in reason:
         return False
     text = reason.strip()
+    if any(token in text.casefold() for token in _MASK_TOKENS):
+        return False
     # A stop is terminal or followed by whitespace plus a capital; Node.js and e.g. are not split internally.
     return bool(text.rstrip('.!?').rstrip()) and not any(
         char in '.!?' and text[index + 1].isspace() and text[index + 1:].lstrip()[:1].isupper()

@@ -25,7 +25,6 @@ from src.matching.repository import MatchMarkers, MatchesSnapshot, current_reaso
 from src.opportunities.read_model import active
 from src.profiles.models import StudentProfile
 from src.vacancies.models import Vacancy
-from src.vacancies.repository import load_skill_rows
 from src.vacancies.rules import accepting_applications
 
 _LOG = logging.getLogger(__name__)
@@ -279,11 +278,8 @@ class ReasonService:
                     and markers == _markers(student, vacancies.get(vacancy_id))]
             payload = None
             if send:
-                skill_rows = await load_skill_rows(db, send)
-                items = [AiOpportunity(
-                    id=vacancy.id, skill_names=tuple(name for _, name, _ in skill_rows.get(vacancy.id, ())),
-                    description=vacancy.description,
-                ) for vacancy in (vacancies[vacancy_id] for vacancy_id in send)]
+                items = [AiOpportunity(id=vacancy.id, description=vacancy.description)
+                         for vacancy in (vacancies[vacancy_id] for vacancy_id in send)]
                 payload = await build_ai_input(db, job.profile_id, items)
 
             now = self.clock()

@@ -28,7 +28,9 @@ from src.users.router import router as users_router
 from src.vacancies.router import router as vacancies_router
 
 STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-PRIVATE_BASES = ("/api/student/skills", "/api/student/profile-analysis")
+PRIVATE_BASES = (
+    "/api/student/skills", "/api/student/profile-analysis", "/api/student/matches", "/api/student/opportunities",
+)
 
 
 @asynccontextmanager

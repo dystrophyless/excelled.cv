@@ -55,8 +55,8 @@ def invented_payload() -> dict:
             + [(skill_key(name), name, "nice") for name in nice], field,
         )
         assert result is not None and result.percent >= MIN_PERCENT and (result.required.have or result.nice.have)
-        opportunities.append(AiOpportunity(identifier, description, tuple(required + nice)))
-    return build_ai_payload(profile, projects, opportunities, scrub_skill_names=student_skills)
+        opportunities.append(AiOpportunity(identifier, description))
+    return build_ai_payload(profile, projects, opportunities)
 
 
 async def check(*, api_key: SecretStr | str, transport: httpx.AsyncBaseTransport | None = None,

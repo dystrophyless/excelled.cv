@@ -10,7 +10,7 @@ from sqlalchemy import text
 from src.catalog.enums import City, Degree, LanguageLevel, VacancyField, VacancyType
 from src.cv.models import CvFormat, StudentCv
 from src.profile_analysis.openrouter import _REQUEST_LIMIT, prepare_request
-from src.profile_analysis.inputs import analysis_request, build_inputs, compact_json, mask_contacts, read_inputs
+from src.profile_analysis.inputs import analysis_request, build_inputs, compact_json, mask_contacts, masker, read_inputs, row_private_values
 from src.profiles.models import StudentLanguage, StudentProject
 from src.student_skills.models import StudentSkill
 from src.student_skills.names import skill_key
@@ -38,6 +38,31 @@ PRIVATE = (
 ])
 def test_mask_contacts(value, expected):
     assert mask_contacts(value) == expected
+
+
+class _Row:
+    city = None
+    email = phone = whatsapp = telegram = linkedin_url = github_url = website_url = None
+
+    def __init__(self, cv_name):
+        self.cv_name = cv_name
+
+
+@pytest.mark.parametrize(('cv_name', 'text'), [
+    ('private-cv-file.pdf', 'See private-cv-file, private_cv_file and Private CV File.'),
+    ('resume-nari.pdf', 'Attached resume-nari here.'),
+])
+def test_cv_file_stem_is_masked_in_text(cv_name, text):
+    masked = masker(None, row_private_values(_Row(cv_name)))(text)
+    assert 'private' not in masked.casefold() and 'nari' not in masked
+    assert '[redacted]' in masked
+
+
+@pytest.mark.parametrize(('cv_name', 'text'), [
+    ('CV.pdf', 'My CV and cv list'), ('resume.pdf', 'Updated resume for 2025'),
+])
+def test_generic_cv_file_stem_does_not_mask_the_word(cv_name, text):
+    assert masker(None, row_private_values(_Row(cv_name)))(text) == text
 
 
 @pytest.mark.parametrize('fill', ['a', '界', '🚀', '\x01'])

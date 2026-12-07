@@ -100,3 +100,23 @@ def test_explicit_null_is_terminal_but_missing_item_is_not():
     assert outcomes[1].status == "none"
     assert outcomes[1].reason is None and outcomes[1].evidence is None
     assert outcomes[2].status == "failed"
+
+
+@pytest.mark.parametrize("reason", [
+    "Your work at [link] relates to building garden tools.", "Call [PHONE] about garden tools.",
+    "Mail [email] about garden tools.", "[redacted] built garden tools.",
+])
+def test_reason_cannot_contain_a_mask_token(reason):
+    assert judge(reason=reason).status == "unavailable"
+
+
+@pytest.mark.parametrize("quote", ["Garden", "Garden Tool", "a b", "React"])
+def test_quote_must_be_meaningful(quote):
+    evidence = EVIDENCE | {"student": {"source_id": "s2", "field": "description", "quote": quote}}
+    assert judge(evidence=evidence).status == "unavailable"
+
+
+@pytest.mark.parametrize("quote", ["Garden Tool React", "tool react prototype", "Garden Tool React prototype"])
+def test_quote_of_three_words_or_twelve_characters_is_enough(quote):
+    evidence = EVIDENCE | {"student": {"source_id": "s2", "field": "description", "quote": quote}}
+    assert judge(evidence=evidence).status == "ready"
