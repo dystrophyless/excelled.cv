@@ -182,3 +182,4 @@ are logged by type only. No automatic retry: a retry is the student's decision.
 - **Grayscale (2026-12-07, 0.9.3)**: pages are rendered as 8-bit grayscale. Ten full-page photos in colour peaked at
   305 MB and produced 25.7 MB (over the cap, so the run failed); in grayscale 147 MB and 8.7 MB. Colour is not needed
   for skill extraction; ScaleDown recall on real CVs was unchanged.
+- **Skill types (2026-12-07, 0.9.4)**: ScaleDown caps each entity type at 30 results (`top_n` and `threshold` do not lift it). On a strong CV the single broad `technology` type hit exactly 30 on every call and randomly dropped a whole skills line (Databases or DevOps). The schema now has five types: `technology` (languages, frameworks, libraries) and `infrastructure` (databases, cloud, DevOps platforms), plus `tool`, `method`, `soft_skill`. No type reaches the cap and results are stable run to run.

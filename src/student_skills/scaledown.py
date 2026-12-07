@@ -36,8 +36,11 @@ class ExtractionResult:
 async def extract(pdf: bytes, key: SecretStr | None, timeout: float, *, transport: httpx.AsyncBaseTransport | None = None) -> ExtractionResult:
     if key is None or not key.get_secret_value():
         return ExtractionResult(Outcome.unavailable)
+    # ScaleDown returns at most 30 results per entity type. A single broad "technology" type hit that cap on strong
+    # CVs and randomly dropped a whole skills line, so databases and cloud/DevOps platforms are a separate type.
     properties = {name: {'type': 'string', 'description': f'{description} {_SKILL_RULES}'} for name, description in (
-        ('technology', 'A named technology the person lists or uses, e.g. Python or PostgreSQL.'),
+        ('technology', 'A named programming language, framework or library the person lists or uses, e.g. Python or React.'),
+        ('infrastructure', 'A named database, cloud, DevOps or infrastructure platform or service the person lists or uses, e.g. PostgreSQL or AWS.'),
         ('tool', 'A named tool the person lists or uses, e.g. Docker or GitHub Actions.'),
         ('method', 'A named method or practice the person lists or uses, e.g. Scrum or unit testing.'),
         ('soft_skill', 'A named soft skill the person lists or demonstrates, e.g. teamwork.'),

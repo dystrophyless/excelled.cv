@@ -1,6 +1,6 @@
 [project]
 name = "novio"
-version = "0.9.3"
+version = "0.9.4"
 description = "Career platform that matches students' skills with internships and junior jobs."
 readme = "README.md"
 requires-python = ">=3.13"
