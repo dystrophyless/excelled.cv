@@ -154,9 +154,18 @@ function ContactGlyph({ id }: { id: keyof StudentContacts }) {
  * cue. The whole row is the link (hover fill, kit focus ring). Phone → tel: (same tab); WhatsApp → wa.me, Telegram →
  * t.me, LinkedIn / GitHub / website open in a new tab with a screen-reader cue. Below 640 the label sits above the value.
  */
-export function ContactList({ profile: pr }: { profile: StudentProfile }) {
+export function ContactList({ profile: pr, email }: { profile: StudentProfile; /** 011: the candidate's sign-in email, the first row */ email?: string }) {
   return (
     <ul className={styles.contacts} data-testid="profile-contacts">
+      {email && (
+        <li className={styles.contactItem}>
+          <a className={styles.contactRow} href={`mailto:${email}`} data-testid="contact-email">
+            <span className={styles.contactGlyph} aria-hidden="true"><Icon name="email" size={20} className={styles.contactLucide} /></span>
+            <span className={styles.contactLabel}>Email<span className="sr-only">: </span></span>
+            <span className={styles.contactValue}>{email}</span>
+          </a>
+        </li>
+      )}
       {contactRows(pr.contacts).map((c) => {
         const external = c.id !== "phone";
         return (
@@ -217,13 +226,19 @@ export const optionalItems = (pr: StudentProfile) => [
  * missing = "Add" → its Edit profile section) while anything is missing. A finished profile shows no completeness
  * block at all (FR-006a). The CV block (006) sits below it.
  */
-export function ProfileChecklist({ profile, editTo, cv }: ProfileBlockProps & { cv: ReactNode }) {
+export function ProfileChecklist({ profile, editTo, cv, visibility }: ProfileBlockProps & { cv: ReactNode; visibility?: ReactNode }) {
   const navigate = useNavigate();
   const items = optionalItems(profile);
   const done = items.filter((i) => i.done).length;
   const complete = done === items.length;
   return (
     <Stack gap={16} data-testid="profile-checklist">
+      {visibility && (
+        <>
+          {visibility}
+          <div className={styles.divider} />
+        </>
+      )}
       {!complete && (
         <>
           <Stack gap={8} data-testid="profile-completeness">
@@ -260,6 +275,47 @@ export function ProfileChecklist({ profile, editTo, cv }: ProfileBlockProps & { 
 /** The privacy line on the owner panel header. */
 export function PrivateNote() {
   return <span className={styles.trayLabel}><Icon name="lock" size={14} />Only you can see your profile for now</span>;
+}
+
+/** 011: the owner's visibility setting. One action, saved at once; the header label and the button always agree. */
+export type VisibilityProps = {
+  visible: boolean;
+  /** the save is running */
+  busy?: boolean;
+  onChange: (visible: boolean) => void;
+};
+
+/** The owner panel's header: what employers can do with the profile right now (replaces "Only you can see your profile"). */
+export function VisibilityStatus({ visible }: { visible: boolean }) {
+  return (
+    <span className={styles.trayLabel} data-testid="visibility-status" data-visible={visible}>
+      <Icon name={visible ? "show" : "hide"} size={14} />
+      {visible ? "Visible to employers" : "Hidden from employers"}
+    </span>
+  );
+}
+
+/** What employers see, and the one button that changes it. */
+export function VisibilityBlock({ visible, busy, onChange }: VisibilityProps) {
+  return (
+    <div className={styles.visibility} data-testid="visibility-block">
+      <p className={styles.visibilityText}>
+        {visible
+          ? "Employers whose open vacancies you match see your profile, contacts, sign-in email and CV."
+          : "Employers can't see your profile, contacts, email or CV. Your matches stay the same."}
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        icon={<Icon name={visible ? "hide" : "show"} />}
+        loading={busy}
+        onClick={() => !busy && onChange(!visible)}
+        data-testid="visibility-toggle"
+      >
+        {visible ? "Hide from employers" : "Show to employers"}
+      </Button>
+    </div>
+  );
 }
 
 export function LinesSkeleton({ lines = 3 }: { lines?: number }) {

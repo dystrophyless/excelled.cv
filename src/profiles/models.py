@@ -74,6 +74,10 @@ class StudentProfile(_Timestamps, Base):
     city: Mapped[City | None] = mapped_column(city_enum, nullable=True)
     about: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    visible_to_employers: Mapped[bool] = mapped_column(nullable=False, server_default=text("true"))
+    visibility_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    visibility_told_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     whatsapp: Mapped[str | None] = mapped_column(String(20), nullable=True)
     telegram: Mapped[str | None] = mapped_column(String(33), nullable=True)

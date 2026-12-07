@@ -1,16 +1,19 @@
 import asyncio
+import logging
+import re
 import sys
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.concurrency import asynccontextmanager
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from src.auth.router import router as auth_router
+from src.candidates.router import router as candidates_router
 from src.catalog.router import router as catalog_router
 from src.config import settings
 from src.cv.router import router as cv_router
@@ -30,11 +33,29 @@ from src.vacancies.router import router as vacancies_router
 STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 PRIVATE_BASES = (
     "/api/student/skills", "/api/student/profile-analysis", "/api/student/matches", "/api/student/opportunities",
+    "/api/student/profile/visibility",
 )
+
+CANDIDATES_PATH = re.compile(r"/api/company/vacancies/[^/]+/candidates(?:/|$)")
+
+
+class _CandidatesAccessLogFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        # Uvicorn supplies (client, method, path with query, HTTP version, status).
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            path, separator, _ = args[2].partition("?")
+            if separator and CANDIDATES_PATH.match(unquote(path)):
+                record.args = (*args[:2], path, *args[3:])
+        return True
+
+
+_candidates_access_log_filter = _CandidatesAccessLogFilter()
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    logging.getLogger("uvicorn.access").addFilter(_candidates_access_log_filter)
     try:
         yield
     finally:
@@ -55,7 +76,9 @@ app.state.profile_analysis = ProfileAnalysisService()
 
 
 def _is_private(path: str) -> bool:
-    return any(path == base or path.startswith(base + "/") for base in PRIVATE_BASES)
+    return bool(CANDIDATES_PATH.match(path)) or any(
+        path == base or path.startswith(base + "/") for base in PRIVATE_BASES
+    )
 
 
 @app.exception_handler(Exception)
@@ -123,6 +146,7 @@ app.include_router(
 app.include_router(catalog_router, prefix="/api", tags=["catalog"])
 app.include_router(skills_router, prefix="/api", tags=["skills"])
 app.include_router(vacancies_router, prefix="/api", tags=["vacancies"])
+app.include_router(candidates_router, prefix="/api", tags=["candidates"])
 app.include_router(profiles_router, prefix="/api", tags=["profiles"])
 app.include_router(opportunities_router, prefix="/api", tags=["opportunities"])
 app.include_router(matching_router, prefix="/api", tags=["matching"])

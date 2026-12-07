@@ -121,6 +121,11 @@ export type StudentProfile = {
   version: number;
   /** ISO date-time (UTC) */
   updatedAt: string;
+  /** 011: employers whose open vacancies match may see the profile. Absent = visible (the views of other features build profiles without it). */
+  visibleToEmployers?: boolean;
+  visibilityChangedAt?: string | null;
+  /** 011: the one-time notice has not been answered yet */
+  visibilityNotice?: boolean;
 };
 
 export const STUDENT_FIELD_LABEL: Record<StudentField, string> = {

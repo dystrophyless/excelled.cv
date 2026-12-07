@@ -99,8 +99,36 @@ export async function apiBlob(path: string, options: RequestOptions = {}): Promi
   const res = await send(path, options, "*/*");
   try {
     return await res.blob();
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
     // the connection broke while the body was arriving
+    throw new ApiError({ status: 0, code: "network", message: "Can't reach Novio. Check your connection." });
+  }
+}
+
+/** The file name a `Content-Disposition` header carries (`filename*=UTF-8''…` first, then `filename="…"`), or null. */
+export function fileNameFrom(header: string | null): string | null {
+  if (!header) return null;
+  const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/.exec(header);
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim());
+    } catch {
+      /* fall through to the plain form */
+    }
+  }
+  const plain = /filename\s*=\s*"?([^";]+)"?/.exec(header);
+  return plain ? plain[1].trim() : null;
+}
+
+/** Like `apiBlob`, with the file name the server chose (null when it sent none). */
+export async function apiFile(path: string, options: RequestOptions = {}): Promise<{ blob: Blob; fileName: string | null }> {
+  const res = await send(path, options, "*/*");
+  const fileName = fileNameFrom(res.headers.get("Content-Disposition"));
+  try {
+    return { blob: await res.blob(), fileName };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError({ status: 0, code: "network", message: "Can't reach Novio. Check your connection." });
   }
 }

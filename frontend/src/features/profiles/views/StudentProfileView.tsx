@@ -12,7 +12,7 @@ import { useCompact } from "@/features/skills/views/parts";
 import { formatDate, optionLabel, studyHeadline, type LoadState, type ProfileCatalog, type StudentProfile } from "../model";
 import {
   AboutBlock, ContactList, EducationEntry, LanguageList, LinesSkeleton, LookingForEntry, PrivateNote, ProfileChecklist, ProjectList,
-  hasContacts,
+  VisibilityBlock, VisibilityStatus, hasContacts, type VisibilityProps,
 } from "./profile-parts";
 import styles from "./profiles.module.css";
 
@@ -31,6 +31,8 @@ export type StudentProfileViewProps = {
   skills: ProfileSkillsProps;
   /** 008: the way to the profile analysis (owner only): a header button on desktop, a text link under the title below 1024 */
   analysis?: AnalysisLinkProps;
+  /** 011: "Visible to employers" in the owner panel (header status + one button). Without it the panel keeps the old private note. */
+  visibility?: VisibilityProps;
 };
 
 /** The line under the name: "{Major} · {Degree}, {n} year" + the student's city. University and GPA live in Education. */
@@ -105,10 +107,10 @@ export function StudentProfileView(p: StudentProfileViewProps) {
                 <Tray
                   data-testid="owner-panel"
                   aria-busy={loading || undefined}
-                  header={<PrivateNote />}
+                  header={loading ? <Skeleton width={180} height={14} /> : p.visibility ? <VisibilityStatus visible={p.visibility.visible} /> : <PrivateNote />}
                   footer={loading || !pr ? <Skeleton width={140} height={12} /> : <span>Profile updated {formatDate(pr.updatedAt)}</span>}
                 >
-                  {loading || !pr ? <LinesSkeleton lines={4} /> : <ProfileChecklist profile={pr} editTo={p.routes.edit} cv={<CvBlock {...p.cv} />} />}
+                  {loading || !pr ? <LinesSkeleton lines={4} /> : <ProfileChecklist profile={pr} editTo={p.routes.edit} cv={<CvBlock {...p.cv} />} visibility={p.visibility && <VisibilityBlock {...p.visibility} />} />}
                 </Tray>
               }
               main={

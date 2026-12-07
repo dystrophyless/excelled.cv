@@ -35,7 +35,7 @@ One account has one role, chosen at sign-up. Employers belong to a company (seve
 | `/app` | Home (hidden until real; redirects to `/app/opportunities`) | Dashboard |
 | `/app/applications` | My applications by status (hidden until real; redirects to Opportunities) | Tracker |
 | `/app/saved` | Saved opportunities (hidden until real; redirects to Opportunities) | Browse |
-| `/app/profile` | My profile as employers see it + owner-only CV block (upload, replace, download, remove); employers cannot see the CV | Detail |
+| `/app/profile` | My profile as employers see it + “Visible to employers” block (hide / show), one-time notice for students from before 011, and owner-only CV block (upload, replace, download, remove); employers cannot see the CV except through a matching vacancy while visible | Detail |
 | `/app/profile/edit` | Edit profile: about, education, projects, experience, languages (the CV is managed on `/app/profile`, skills on `/app/profile/skills`; neither is edited here); accepts `?back=` only for `/app/profile/analysis` | Form |
 | `/app/profile/skills` | Skills: analyse the stored PDF CV, review and save suggestions, add and remove skills by hand; accepts `?back=` only for `/app/profile/analysis` and `?add=` to seed a skill | Detail (own profile) |
 | `/app/profile/analysis` | Profile analysis: AI feedback by field, "Start here" + next steps with deep links, what already works; started and updated by the student; reached from the "Profile analysis" header button on My profile (text link under the title on phones); guarded by the student profile; first entry uses `?start=1` with router state; the page uses `?step=&made=` for round trips | Detail (own profile), one column |
@@ -52,7 +52,8 @@ Old addresses `/app/vacancies` and `/app/vacancies/:id` redirect to `/app/opport
 | `/company/vacancies/new` | Post a vacancy: basics → skills (Required / Nice to have) → details → preview | Wizard |
 | `/company/vacancies/:id/edit` | Edit vacancy | Form |
 | `/company/vacancies/:id` | Applicants pipeline for one vacancy (New → Shortlisted → Interview → Offer → Hired / Rejected) | Tracker |
-| `/company/candidates/:id` | Candidate profile + match breakdown against the vacancy + status actions | Detail |
+| `/company/vacancies/:id/candidates` | Students who match one open vacancy, ranked by candidate match, 20 at a time | Browse (results-only variant) |
+| `/company/vacancies/:id/candidates/:profileId` | Full profile, match for that vacancy, contacts with sign-in email, Download CV; no status actions | Detail (employer) |
 | `/company/profile` | Company profile edit (logo, about, links, locations) | Form |
 | `/company/settings` | Account, team (later), notifications | Settings |
 
@@ -91,7 +92,8 @@ Every vacancy has one status. HR changes it from the vacancy's "⋯" menu (in `/
 1. **Student sign-up:** `/sign-up` (first step: choose Student, before the account is created) → `/sign-up/verify` → `/onboarding` (4 steps) → `/app/opportunities`.
 2. **Apply (later feature):** `/app/opportunities` → card → `/app/opportunities/:id` (match breakdown) → Apply (modal: CV + optional note) → toast + status "Applied" in `/app/applications`.
 3. **Employer sign-up:** `/sign-up` (first step: choose Employer) → verify → `/company/onboarding` → `/company/vacancies/new`.
-4. **Review applicants:** `/company/vacancies/:id` → candidate card (match %) → `/company/candidates/:id` → Shortlist / Invite to interview / Reject.
+4. **Review applicants (later feature, see specs/backlog.md):** `/company/vacancies/:id` → candidate card (match %) → `/company/candidates/:id` → Shortlist / Invite to interview / Reject.
+5. **Recommended candidates (011):** `/company/vacancies/:id` → Candidates section (top three, below Applicants) → “See all N” → `/company/vacancies/:id/candidates` → row → `/company/vacancies/:id/candidates/:profileId` → contacts / Download CV.
 
 ## Matching vocabulary (shared by both sides)
 
@@ -99,8 +101,9 @@ Every vacancy has one status. HR changes it from the vacancy's "⋯" menu (in `/
 - **Skills have no levels.** Students list skills; employers mark each vacancy skill **Required** or **Nice to have**.
 - **Score:** required skills carry most of the weight, nice-to-have add less (exact formula is a backend decision).
 - **Skill states** on a vacancy: matched ✓ (success tint) · missing required (hairline, ink text) · missing nice-to-have (hairline, muted text).
-- **Breakdown copy:** "Required 3 of 4 · Nice to have 1 of 3" + the most valuable missing skill as a hint.
+- **Breakdown copy:** "Required 3 of 4 · Nice to have 1 of 3" + the most valuable missing skill as a hint. Labels: "On the candidate's profile" / "Not on the candidate's profile".
 - Students see "your match"; employers see "candidate match". Same component, different copy.
+- A matching employer can download the student's CV through the candidate page (011 exception; the student's own CV routes stay owner-only), only for open vacancies and only while the student is visible.
 
 ## Out of scope for MVP (decided)
 

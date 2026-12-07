@@ -1,3 +1,6 @@
+import { abortCandidateDownloads } from "@/features/candidates/downloads";
+import { announceSessionChange } from "./session-channel";
+import { clearNoticeDismissals } from "@/features/profiles/notice-dismissal";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
@@ -80,7 +83,10 @@ export function useVerifyEmail() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: verifyEmail,
-    onSuccess: ({ account }) => queryClient.setQueryData<Account | null>(meKey, account),
+    onSuccess: ({ account }) => {
+      queryClient.setQueryData<Account | null>(meKey, account);
+      announceSessionChange("changed");
+    },
   });
 }
 
@@ -88,7 +94,10 @@ export function useSignIn() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) => signIn(email, password),
-    onSuccess: ({ account }) => queryClient.setQueryData<Account | null>(meKey, account),
+    onSuccess: ({ account }) => {
+      queryClient.setQueryData<Account | null>(meKey, account);
+      announceSessionChange("changed");
+    },
   });
 }
 
@@ -105,7 +114,7 @@ export function useResetVerify() {
  * "Password updated" screen first and writes it on Continue (see ResetConfirmPage).
  */
 export function useResetConfirm() {
-  return useMutation({ mutationFn: resetConfirm });
+  return useMutation({ mutationFn: resetConfirm, onSuccess: () => announceSessionChange("changed") });
 }
 
 /** Signs out on the server, then drops every cached query and goes to /sign-in (also if the request fails). */
@@ -114,7 +123,10 @@ export function useSignOut() {
   const navigate = useNavigate();
   return useMutation({
     mutationFn: signOut,
+    onSuccess: () => announceSessionChange("signed-out"),
     onSettled: () => {
+      abortCandidateDownloads();
+      clearNoticeDismissals();
       queryClient.clear();
       navigate("/sign-in", { replace: true });
     },

@@ -22,6 +22,11 @@ import { PROFILE_STATES as SKILLS_PROFILE_STATES, SKILLS_STATES, SkillsPrototype
 import {
   CATALOGUE_STATES, CataloguePrototype, DETAILS_STATES as MATCH_DETAILS_STATES, DetailsPrototype, MATCHES_STATES, MatchesPrototype,
 } from "./010-opportunity-matching";
+import {
+  CANDIDATE_STATES, CandidatePrototype, CandidatesPrototype, LIST_STATES as CANDIDATES_LIST_STATES, ONBOARDING_STATES as CANDIDATES_ONBOARDING_STATES,
+  OnboardingPrototype as CandidatesOnboardingPrototype, PROFILE_STATES as VISIBILITY_PROFILE_STATES, ProfilePrototype as VisibilityProfilePrototype,
+  NOTICE_STATES, NoticePrototype, VACANCY_STATES as CANDIDATES_VACANCY_STATES, VacancyPrototype as CandidatesVacancyPrototype,
+} from "./011-candidate-matching";
 import { ANALYSIS_STATES, AnalysisProfilePrototype, AnalysisPrototype, PROFILE_STATES as ANALYSIS_PROFILE_STATES, REFINE_STATES, RefinePrototype } from "./008-profile-analysis";
 
 /*
@@ -119,6 +124,18 @@ export const PROTOTYPES: PrototypeEntry[] = [
       profile: { title: "My profile: the analysis entry", states: ANALYSIS_PROFILE_STATES, Component: AnalysisProfilePrototype },
       analysis: { title: "Profile analysis", states: ANALYSIS_STATES, Component: AnalysisPrototype },
       refine: { title: "AI questions: one at a time (revision 16)", states: REFINE_STATES, Component: RefinePrototype },
+    },
+  },
+  {
+    id: "011-candidate-matching",
+    title: "Recommended candidates",
+    screens: {
+      candidates: { title: "Candidates (ranked list for one open vacancy)", states: CANDIDATES_LIST_STATES, Component: CandidatesPrototype },
+      candidate: { title: "Candidate (profile, match, contacts, CV)", states: CANDIDATE_STATES, Component: CandidatePrototype },
+      vacancy: { title: "Vacancy page with the Candidates section", states: CANDIDATES_VACANCY_STATES, Component: CandidatesVacancyPrototype },
+      profile: { title: "My profile: Visible to employers", states: VISIBILITY_PROFILE_STATES, Component: VisibilityProfilePrototype },
+      notice: { title: "One-time notice for existing students (revision 1a)", states: NOTICE_STATES, Component: NoticePrototype },
+      onboarding: { title: "Onboarding, last step: one line about visibility", states: CANDIDATES_ONBOARDING_STATES, Component: CandidatesOnboardingPrototype },
     },
   },
 ];

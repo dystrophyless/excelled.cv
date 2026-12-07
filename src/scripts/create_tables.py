@@ -49,6 +49,7 @@ async def create_tables(*, reset_auth: bool = False) -> None:
 
         await connection.run_sync(Base.metadata.create_all)
         await upgrade_match_reason_evidence(connection)
+        await upgrade_student_visibility(connection)
 
     deleted_docx = await upgrade_cv_pdf_only()
     print(f"CV PDF upgrade: deleted {deleted_docx} DOCX rows")
@@ -61,6 +62,16 @@ async def create_tables(*, reset_auth: bool = False) -> None:
     await upgrade_profile_analysis_v2()
     await widen_profile_analysis_card_checks()
     await async_engine.dispose()
+
+
+async def upgrade_student_visibility(connection: AsyncConnection) -> None:
+    """011: Existing students stay untold and unavailable to employers until they answer the notice."""
+    await connection.execute(text(
+        "ALTER TABLE student_profiles "
+        "ADD COLUMN IF NOT EXISTS visible_to_employers boolean NOT NULL DEFAULT true, "
+        "ADD COLUMN IF NOT EXISTS visibility_changed_at timestamptz, "
+        "ADD COLUMN IF NOT EXISTS visibility_told_at timestamptz"
+    ))
 
 
 async def upgrade_match_reason_evidence(connection: AsyncConnection) -> None:

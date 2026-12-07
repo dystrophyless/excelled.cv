@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { EmployerLayout } from "@/app/layouts";
 import { Cluster, PageBody, Section, Stack, TwoColumn } from "@/components/layout";
@@ -24,6 +25,8 @@ export type VacancyPageViewProps = {
   busy?: boolean;
   reopenError?: string;
   routes: VacancyRoutes;
+  /** 011: the "Candidates" section for an open vacancy (CandidatesEntry), below the applicants */
+  candidates?: ReactNode;
   onAction: (action: VacancyAction, vacancy: VacancyItem) => void;
   onRetry?: () => void;
   onDialogCancel: () => void;
@@ -199,6 +202,7 @@ export function VacancyPageView(p: VacancyPageViewProps) {
                     <EmptyState icon={<Icon name="candidates" size={20} />} title={empty.title} description={empty.description} />
                   </Card>
                 </Section>
+                {v.status === "open" && p.candidates}
                 <Section title="About this vacancy">
                   <Card padding="lg">
                     {v.description ? (

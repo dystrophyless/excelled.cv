@@ -32,7 +32,14 @@ export type ApiStudentProfile = {
   version: number;
   created_at: string;
   updated_at: string;
+  /** 011; absent in older answers (visible, nothing to tell) */
+  visible_to_employers?: boolean;
+  visibility_changed_at?: string | null;
+  visibility_notice?: boolean;
 };
+
+/** 011: the answer of both visibility routes (contracts/candidates-api.md): a partial object, merged into the cached profile. */
+export type ApiVisibility = { visible_to_employers: boolean; visibility_changed_at: string | null; visibility_notice: boolean };
 
 export type StudentProfileIn = ReturnType<typeof toStudentIn>;
 
@@ -102,6 +109,9 @@ export const toStudentProfile = (p: ApiStudentProfile): StudentProfile => ({
   languages: p.languages.map((x) => ({ language: x.language, level: x.level })),
   version: p.version,
   updatedAt: p.updated_at,
+  visibleToEmployers: p.visible_to_employers ?? true,
+  visibilityChangedAt: p.visibility_changed_at ?? null,
+  visibilityNotice: p.visibility_notice ?? false,
 });
 
 export const toCompanyProfile = (p: ApiCompanyProfile): CompanyProfile => ({
@@ -148,10 +158,17 @@ const COMPANY = "/api/company/profile";
 
 export const profileCatalog = async (): Promise<ProfileCatalog> => toProfileCatalog(await api<ApiProfileCatalog>("/api/catalog"));
 
-export const getStudent = async (): Promise<StudentProfile> => toStudentProfile(await api<ApiStudentProfile>(STUDENT));
+export const getStudent = async (signal?: AbortSignal): Promise<StudentProfile> => toStudentProfile(await api<ApiStudentProfile>(STUDENT, { signal }));
 
 export const createStudent = async (values: StudentValues): Promise<StudentProfile> =>
-  toStudentProfile(await api<ApiStudentProfile>(STUDENT, { method: "POST", json: toStudentIn(values) }));
+  // the last onboarding step shows the visibility line above the submit (011 S5): the profile is created told
+  toStudentProfile(await api<ApiStudentProfile>(STUDENT, { method: "POST", json: { ...toStudentIn(values), visibility_line_shown: true } }));
+
+export const setVisibility = (visible: boolean): Promise<ApiVisibility> =>
+  api<ApiVisibility>(`${STUDENT}/visibility`, { method: "PUT", json: { visible } });
+
+/** "OK" in the notice: marks it seen, changes nothing else. */
+export const markVisibilityNoticeSeen = (): Promise<ApiVisibility> => api<ApiVisibility>(`${STUDENT}/visibility/notice`, { method: "POST" });
 
 export const updateStudent = async (values: StudentValues, version: number): Promise<StudentProfile> =>
   toStudentProfile(await api<ApiStudentProfile>(STUDENT, { method: "PUT", json: { ...toStudentIn(values), version } }));

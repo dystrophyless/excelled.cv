@@ -144,10 +144,10 @@ export function SkillSuggestion({ name, onAdd }: { name: string; onAdd: () => vo
 /* ── One signal: the percent (010) ───────────────────── */
 
 /** "82% match": the one number, no level words. What it is based on is said next to it (card summary, details caption). */
-export function MatchPercent({ percent, size = "sm", className }: { percent: number; size?: "sm" | "lg"; className?: string }) {
+export function MatchPercent({ percent, size = "sm", label = "match", className }: { percent: number; size?: "sm" | "lg"; /** "match" for the student, "candidate match" on the employer side (011) */ label?: string; className?: string }) {
   return (
     <span className={[styles.percent, className].filter(Boolean).join(" ")} data-size={size} data-testid="match-percent" data-score={percent}>
-      <span className={styles.pct}>{percent}%</span> match
+      <span className={styles.pct}>{percent}%</span> {label}
     </span>
   );
 }
@@ -158,7 +158,9 @@ export type SkillSplitView = { have: string[]; lack: string[] };
  * Required and Nice to have, each split in words into "On your profile" / "Not on your profile" with an "x of N" count (also 0 of N).
  * A group the opportunity does not have says so in one line instead of disappearing.
  */
-export function MatchBreakdown({ required, nice }: { required: SkillSplitView | null; nice: SkillSplitView | null }) {
+export function MatchBreakdown({ required, nice, subject = "you" }: { required: SkillSplitView | null; nice: SkillSplitView | null; /** "candidate" = employer copy (011): "On the candidate's profile" */ subject?: "you" | "candidate" }) {
+  const onProfile = subject === "candidate" ? "On the candidate's profile" : "On your profile";
+  const notOnProfile = subject === "candidate" ? "Not on the candidate's profile" : "Not on your profile";
   const group = (title: string, split: SkillSplitView | null, none: string, isNice?: boolean) => {
     const total = split ? split.have.length + split.lack.length : 0;
     return (
@@ -174,13 +176,13 @@ export function MatchBreakdown({ required, nice }: { required: SkillSplitView | 
             <div className={styles.splits}>
               {split.have.length > 0 && (
                 <div className={styles.split}>
-                  <span className={styles.splitLabel}>On your profile</span>
+                  <span className={styles.splitLabel}>{onProfile}</span>
                   <div className={styles.skills}>{split.have.map((n) => <SkillChip key={n} name={n} state="matched" nice={isNice} />)}</div>
                 </div>
               )}
               {split.lack.length > 0 && (
                 <div className={styles.split}>
-                  <span className={styles.splitLabel}>Not on your profile</span>
+                  <span className={styles.splitLabel}>{notOnProfile}</span>
                   <div className={styles.skills}>{split.lack.map((n) => <SkillChip key={n} name={n} state="missing" nice={isNice} />)}</div>
                 </div>
               )}

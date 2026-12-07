@@ -76,6 +76,8 @@ States: `default` `loading` `empty` `error`
 (FilterMenu, sticky, hidden < 1024 → Modal) → results: count + filter chips → `VacancyCard`s (one column, `Grid min=560`)
 → `Pagination`.
 
+Results-only variant: ranked list in one Card of rows, no toolbar, filters or sort; “Show more” below (011 Candidates).
+
 ### Split view — `/styleguide/templates/split` · approved 2026-12-05 (010 Matches)
 States: `default` `loading` `empty` `error` (the feature prototype adds `pending`, `sentences-arrive`, `preview-open`, `no-skills`)
 Purpose: a short ranked set the system made for the user (≤ 10 matches) to compare and open one. Not a catalogue: no
@@ -113,7 +115,7 @@ States: `default` `applied` `loading` `not-found`
 `PageHeader` (eyebrow back link · title · `FactList` · secondary actions Save / Copy) → `TwoColumn` end 360 sticky:
 main = `Card padding=lg` (company row + prose: intro, h3 sections, lists); aside = decision `Tray`
 (header: type tag + deadline · card: `MatchScore lg` + `SkillBreakdown` · footer: hint + primary). < 1024: aside
-first + `StickyBar mobileOnly` with the primary. Candidate detail (employer) = same layout, decision = status actions.
+first + `StickyBar mobileOnly` with the primary. Candidate detail (employer) = same layout, decision = status actions; it can be used without status actions (011 Candidate page).
 
 ### Browse (saved) — `/styleguide/templates/saved`
 States: `default` `loading` `empty`

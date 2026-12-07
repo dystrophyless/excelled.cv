@@ -45,7 +45,7 @@ export function StudentOnboardingView(p: StudentOnboardingViewProps) {
     { title: "Where do you study?", sub: name ? `Nice to meet you, ${name}. Find your university, then pick the degree.` : "Find your university, then pick the degree.", hint: "Every university and college in Kazakhstan is welcome. If yours isn't listed, use the name as you type it" },
     { title: "What do you study?", sub: "Your major and the year you're in now.", hint: "Finished your studies? Choose “Graduated”. You can change it later in your profile" },
     { title: "What would you like to work on?", sub: "Choose the kind of position first. Not sure about the field yet? That's normal, you can explore.", hint: "You can change this any time in your profile" },
-    { title: "Almost done. Anything else to add?", sub: "Both are optional. Projects, languages and contacts come later, on your profile.", hint: "Optional · you can leave this step empty" },
+    { title: "Almost done. Anything else to add?", sub: "Both are optional. Projects, languages and contacts come later, on your profile.", hint: "Employers whose open vacancies you match see your profile, contacts, email and CV. You can hide it on My profile." },
   ][p.step];
 
   return (

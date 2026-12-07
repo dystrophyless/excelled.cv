@@ -32,7 +32,7 @@ export const COMPANY_ONBOARDING_STATES = [
 export const PROFILE_STATES = ["default", "partial", "minimal", "long-text", "loading", "error"] as const;
 export const EDIT_STATES = ["default", "dirty", "validation", "saving", "save-error", "conflict", "leave-confirm", "loading", "error"] as const;
 
-type StudentOnboardingState = (typeof STUDENT_ONBOARDING_STATES)[number];
+export type StudentOnboardingState = (typeof STUDENT_ONBOARDING_STATES)[number];
 type CompanyOnboardingState = (typeof COMPANY_ONBOARDING_STATES)[number];
 type EditState = (typeof EDIT_STATES)[number];
 
@@ -152,7 +152,7 @@ const STUDENT_START: Record<StudentOnboardingState, WizardStart<StudentValues, S
   error: { step: 0, values: EMPTY_STUDENT },
 };
 
-function StudentOnboardingInner({ state }: { state: StudentOnboardingState }) {
+export function StudentOnboardingInner({ state }: { state: StudentOnboardingState }) {
   const navigate = useNavigate();
   const w = useWizard<StudentValues, StudentField>({
     steps: STUDENT_STEPS,

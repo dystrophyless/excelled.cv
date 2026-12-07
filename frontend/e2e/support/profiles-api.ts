@@ -183,3 +183,37 @@ export const mockCompanyCreate = {
   serverError: (page: Page, sink: Sink = [], times?: number) =>
     at(page, "POST", COMPANY, (r) => { sink.push(r.request().postDataJSON()); return err(r, 500, "server_error"); }, times),
 };
+
+/* ── 011: the visibility routes ─────────────────────────────────────────── */
+
+export type VisibilityController = {
+  /** Bodies of PUT /api/student/profile/visibility */
+  puts: Record<string, unknown>[];
+  /** Number of POST /api/student/profile/visibility/notice */
+  notices: number;
+  /** Answer both routes with a 500 while true */
+  fail: boolean;
+  /** Hold every answer back by this many ms */
+  delayMs: number;
+};
+
+/** Both routes answer with the partial object of contracts/candidates-api.md. Register after mockStudentProfile. */
+export async function mockVisibility(page: Page, init: Partial<VisibilityController> = {}): Promise<VisibilityController> {
+  const ctl: VisibilityController = { puts: [], notices: 0, fail: false, delayMs: 0, ...init };
+  await page.route(`**${STUDENT}/visibility`, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    ctl.puts.push(route.request().postDataJSON());
+    if (ctl.delayMs) await new Promise((resolve) => setTimeout(resolve, ctl.delayMs));
+    if (ctl.fail) return err(route, 500, "server_error");
+    const visible = (route.request().postDataJSON() as { visible: boolean }).visible;
+    return json(route, 200, { visible_to_employers: visible, visibility_changed_at: "2026-12-07T10:00:00Z", visibility_notice: false });
+  });
+  await page.route(`**${STUDENT}/visibility/notice`, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    ctl.notices += 1;
+    if (ctl.delayMs) await new Promise((resolve) => setTimeout(resolve, ctl.delayMs));
+    if (ctl.fail) return err(route, 500, "server_error");
+    return json(route, 200, { visible_to_employers: true, visibility_changed_at: null, visibility_notice: false });
+  });
+  return ctl;
+}

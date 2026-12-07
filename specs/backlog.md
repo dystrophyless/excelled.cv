@@ -27,16 +27,28 @@ acceptance criteria). The QA sheets are the acceptance tests for each story. Las
 | 6 | US-19 View Profile Analysis | ✅ | 008-profile-analysis (0.9.0) |
 | 7 (11.12.2026) | US-20 AI-Matched Opportunities | ✅ Matches page, up to 10 by percent, with a checked AI sentence | 010-opportunity-matching (0.10.0) |
 | 7 | US-21 Match Score | ✅ percent on every opportunity, in Matches and in the details | 010-opportunity-matching (0.10.0) |
-| 7 | US-22 Career Recommendations · US-23 Recommended Candidates | — | next: 011 (US-23), 012 (US-22) |
+| 7 | US-22 Career Recommendations · US-23 Recommended Candidates | US-22 —; US-23 ✅ recommended candidates for employers | 011-candidate-matching (0.11.0); next: 012 (US-22) |
 
 Not in the sheet, added by the owner on 2026-11-29: a Work experience section in the student profile, and an AI writing
 coach that rates project, About and experience texts, asks the student questions and suggests a stronger text (009).
+
+Added by the owner on 2026-12-07: applications as their own feature after 011 (and 012): Apply on an opportunity (CV +
+optional note), My applications for the student, the applicants pipeline for the employer (New → Shortlisted →
+Interview → Offer → Hired / Rejected), status emails (`design-system/ia.md` flows 2 and 4). Until then the vacancy
+page's Applicants section stays empty.
+A clickable mock of the student side exists on branch `prototype/apply-flow` (worktree `Novio-apply`, 2026-12-07):
+catalogue → details → Apply modal (CV + optional note ≤ 500) → "Applied on …" → My applications (Active / Interviews /
+Offers / Closed, withdraw with Undo). Decided for the spec (owner: "как лучше"): "View" opens the student's own CV in a
+new tab (006 download), no PDF viewer; the status tag on the catalogue card stays in the footer corner; the student nav
+gains "Applications" when the feature ships; an Interview row shows the employer's date, time and link.
 
 Added by the owner on 2026-12-01: edit the student profile by section. "Edit profile" opens a short menu of sections
 (About you, Education, Looking for, Projects, Languages, Contacts) and each opens its own short editor with Cancel and Save
 next to the fields; Projects edits one project at a time; analysis steps open their section directly. Replaces scrolling a
 long form to leave it (four exit-bar designs were rejected). Company profile and vacancy edit stay as they are. A section
 save must send only that section's changes and keep the profile version check.
+
+Client cache edge cases (011 review, deferred): data already shown in a tab can stay on screen briefly in rare cross-tab / in-flight races; the server re-checks access on every request.
 
 Order of work: 008 US-19 (profile analysis), then editing by section, then 009 (work experience and writing coach), then
 iteration 7. (Done: 003

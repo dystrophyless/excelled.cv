@@ -7,6 +7,8 @@ import { ResetVerifyPage } from "@/features/auth/ResetVerifyPage";
 import { SignInPage } from "@/features/auth/SignInPage";
 import { SignUpPage } from "@/features/auth/SignUpPage";
 import { VerifyEmailPage } from "@/features/auth/VerifyEmailPage";
+import { CandidatePage } from "@/features/candidates/CandidatePage";
+import { CandidatesPage } from "@/features/candidates/CandidatesPage";
 import { EditVacancyPage } from "@/features/company-vacancies/EditVacancyPage";
 import { NewVacancyPage } from "@/features/company-vacancies/NewVacancyPage";
 import { VacanciesListPage } from "@/features/company-vacancies/VacanciesListPage";
@@ -23,7 +25,6 @@ import { StudentProfileEditPage } from "@/features/profiles/StudentProfileEditPa
 import { StudentProfilePage } from "@/features/profiles/StudentProfilePage";
 import { SkillsPage } from "@/features/skills/SkillsPage";
 import { StyleguidePage } from "@/pages/styleguide/styleguide-page";
-import { CandidateTemplate } from "@/pages/styleguide/templates/candidate";
 import { TemplateRoute, TemplatesIndex } from "@/pages/styleguide/templates/registry";
 import { SettingsTemplate } from "@/pages/styleguide/templates/settings";
 import { PrototypeRoute } from "@/prototypes/prototype-route";
@@ -42,7 +43,9 @@ import { PrototypeRoute } from "@/prototypes/prototype-route";
  *     reference templates live on under /styleguide/templates/<id>.
  *   - landing (005): / (a signed-in account is sent to its home); the old public demos /employers, /vacancies and
  *     /vacancies/:id redirect to /; their reference templates live on under /styleguide/templates/<id>.
- * Still demos (reference templates): /app/settings, /company/candidates/:id, /company/settings.
+ *   - recommended candidates (011): /company/vacancies/:id/candidates and /:profileId; the old demo /company/candidates/:id is gone (its
+ *     reference template lives on under /styleguide/templates/candidate).
+ * Still demos (reference templates): /app/settings, /company/settings.
  * Every role page needs the account's profile: RequireRole sends an account without one to its onboarding (003 R3);
  * the onboarding pages sit behind RequireOnboarding (only accounts of their role without a profile).
  */
@@ -107,7 +110,10 @@ export const router = createBrowserRouter([
   { path: "/company/vacancies/new", element: <RequireRole role="employer"><NewVacancyPage /></RequireRole> },
   { path: "/company/vacancies/:id", element: <RequireRole role="employer"><VacancyPage /></RequireRole> },
   { path: "/company/vacancies/:id/edit", element: <RequireRole role="employer"><EditVacancyPage /></RequireRole> },
-  employer("/company/candidates/:id", CandidateTemplate),
+  // 011 S1: recommended candidates of an open vacancy; the View renders EmployerLayout itself
+  { path: "/company/vacancies/:id/candidates", element: <RequireRole role="employer"><CandidatesPage /></RequireRole> },
+  // 011 S2: one candidate for one vacancy; the View renders EmployerLayout itself
+  { path: "/company/vacancies/:id/candidates/:profileId", element: <RequireRole role="employer"><CandidatePage /></RequireRole> },
   // S5: view + edit in one page; the View renders EmployerLayout itself
   { path: "/company/profile", element: <RequireRole role="employer"><CompanyProfilePage /></RequireRole> },
   employer("/company/settings", SettingsTemplate),
@@ -115,7 +121,7 @@ export const router = createBrowserRouter([
   // Design system
   { path: "/styleguide", element: <StyleguidePage /> },
   { path: "/styleguide/templates", element: <TemplatesIndex /> },
-  { path: "/styleguide/templates/:name", element: <TemplateRoute /> },
+  { path: "/styleguide/templates/:name/:id?", element: <TemplateRoute /> },
   // Feature prototypes — entries live in src/prototypes/registry.ts
   { path: "/prototypes/:feature?/:screen?", element: <PrototypeRoute /> },
   { path: "*", element: <Navigate to="/" replace /> },

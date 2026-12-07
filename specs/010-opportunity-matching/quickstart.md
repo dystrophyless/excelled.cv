@@ -4,7 +4,8 @@
 
 - Database upgraded: `uv run python -m src.scripts.create_tables` (adds `match_reasons`, `match_runs`).
 - `.env`: `OPENROUTER_API_KEY` set for AI sentences; leave it empty to check the AI-off path.
-- Backend on 8000 and frontend on 5173 (started by the main session in background shells).
+- Backend on 8000 and frontend on 5173 (started by the main session in background shells). Use the same isolated
+  loopback database for the backend, the upgrade and all seed commands, such as `novio_qs010`; do not use `novio`.
 - Invented data only: an employer with a company profile and these opportunities, and one student. A–D are published
   through the employer UI; E (no skills) cannot be published today (Required skills are mandatory), so it is inserted
   as legacy data by `uv run python -m src.scripts.matching_seed --quickstart` (creates the whole set below; never on

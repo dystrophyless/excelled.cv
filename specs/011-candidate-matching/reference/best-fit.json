@@ -1,0 +1,16 @@
+{
+  "employer_email": "employer@candidates-seed.example",
+  "labelling_rule": "Hand-picked before running the ranker, from the tasks, study goals and demonstrated portfolio work, not the match percentage.",
+  "opportunities": [
+    {"title": "Junior Data Analyst", "student_email": "aruzhan-imer@candidates-seed.example", "why": "Aruzhan already reconciled scan and order events, reported on-time rates by depot and documented returns checks. Dias has good dashboards, but Aruzhan's work is closer to the daily handover."},
+    {"title": "Java Backend Intern", "student_email": "azamat-teleu@candidates-seed.example", "why": "Azamat has tested concurrent reservation retries and written a reversible migration that preserves old API reads."},
+    {"title": "Junior Frontend Developer", "student_email": "aisulu-kezen@candidates-seed.example", "why": "Aisulu has shipped a keyboard-friendly schedule, handled request failures and fixed layout for long Kazakh labels."},
+    {"title": "Android Engineering Intern", "student_email": "ulan-aitar@candidates-seed.example", "why": "Ulan has implemented a local upload queue and restart recovery, and tested duplicate scans on handsets."},
+    {"title": "Data Engineering Intern", "student_email": "meruert-talin@candidates-seed.example", "why": "Meruert built freshness checks, a dated backfill and a deduplication-safe replay, all directly relevant to the depot refresh."},
+    {"title": "Demand Forecasting Research Assistant", "student_email": "ansar-oren@candidates-seed.example", "why": "Ansar's portfolio compares seasonal baselines with holiday-aware splits and documents weak results across simulated sites."},
+    {"title": "QA Automation Intern", "student_email": "saniya-kerem@candidates-seed.example", "why": "Saniya tests midnight boundaries, can diagnose unstable setup from traces, and has negative API cases to show."},
+    {"title": "Product Design Intern", "student_email": "aigerim-nural@candidates-seed.example", "why": "Aigerim has interviewed counter staff and changed a tablet prototype after observing problems with a wrong-ticket flow."},
+    {"title": "Platform Engineering Intern", "student_email": "bekzat-aiman@candidates-seed.example", "why": "Bekzat has a reproducible staging deploy, CI smoke checks and a rollback note that a peer could follow."},
+    {"title": "Merchant Product Intern", "student_email": "madina-shert@candidates-seed.example", "why": "Madina combined onboarding interviews and activation data, piloted shorter instructions, and wrote actionable backlog items."}
+  ]
+}

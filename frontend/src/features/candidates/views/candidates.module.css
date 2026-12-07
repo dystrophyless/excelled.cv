@@ -1,0 +1,272 @@
+/* 011 — candidates list, candidate page and the vacancy-page entry. Tokens only. Visual language of 010's Matches index. */
+
+/* ── Rows (list and vacancy-page entry) ─────────────────── */
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-14);
+  padding: var(--space-12);
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.row:hover {
+  background: var(--color-row-hover);
+}
+
+.row:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+}
+
+.row[data-skeleton] {
+  cursor: default;
+}
+
+.row[data-skeleton]:hover {
+  background: transparent;
+}
+
+.score {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.percent {
+  flex: none;
+  width: 36px;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+
+/* the top of the list carries the weight, the tail recedes: >= 75 ink semibold, 50-74 body grey, below muted */
+.percent[data-tier="high"] {
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+.percent[data-tier="mid"] {
+  color: var(--color-text);
+}
+
+.main {
+  display: grid;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studies {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.chevron {
+  color: var(--color-faint);
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+}
+
+.moreError {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8) var(--space-12);
+  font-size: var(--text-body);
+  color: var(--color-text);
+}
+
+/* ── Vacancy-page entry ─────────────────────────────────── */
+
+.entryNote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+  margin: 0;
+  padding: var(--space-4) var(--space-12);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+/* ── Candidate page ─────────────────────────────────────── */
+
+.asideBlock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-14);
+}
+
+.divider {
+  height: 1px;
+  background: var(--color-line-subtle);
+}
+
+.forVacancy {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caption {
+  margin: var(--space-4) 0 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-muted);
+}
+
+.fieldNote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.fieldNote svg {
+  flex: none;
+  color: var(--color-success);
+}
+
+.fieldNote[data-match="false"] svg {
+  color: var(--color-muted);
+}
+
+.cvMeta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footerRow {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.chips > span {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-weight: var(--weight-regular);
+}
+
+.jumpItem {
+  display: inline-flex;
+}
+
+.jump {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.jump:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+}
+
+.jump:focus-visible {
+  border-radius: var(--radius-chip);
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.target:focus-visible {
+  border-radius: var(--radius-control);
+  outline: var(--focus-outline);
+  outline-offset: 4px;
+}
+
+/* ── Responsive ─────────────────────────────────────────── */
+
+@media (max-width: 639.98px) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-4) var(--space-12);
+  }
+
+  .studies {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .summary {
+    grid-column: 2;
+    text-align: left;
+    font-size: var(--text-sm);
+    color: var(--color-text);
+  }
+
+  .chevron {
+    display: none;
+  }
+
+  .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

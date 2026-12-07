@@ -1,6 +1,6 @@
 """Database access for profiles. Writes are versioned (research R1); child lists are replaced as a whole."""
 
-from sqlalchemy import exists, select, update
+from sqlalchemy import case, exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,8 @@ from src.profiles.schemas import (
     ProjectOut,
     StudentProfileIn,
     StudentProfileOut,
+    StudentProfileUpdate,
+    VisibilityOut,
 )
 from src.users.models import User, UserRole
 
@@ -32,7 +34,7 @@ async def has_profile(db: AsyncSession, user: User) -> bool:
 # ---- student ----------------------------------------------------------------------------------
 
 
-def _student_columns(data: StudentProfileIn) -> dict:
+def _student_columns(data: StudentProfileIn | StudentProfileUpdate) -> dict:
     contacts = data.contacts
     return {
         "full_name": data.full_name,
@@ -55,7 +57,7 @@ def _student_columns(data: StudentProfileIn) -> dict:
     }
 
 
-def _children(data: StudentProfileIn) -> tuple[list[StudentProject], list[StudentLanguage]]:
+def _children(data: StudentProfileIn | StudentProfileUpdate) -> tuple[list[StudentProject], list[StudentLanguage]]:
     projects = [
         StudentProject(position=i, title=p.title, description=p.description, url=p.url)
         for i, p in enumerate(data.projects)
@@ -75,6 +77,8 @@ async def get_student(db: AsyncSession, user_id: int) -> StudentProfile | None:
 async def create_student(db: AsyncSession, user_id: int, data: StudentProfileIn) -> StudentProfile:
     projects, languages = _children(data)
     profile = StudentProfile(user_id=user_id, **_student_columns(data), projects=projects, languages=languages)
+    if data.visibility_line_shown:
+        profile.visibility_told_at = func.now()
     db.add(profile)
     try:
         await db.commit()
@@ -84,7 +88,7 @@ async def create_student(db: AsyncSession, user_id: int, data: StudentProfileIn)
     return await get_student(db, user_id)
 
 
-async def update_student(db: AsyncSession, user_id: int, version: int, data: StudentProfileIn) -> StudentProfile | None:
+async def update_student(db: AsyncSession, user_id: int, version: int, data: StudentProfileUpdate) -> StudentProfile | None:
     """Returns the updated profile, or None when nothing matched (missing profile or stale version)."""
     result = await db.execute(
         update(StudentProfile)
@@ -108,8 +112,39 @@ async def update_student(db: AsyncSession, user_id: int, version: int, data: Stu
     return await get_student(db, user_id)
 
 
+async def write_visibility(db: AsyncSession, user_id: int, *, visible: bool | None = None) -> VisibilityOut | None:
+    """Record notice acknowledgement and optionally a visibility choice in one atomic UPDATE."""
+    profile = StudentProfile
+    values = {
+        "visibility_told_at": func.coalesce(profile.visibility_told_at, func.now()),
+        # Suppress the ORM onupdate: visibility is not a profile edit or a reason-marker change.
+        "updated_at": profile.updated_at,
+    }
+    if visible is not None:
+        values["visible_to_employers"] = visible
+        values["visibility_changed_at"] = case(
+            (profile.visible_to_employers.is_distinct_from(visible), func.now()),
+            else_=profile.visibility_changed_at,
+        )
+    row = (await db.execute(
+        update(profile).where(profile.user_id == user_id).values(**values)
+        .returning(profile.visible_to_employers, profile.visibility_changed_at, profile.visibility_told_at)
+    )).one_or_none()
+    await db.commit()
+    if row is None:
+        return None
+    return VisibilityOut(
+        visible_to_employers=row.visible_to_employers,
+        visibility_changed_at=row.visibility_changed_at,
+        visibility_notice=row.visibility_told_at is None,
+    )
+
+
 def student_out(profile: StudentProfile) -> StudentProfileOut:
     return StudentProfileOut(
+        visible_to_employers=profile.visible_to_employers,
+        visibility_changed_at=profile.visibility_changed_at,
+        visibility_notice=profile.visibility_told_at is None,
         full_name=profile.full_name,
         university=profile.university,
         degree=profile.degree,
