@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-07
+
+### Fixed
+- Find skills no longer drops a random line of listed skills on CVs with more than 30 technologies, because ScaleDown caps each skill type at 30; databases and cloud/DevOps platforms are now a separate type.
+
 ## [0.9.3] - 2026-12-07
 
 ### Changed
@@ -240,7 +245,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.3...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.4...HEAD
+[0.9.4]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.0...v0.9.1
