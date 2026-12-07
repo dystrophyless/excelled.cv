@@ -30,6 +30,13 @@ def test_retired_analysis_settings_are_absent():
                 & Settings.model_fields.keys())
 
 
+def test_openrouter_key_is_optional(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert Settings(_env_file=None).openrouter_api_key is None
+    monkeypatch.setenv("OPENROUTER_API_KEY", "invented-test-key")
+    assert Settings(_env_file=None).openrouter_api_key.get_secret_value() == "invented-test-key"
+
+
 def test_database_parameters_are_hidden():
     assert async_engine.sync_engine.hide_parameters is True
 

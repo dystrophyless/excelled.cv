@@ -205,3 +205,15 @@ An AI answer is turned into things to do, never shown as a report to read, and n
   `start` with replace). Updates and retries never start by themselves.
 - **Entries elsewhere are tiny.** On another page: a secondary header button (desktop) or a text link under the title
   (phone), plus at most a "Profile changed" tag. Never a block in a sticky aside.
+
+## 18. A ranked set made for the user (approved, 010)
+
+- A set the system picked (matches, recommendations) is its own page, never a tab or a block that repeats the catalogue
+  (rejected: a "For you" tab; "Start with these" picks above the catalogue; one-at-a-time and lanes were not chosen).
+- ≤ 10 items in the Split view archetype: a ranked index (percent first) + a reading pane; the catalogue keeps search, filters, sorts.
+- One numeric signal (the percent), the same number in the index, the catalogue and the details; AI adds one checkable
+  sentence, never a level, badge or "AI" label.
+- Background work is silent: no per-item spinners or "pending" labels; the rows and order are frozen while open; a
+  better sentence for a row may replace its fallback in place; a reload shows the current set.
+- The way in is the graphite "Open opportunity" on the pane footer; the details return with "← Matches" and the same row
+  selected.

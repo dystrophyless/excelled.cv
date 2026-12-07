@@ -1,6 +1,7 @@
 import { useMemo } from "react";
-import { useLocation, useParams } from "react-router";
+import { useLocation, useParams, useSearchParams } from "react-router";
 import { toast } from "@/components/ui";
+import { MATCHES_PATH } from "@/features/matches/MatchesPage";
 import { todayKz } from "@/features/company-vacancies/hooks";
 import { useProfileCatalog } from "@/features/profiles/hooks";
 import { ApiError } from "@/lib/api";
@@ -12,6 +13,7 @@ import { OpportunityDetailsView, type OpportunityDetailsState } from "./views/Op
 /*
  * S2 — one opportunity. A non-numeric id is "unavailable" without a request (R9); a 404 is an answer, not an error.
  * Back returns to the list as the student left it: the card link carries the list's query in router state, else the plain list.
+ * Opened from Matches (`?from=matches`) it goes back to "← Matches" with the row selected (`/app/matches?selected=<id>`).
  */
 
 /** The list address the card link passed (query string without "?"); anything else means the plain list. */
@@ -20,9 +22,14 @@ function backPath(state: unknown): string {
   return typeof list === "string" && list && !/[#\s]/.test(list) ? `${LIST_PATH}?${list}` : LIST_PATH;
 }
 
+const SKILLS_PATH = "/app/profile/skills";
+
 export function OpportunityPage() {
   const { id = "" } = useParams();
   const location = useLocation();
+  const [params] = useSearchParams();
+  const fromMatches = params.get("from") === "matches";
+  const focusHeading = Boolean((location.state as { focusHeading?: boolean } | null)?.focusHeading);
   const validId = /^\d{1,18}$/.test(id);
   const catalogQuery = useProfileCatalog();
   const catalog = useMemo(() => (catalogQuery.data ? toOpportunityCatalog(catalogQuery.data) : EMPTY_CATALOG), [catalogQuery.data]);
@@ -55,7 +62,10 @@ export function OpportunityPage() {
       opportunity={data}
       catalog={catalog}
       today={today}
-      backTo={backPath(location.state)}
+      backTo={fromMatches ? `${MATCHES_PATH}?selected=${id}` : backPath(location.state)}
+      skillsHref={SKILLS_PATH}
+      backLabel={fromMatches ? "Matches" : undefined}
+      focusHeading={focusHeading}
       onCopyLink={copyLink}
       onRetry={retry}
     />

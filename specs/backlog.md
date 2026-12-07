@@ -25,7 +25,9 @@ acceptance criteria). The QA sheets are the acceptance tests for each story. Las
 | 6 (27.11.2026) | US-17 Extract Skills from CV | ✅ | 007-cv-skills |
 | 6 | US-18 Review Extracted Skills | ✅ | 007-cv-skills |
 | 6 | US-19 View Profile Analysis | ✅ | 008-profile-analysis (0.9.0) |
-| 7 (11.12.2026) | US-20 AI-Matched Opportunities · US-21 Match Score · US-22 Career Recommendations · US-23 Recommended Candidates | — | later |
+| 7 (11.12.2026) | US-20 AI-Matched Opportunities | ✅ Matches page, up to 10 by percent, with a checked AI sentence | 010-opportunity-matching (0.10.0) |
+| 7 | US-21 Match Score | ✅ percent on every opportunity, in Matches and in the details | 010-opportunity-matching (0.10.0) |
+| 7 | US-22 Career Recommendations · US-23 Recommended Candidates | — | next: 011 (US-23), 012 (US-22) |
 
 Not in the sheet, added by the owner on 2026-11-29: a Work experience section in the student profile, and an AI writing
 coach that rates project, About and experience texts, asks the student questions and suggests a stronger text (009).

@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.9.4-2f6bff)
+![Version](https://img.shields.io/badge/version-0.10.0-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.10.0** | Matches: a ranked page of up to 10 opportunities with a match percent, the percent and a skills summary on every opportunity, and short AI reasons via OpenRouter |
 | **0.9.4** | Fix release: Find skills no longer drops a random line of listed skills on CVs with more than 30 technologies; databases and cloud/DevOps platforms are a separate skill type |
 | **0.9.3** | Fix release: CV upload pages are rendered in grayscale, so long photo-heavy CVs stay under the upload cap |
 | **0.9.2** | Fix release: CV skill search redacts the name and contacts and uploads an image-only PDF |
@@ -39,7 +40,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 | **0.2.0** | Sign up, sign in and password reset for students and employers |
 | **0.1.0** | Design system, reference page templates and the design workflow |
 
-Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): editing the student profile by section, then matching. See [CHANGELOG.md](CHANGELOG.md).
+Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): recommended candidates for employers (US-23), then career directions (US-22). See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 

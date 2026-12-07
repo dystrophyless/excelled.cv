@@ -49,6 +49,7 @@
 .sectionHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-8) var(--space-16); }
 .sectionText { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
 .sectionTitle {
+  overflow-wrap: anywhere;
   font-size: var(--text-h3);
   line-height: var(--leading-h3);
   font-weight: var(--weight-semibold);

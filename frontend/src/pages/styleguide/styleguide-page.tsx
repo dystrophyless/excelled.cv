@@ -8,6 +8,7 @@ import {
   SmartRecommendation, Switch, Tag, TextareaField, TextField, TextLink, ThinkingLoader, TipsPanel, Tray, toast,
 } from "@/components/ui";
 import { Stack } from "@/components/layout";
+import { MatchBars, MatchPercent, SkillMatchRow } from "@/components/domain";
 import styles from "./styleguide-page.module.css";
 
 /*
@@ -432,6 +433,18 @@ export function StyleguidePage() {
               <Avatar name="Kaspi" shape="square" />
               <Avatar name="Epam Systems" shape="square" tone="neutral" />
             </div>
+          </Demo>
+          <Demo label="Match signal: MatchBars (≥ 75 · 50–74 · < 50) with the percent">
+            <div className={styles.row}>
+              {[90, 63, 43].map((n) => (
+                <span key={n} className={styles.row}><MatchBars score={n} /><MatchPercent percent={n} /></span>
+              ))}
+              <MatchPercent percent={90} size="lg" />
+            </div>
+          </Demo>
+          <Demo label="Skill row (renders nothing for an empty list)">
+            <SkillMatchRow skills={[{ name: "Python", required: true }, { name: "FastAPI", required: true }, { name: "Docker", required: false }]} have={["python", "fastapi"]} />
+            <SkillMatchRow skills={[]} have={[]} />
           </Demo>
           <Demo label="Links">
             <div className={styles.row}>

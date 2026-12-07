@@ -41,6 +41,11 @@ img, svg, video {
   max-width: 100%;
 }
 
+/* the kit icons (see <Icon>) never shrink beside long text */
+svg[focusable="false"] {
+  flex: none;
+}
+
 a {
   color: inherit;
 }

@@ -10,9 +10,16 @@ import { mockCatalog } from "./vacancies-api";
  * sort, 10 per page, clamped page) and records every request's query string so tests can assert what was asked.
  */
 
+type Split = { have: string[]; lack: string[] };
+/** The match object (specs/010-opportunity-matching/contracts/matching-api.md) */
+export type ApiMatch = {
+  status: "scored" | "not_enough_data" | "no_skills"; percent: number | null; field_match: boolean | null;
+  required: Split | null; nice: Split | null; reason: string | null;
+};
+
 export type ApiOpportunity = {
   id: number; title: string; type: string; field: string; city: string; format: string; duration: string | null; salary: ApiSalary | null;
-  apply_by: string; published_at: string; required_skills: string[]; nice_skills: string[]; company: { name: string };
+  apply_by: string; published_at: string; required_skills: string[]; nice_skills: string[]; company: { name: string }; match?: ApiMatch;
 };
 export type ApiCompanyDetail = { name: string; industry: string | null; size: string | null; city: string | null; website: string | null; description: string | null };
 export type ApiOpportunityDetail = Omit<ApiOpportunity, "company"> & { description: string; company: ApiCompanyDetail };
@@ -41,6 +48,15 @@ export const detailFixture = (overrides: Partial<ApiOpportunityDetail> = {}): Ap
     ...overrides,
   };
 };
+
+/** A scored match for the default fixture skills (required Python, SQL, Git; nice Docker): Python and SQL on the profile. */
+export const scoredMatch = (overrides: Partial<ApiMatch> = {}): ApiMatch => ({
+  status: "scored", percent: 73, field_match: true,
+  required: { have: ["Python", "SQL"], lack: ["Git"] }, nice: { have: [], lack: ["Docker"] }, reason: null,
+  ...overrides,
+});
+export const notEnoughData = (): ApiMatch => ({ status: "not_enough_data", percent: null, field_match: true, required: null, nice: null, reason: null });
+export const noSkillsMatch = (): ApiMatch => ({ status: "no_skills", percent: null, field_match: null, required: null, nice: null, reason: null });
 
 /** `n` distinct opportunities, newest first (ids n … 1), titles "Opportunity <id>". */
 export const manyOpportunities = (n: number, make: (id: number) => Partial<ApiOpportunity> = () => ({})): ApiOpportunity[] =>

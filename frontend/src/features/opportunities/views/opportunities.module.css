@@ -8,11 +8,13 @@
 }
 
 .rowTitle {
+  overflow-wrap: anywhere;
   font-weight: var(--weight-medium);
   color: var(--color-ink);
 }
 
 .rowMeta {
+  overflow-wrap: anywhere;
   font-size: var(--text-sm);
   color: var(--color-muted);
 }
@@ -37,6 +39,8 @@
 /* ── Details ─────────────────────────────────────────── */
 .prose {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: var(--space-12);
   font-size: var(--text-body);
   line-height: var(--leading-reading);
@@ -54,15 +58,83 @@
 
 .asideBlock {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-14);
+}
+
+.fieldNote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.fieldNote svg {
+  flex: none;
+  color: var(--color-success);
+}
+
+.noMatch {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.mobileSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.matchLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-12);
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.reasonLabel {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-caption);
+  color: var(--color-muted);
+}
+
+.reasonText {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--color-ink);
+}
+
+.caption {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-caption);
+  color: var(--color-muted);
 }
 
 .company {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-16);
 }
 
 .deadline {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
@@ -79,4 +151,11 @@
 
 .notFound {
   padding-top: var(--space-48);
+}
+
+/* the jump to the breakdown lands below the sticky header, not behind it */
+@media (max-width: 1023.98px) {
+  .breakdownTray {
+    scroll-margin-block-start: calc(var(--header-height) + var(--space-16));
+  }
 }

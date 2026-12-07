@@ -1,14 +1,16 @@
+import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { StudentLayout } from "@/app/layouts";
-import { Cluster, PageBody, Section, Stack, StickyBar, TwoColumn } from "@/components/layout";
-import { FactList, MatchScore, SkillBreakdown, vacancyTypeTone, type Fact } from "@/components/domain";
+import { Cluster, PageBody, Section, Show, Stack, StickyBar, TwoColumn } from "@/components/layout";
+import { FactList, MatchBreakdown, MatchPercent, SkillBreakdown, vacancyTypeTone, type Fact } from "@/components/domain";
 import { Icon } from "@/components/icons";
 import {
-  Avatar, BackLink, Button, Card, Container, EmptyState, ExternalLink, PageHeader, Skeleton, Tag, Tray,
+  Avatar, BackLink, Button, Card, Container, EmptyState, ExternalLink, PageHeader, Skeleton, Tag, TextLink, Tray,
 } from "@/components/ui";
 import { formatSalary } from "@/lib/money";
 import { optionLabel } from "@/features/company-vacancies/model";
 import { deadlineInfo, postedAgo, type OpportunityCatalog, type OpportunityDetail } from "../model";
+import { percentOf } from "./matchParts";
 import styles from "./opportunities.module.css";
 
 /*
@@ -28,10 +30,14 @@ export type OpportunityDetailsViewProps = {
   today: string;
   /** The list with the search, filters, sort and page the student left (router state), else the plain list */
   backTo: string;
+  /** The back link's label: "Opportunities" (default) or "Matches" when opened from the matches page (010) */
+  backLabel?: string;
   onCopyLink: () => void;
   onRetry: () => void;
-  /** Later feature — match percent and the student's skills. Never passed by the application. */
-  match?: { score: number; have: string[] };
+  /** Move focus to the title once it renders (arrival from the Matches page, 010) */
+  focusHeading?: boolean;
+  /** 010 — where "Add skills" goes (the no-skills note in the decision panel) */
+  skillsHref?: string;
   /** Later feature — Apply. Never passed by the application. */
   apply?: { applied: boolean; onApply: () => void };
   /** Later feature — bookmark. Never passed by the application. */
@@ -41,6 +47,14 @@ export type OpportunityDetailsViewProps = {
 const paragraphs = (text: string) => text.split("\n").filter((line) => line.trim());
 
 export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
+  const ready = p.state === "ready";
+  useEffect(() => {
+    if (!p.focusHeading || !ready) return;
+    const h = document.querySelector<HTMLElement>("[data-testid=details-header] h1");
+    if (!h) return;
+    h.tabIndex = -1;
+    h.focus();
+  }, [p.focusHeading, ready]);
   const navigate = useNavigate();
   const o = p.opportunity;
   const loading = p.state === "loading";
@@ -68,7 +82,7 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
     return (
       <StudentLayout>
         <Container width="content">
-          <PageHeader eyebrow={<BackLink to={p.backTo}>Opportunities</BackLink>} title="Opportunity" />
+          <PageHeader eyebrow={<BackLink to={p.backTo}>{p.backLabel ?? "Opportunities"}</BackLink>} title="Opportunity" />
           <PageBody>
             <Tray>
               <EmptyState
@@ -89,14 +103,13 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
       <StudentLayout>
         <Container>
           <PageHeader
-            eyebrow={<BackLink to={p.backTo}>Opportunities</BackLink>}
+            eyebrow={<BackLink to={p.backTo}>{p.backLabel ?? "Opportunities"}</BackLink>}
             title={<Skeleton width={320} height={24} />}
             description={<Skeleton width={220} height={14} />}
           />
           <PageBody>
             <TwoColumn
               sticky
-              asideFirstOnMobile
               aside={
                 <Tray header={<Skeleton width={80} height={20} radius={8} />} footer={<Skeleton width={140} height={14} />} aria-busy="true">
                   <Stack gap={14}>
@@ -133,10 +146,16 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
     ...(o.duration ? [{ icon: "duration" as const, label: o.duration }] : []),
     ...(salaryText ? [{ icon: "salary" as const, label: salaryText }] : []),
   ];
-  const skills = [
-    ...o.requiredSkills.map((name) => ({ name, required: true })),
-    ...o.niceSkills.map((name) => ({ name, required: false })),
-  ];
+  const deadlineEl = (
+    <span className={styles.deadline} data-soon={deadline.soon || undefined} data-testid="opportunity-deadline">
+      <Icon name={deadline.soon ? "interview" : "deadline"} size={16} />
+      {deadline.label}
+    </span>
+  );
+  const m = o.match;
+  const score = percentOf(m);
+  // no percent (no match data, no saved skills): the published skills as a plain Required / Nice to have list (004)
+  const skills = [...o.requiredSkills.map((name) => ({ name, required: true })), ...o.niceSkills.map((name) => ({ name, required: false }))];
   const c = o.company;
   const companyMeta = [optionLabel(p.catalog.industries, c.industry), optionLabel(p.catalog.companySizes, c.size), optionLabel(p.catalog.cities, c.city)].filter(Boolean);
   const host = c.website?.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
@@ -146,31 +165,51 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
       ? <Button variant="secondary" size="sm" icon={<Icon name="check" />} disabled>Applied</Button>
       : <Button size="sm" onClick={p.apply.onApply}>Apply now</Button>
   );
+  const toBreakdown = () => {
+    const el = document.getElementById("match-breakdown");
+    if (!el) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    el.focus({ preventScroll: true });
+  };
+
+  /** The one-line state of the match, used on phones above the description and as the head of the panel on desktop */
+  const noMatch =
+    m?.status === "not_enough_data" ? (
+      <p className={styles.noMatch} data-testid="match-note">Not enough data to match — the employer listed no skills</p>
+    ) : m?.status === "no_skills" ? (
+      <p className={styles.noMatch} data-testid="no-skills-note">
+        Add your skills to see how well you match.{" "}
+        {p.skillsHref && <TextLink to={p.skillsHref}>Add skills</TextLink>}
+      </p>
+    ) : null;
 
   return (
     <StudentLayout>
       <Container>
         <PageHeader
-          eyebrow={<BackLink to={p.backTo}>Opportunities</BackLink>}
+          data-testid="details-header"
+          eyebrow={<BackLink to={p.backTo}>{p.backLabel ?? "Opportunities"}</BackLink>}
           title={o.title}
           description={`${c.name} · ${postedAgo(o.publishedOn, p.today)}`}
           actions={
-            <Cluster gap={8}>
-              {p.save && (
-                <Button variant="secondary" size="sm" icon={<Icon name="saved" fill={p.save.saved ? "currentColor" : "none"} />} aria-pressed={p.save.saved} onClick={p.save.onToggle}>
-                  {p.save.saved ? "Saved" : "Save"}
-                </Button>
-              )}
-              <Button variant="secondary" size="sm" icon={<Icon name="copy" />} onClick={p.onCopyLink}>Copy link</Button>
-            </Cluster>
+            p.save && (
+              <Button variant="secondary" size="sm" icon={<Icon name="saved" fill={p.save.saved ? "currentColor" : "none"} />} aria-pressed={p.save.saved} onClick={p.save.onToggle}>
+                {p.save.saved ? "Saved" : "Save"}
+              </Button>
+            )
           }
         />
         <PageBody>
           <TwoColumn
             sticky
-            asideFirstOnMobile
+            hideAsideOnMobile={score === undefined && skills.length === 0}
             aside={
               <Tray
+                id="match-breakdown"
+                className={styles.breakdownTray}
+                tabIndex={-1}
+                aria-label="Match breakdown"
                 data-testid="decision-panel"
                 header={
                   <>
@@ -178,31 +217,66 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
                     <span className={styles.rowMeta}>{optionLabel(p.catalog.fields, o.field)}</span>
                   </>
                 }
-                footer={
-                  <>
-                    <span className={styles.deadline} data-soon={deadline.soon || undefined} data-testid="opportunity-deadline">
-                      <Icon name={deadline.soon ? "interview" : "deadline"} size={16} />
-                      {deadline.label}
-                    </span>
-                    {apply}
-                  </>
-                }
+                footer={apply && <>{deadlineEl}{apply}</>}
               >
                 <div className={styles.asideBlock}>
-                  {p.match && (
+                  {m && (
                     <>
-                      <MatchScore score={p.match.score} size="lg" />
-                      <div className={styles.divider} />
+                      {score !== undefined && m.required && m.nice ? (
+                        <>
+                          <div>
+                            <MatchPercent percent={score} size="lg" />
+                            <p className={styles.caption} data-testid="match-caption">Based on the skills on your profile and the fields you look for. Not a hiring estimate.</p>
+                          </div>
+                          {m.reason && (
+                            <div data-testid="match-reason">
+                              <p className={styles.reasonLabel}>Why it fits</p>
+                              <p className={styles.reasonText}>{m.reason}</p>
+                            </div>
+                          )}
+                          <div className={styles.divider} />
+                          <MatchBreakdown required={m.required} nice={m.nice} />
+                          <p className={styles.fieldNote} data-testid="field-match">
+                            <Icon name={m.fieldMatch ? "check" : "close"} size={14} />
+                            {m.fieldMatch ? "In a field you are looking for" : "Not in a field you are looking for"}
+                          </p>
+                        </>
+                      ) : (
+                        noMatch
+                      )}
                     </>
                   )}
-                  <SkillBreakdown skills={skills} have={p.match?.have} />
-                  <div className={styles.divider} />
-                  <FactList layout="list" facts={facts} />
+                  {score === undefined && skills.length > 0 && <SkillBreakdown skills={skills} />}
+                  <Show above="lg">
+                    <Stack gap={14}>
+                      {(m || skills.length > 0) && <div className={styles.divider} />}
+                      <FactList layout="list" facts={facts} />
+                      {!apply && deadlineEl}
+                    </Stack>
+                  </Show>
                 </div>
               </Tray>
             }
             main={
               <Stack gap={24}>
+                <Show below="lg">
+                  <div className={styles.mobileSummary} data-testid="mobile-summary">
+                    <FactList facts={facts} />
+                    {deadlineEl}
+                    {m && (
+                      <div className={styles.matchLine}>
+                        {score !== undefined ? (
+                          <>
+                            <MatchPercent percent={score} />
+                            <button type="button" className={styles.inlineLink} onClick={toBreakdown}>See match breakdown</button>
+                          </>
+                        ) : (
+                          noMatch
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </Show>
                 <Section title="About this opportunity">
                   <Card padding="lg">
                     <div className={styles.prose} data-testid="opportunity-description">
@@ -231,12 +305,15 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
                     </div>
                   </Card>
                 </Section>
+                <div>
+                  <Button variant="ghost" size="sm" icon={<Icon name="copy" />} onClick={p.onCopyLink}>Copy link</Button>
+                </div>
               </Stack>
             }
           />
-          {p.match && p.apply && (
+          {score !== undefined && p.apply && (
             <StickyBar mobileOnly>
-              <MatchScore score={p.match.score} compact />
+              <MatchPercent percent={score} />
               {apply}
             </StickyBar>
           )}

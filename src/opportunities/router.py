@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.auth.exceptions import api_error
@@ -20,22 +20,22 @@ router = APIRouter(prefix="/student/opportunities")
 Now = Annotated[datetime, Depends(now_utc)]
 
 
-async def opportunity_db(
-    _profile_id: Annotated[int, Depends(require_student_profile("Create your profile to see opportunities."))],
+async def opportunity_context(
+    profile_id: Annotated[int, Depends(require_student_profile("Create your profile to see opportunities."))],
     db: Annotated[AsyncSession, Depends(get_session)],
     now: Now,
-) -> AsyncSession:
-    """The session, after the role check, the student-profile check (FR-001) and the deadline sweep."""
+) -> tuple[AsyncSession, int]:
+    """The session and caller's profile id, after the role check and deadline sweep."""
     await rules.sweep_expired(db, now)
-    return db
+    return db, profile_id
 
 
-Db = Annotated[AsyncSession, Depends(opportunity_db)]
+Context = Annotated[tuple[AsyncSession, int], Depends(opportunity_context)]
 
 
 @router.get("", response_model=OpportunityListOut)
 async def list_opportunities(
-    db: Db,
+    context: Context,
     now: Now,
     q: Annotated[str, Query(max_length=120)] = "",
     kind: Annotated[OpportunityKind | None, Query(alias="type")] = None,
@@ -45,13 +45,17 @@ async def list_opportunities(
     sort: OpportunitySort = OpportunitySort.newest,
     page: Annotated[int, Query(ge=1)] = 1,
 ):
+    db, profile_id = context
     filters = repository.Filters(q=q, kind=kind, formats=formats, cities=cities, fields=fields)
-    return await repository.list_active(db, now, filters, sort, page)
+    return await repository.list_active(db, profile_id, now, filters, sort, page)
 
 
 @router.get("/{opportunity_id}", response_model=OpportunityOut)
-async def get_opportunity(opportunity_id: int, db: Db, now: Now):
-    opportunity = await repository.get_active(db, now, opportunity_id)
+async def get_opportunity(opportunity_id: int, context: Context, now: Now, request: Request):
+    db, profile_id = context
+    opportunity = await repository.get_active(
+        db, profile_id, now, opportunity_id, reasons_enabled=request.app.state.match_reasons.enabled,
+    )
     if opportunity is None:
         # the same answer whatever the reason (FR-007)
         raise api_error(

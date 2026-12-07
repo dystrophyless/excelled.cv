@@ -24,6 +24,18 @@ export type MatchScoreProps = {
   className?: string;
 };
 
+/** The 3-bar signal alone (decorative): bars filled and coloured by level, 1 amber · 2 accent · 3 success. */
+export function MatchBars({ score }: { score: number }) {
+  const level = matchLevel(score);
+  return (
+    <span className={styles.bars} data-level={level} aria-hidden="true">
+      {[1, 2, 3].map((n) => (
+        <span key={n} data-on={n <= level || undefined} />
+      ))}
+    </span>
+  );
+}
+
 export function MatchScore({ score, size = "sm", compact, className }: MatchScoreProps) {
   const level = matchLevel(score);
   return (
@@ -34,11 +46,7 @@ export function MatchScore({ score, size = "sm", compact, className }: MatchScor
       data-testid="match-score"
       data-score={score}
     >
-      <span className={styles.bars} aria-hidden="true">
-        {[1, 2, 3].map((n) => (
-          <span key={n} data-on={n <= level || undefined} />
-        ))}
-      </span>
+      <MatchBars score={score} />
       <span className={styles.pct}>{score}%</span>
       {compact ? <span className="sr-only">{MATCH_LABEL[level]}</span> : <span>{MATCH_LABEL[level]}</span>}
     </span>
@@ -69,6 +77,7 @@ export function SkillMatchRow({ skills, have, max = 6 }: { skills: VacancySkill[
   const owned = new Set((have ?? []).map((s) => s.toLowerCase()));
   const ordered = [...skills].sort((a, b) => Number(b.required) - Number(a.required));
   const shown = ordered.slice(0, max);
+  if (!ordered.length) return null; // an empty labelled row is invalid ARIA (a role with no meaning)
   return (
     <div className={styles.skills} aria-label="Skills">
       {shown.map((s) => (
@@ -129,5 +138,62 @@ export function SkillSuggestion({ name, onAdd }: { name: string; onAdd: () => vo
       <Icon name="add" size={12} />
       {name}
     </button>
+  );
+}
+
+/* ── One signal: the percent (010) ───────────────────── */
+
+/** "82% match": the one number, no level words. What it is based on is said next to it (card summary, details caption). */
+export function MatchPercent({ percent, size = "sm", className }: { percent: number; size?: "sm" | "lg"; className?: string }) {
+  return (
+    <span className={[styles.percent, className].filter(Boolean).join(" ")} data-size={size} data-testid="match-percent" data-score={percent}>
+      <span className={styles.pct}>{percent}%</span> match
+    </span>
+  );
+}
+
+export type SkillSplitView = { have: string[]; lack: string[] };
+
+/**
+ * Required and Nice to have, each split in words into "On your profile" / "Not on your profile" with an "x of N" count (also 0 of N).
+ * A group the opportunity does not have says so in one line instead of disappearing.
+ */
+export function MatchBreakdown({ required, nice }: { required: SkillSplitView | null; nice: SkillSplitView | null }) {
+  const group = (title: string, split: SkillSplitView | null, none: string, isNice?: boolean) => {
+    const total = split ? split.have.length + split.lack.length : 0;
+    return (
+      <div className={styles.group} data-testid={isNice ? "breakdown-nice" : "breakdown-required"}>
+        <div className={styles.groupHead}>
+          <span>{title}</span>
+          {total > 0 && split && <span><strong>{split.have.length}</strong> of {total}</span>}
+        </div>
+        {total === 0 ? (
+          <p className={styles.none}>{none}</p>
+        ) : (
+          split && (
+            <div className={styles.splits}>
+              {split.have.length > 0 && (
+                <div className={styles.split}>
+                  <span className={styles.splitLabel}>On your profile</span>
+                  <div className={styles.skills}>{split.have.map((n) => <SkillChip key={n} name={n} state="matched" nice={isNice} />)}</div>
+                </div>
+              )}
+              {split.lack.length > 0 && (
+                <div className={styles.split}>
+                  <span className={styles.splitLabel}>Not on your profile</span>
+                  <div className={styles.skills}>{split.lack.map((n) => <SkillChip key={n} name={n} state="missing" nice={isNice} />)}</div>
+                </div>
+              )}
+            </div>
+          )
+        )}
+      </div>
+    );
+  };
+  return (
+    <div className={styles.breakdown} data-testid="match-breakdown">
+      {group("Required", required, "No required skills listed")}
+      {group("Nice to have", nice, "No nice-to-have skills listed", true)}
+    </div>
   );
 }

@@ -1,7 +1,6 @@
 import { CATALOG as VACANCY_CATALOG } from "@/features/company-vacancies/mocks";
 import { CATALOG as PROFILE_CATALOG } from "@/features/profiles/mocks";
 import type { Salary } from "@/lib/money";
-import { STUDENT_SKILLS } from "@/mocks/data";
 import {
   PAGE_SIZE, type OpportunityCatalog, type OpportunityCompanyDetail, type OpportunityDetail, type OpportunityItem, type OpportunityPage,
   type OpportunityQuery,
@@ -226,16 +225,4 @@ export function searchOpportunities(all: OpportunityItem[], query: OpportunityQu
   const pages = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
   const page = Math.min(query.page, pages);
   return { items: ordered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: ordered.length, page, pageSize: PAGE_SIZE };
-}
-
-/* ── Prototype-only previews of the later features (R11) ─── */
-
-export const STUDENT_HAS = STUDENT_SKILLS;
-
-/** A made-up score for the preview only: required skills weigh 3 to 1 against nice-to-have. The shipped pages never compute one. */
-export function previewScore(o: Pick<OpportunityItem, "requiredSkills" | "niceSkills">, have = STUDENT_HAS): number {
-  const owned = new Set(have.map((s) => s.toLowerCase()));
-  const share = (list: string[]) => (list.length ? list.filter((s) => owned.has(s.toLowerCase())).length / list.length : 0);
-  const nice = o.niceSkills.length ? share(o.niceSkills) : share(o.requiredSkills);
-  return Math.round(100 * (0.75 * share(o.requiredSkills) + 0.25 * nice));
 }

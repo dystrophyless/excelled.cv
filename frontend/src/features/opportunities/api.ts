@@ -2,10 +2,22 @@ import { api } from "@/lib/api";
 import type { Salary } from "@/lib/money";
 import { kzDate } from "@/features/company-vacancies/api";
 import {
-  toSearchParams, type OpportunityCompanyDetail, type OpportunityDetail, type OpportunityItem, type OpportunityPage, type OpportunityQuery,
+  toSearchParams, type OpportunityCompanyDetail, type OpportunityDetail, type OpportunityItem, type OpportunityMatch, type OpportunityPage, type OpportunityQuery,
 } from "./model";
 
 /* Typed calls for specs/004-student-opportunities/contracts/opportunities-api.md + pure API -> view-model mapping. */
+
+export type ApiSkillSplit = { have: string[]; lack: string[] };
+
+/** The match object of specs/010-opportunity-matching/contracts/matching-api.md (shared by the catalogue, details and Matches). */
+export type ApiMatch = {
+  status: "scored" | "not_enough_data" | "no_skills";
+  percent: number | null;
+  field_match: boolean | null;
+  required: ApiSkillSplit | null;
+  nice: ApiSkillSplit | null;
+  reason: string | null;
+};
 
 export type ApiOpportunity = {
   id: number;
@@ -21,6 +33,8 @@ export type ApiOpportunity = {
   required_skills: string[];
   nice_skills: string[];
   company: { name: string };
+  /** Sent by the server to students; absent in older answers */
+  match?: ApiMatch;
 };
 
 export type ApiOpportunityDetail = Omit<ApiOpportunity, "company"> & { description: string; company: OpportunityCompanyDetail };
@@ -31,6 +45,24 @@ const PATH = "/api/student/opportunities";
 /** The query's own address is its cache key: two equal searches share one entry. */
 export const opportunitiesKey = (query: OpportunityQuery) => ["opportunities", toSearchParams(query).toString()] as const;
 export const opportunityKey = (id: string) => ["opportunity", id] as const;
+
+/**
+ * Every match (percent, On / Not on your profile, "Why it fits") is computed from the student's profile and skills: after
+ * either is saved the cached lists and details are old. Called by every save that raises the server's profile / skills version.
+ */
+export function dropOpportunities(queryClient: { invalidateQueries: (f: { queryKey: readonly unknown[] }) => unknown }) {
+  void queryClient.invalidateQueries({ queryKey: ["opportunities"] });
+  void queryClient.invalidateQueries({ queryKey: ["opportunity"] });
+}
+
+export const toOpportunityMatch = (m: ApiMatch): OpportunityMatch => ({
+  status: m.status,
+  percent: m.percent,
+  fieldMatch: m.field_match,
+  required: m.required,
+  nice: m.nice,
+  reason: m.reason,
+});
 
 function common(o: Omit<ApiOpportunity, "company">): Omit<OpportunityItem, "company"> {
   return {
@@ -46,8 +78,12 @@ function common(o: Omit<ApiOpportunity, "company">): Omit<OpportunityItem, "comp
     publishedOn: kzDate(o.published_at),
     requiredSkills: o.required_skills,
     niceSkills: o.nice_skills,
+    ...(o.match ? { match: toOpportunityMatch(o.match) } : {}),
   };
 }
+
+/** One API opportunity as the list shows it (also the base of a Matches row). */
+export const toOpportunityItem = (o: ApiOpportunity): OpportunityItem => ({ ...common(o), company: { name: o.company.name } });
 
 export async function listOpportunities(query: OpportunityQuery, signal?: AbortSignal): Promise<OpportunityPage> {
   const params = toSearchParams(query).toString();

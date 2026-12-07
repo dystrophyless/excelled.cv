@@ -5,6 +5,7 @@ import selectors
 import sys
 
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src.auth import models as auth_models  # noqa: F401
 from src.auth.models import (
@@ -15,6 +16,7 @@ from src.auth.models import (
 )
 from src.cv import models as cv_models  # noqa: F401
 from src.database import Base, async_engine
+from src.matching.models import EVIDENCE_CHECK, EVIDENCE_CHECK_NAME
 from src.profile_analysis import models as profile_analysis_models  # noqa: F401
 from src.profiles import models as profile_models  # noqa: F401
 from src.skills import models as skill_models  # noqa: F401
@@ -46,6 +48,7 @@ async def create_tables(*, reset_auth: bool = False) -> None:
             await connection.execute(text("DROP TYPE IF EXISTS user_role"))
 
         await connection.run_sync(Base.metadata.create_all)
+        await upgrade_match_reason_evidence(connection)
 
     deleted_docx = await upgrade_cv_pdf_only()
     print(f"CV PDF upgrade: deleted {deleted_docx} DOCX rows")
@@ -58,6 +61,25 @@ async def create_tables(*, reset_auth: bool = False) -> None:
     await upgrade_profile_analysis_v2()
     await widen_profile_analysis_card_checks()
     await async_engine.dispose()
+
+
+async def upgrade_match_reason_evidence(connection: AsyncConnection) -> None:
+    """010: Upgrade the enum and invalidate cached sentences from older evidence contracts."""
+    existing_check = text(
+        "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'match_reasons'::regclass "
+        "AND conname = :name AND contype = 'c')"
+    )
+    if await connection.scalar(existing_check, {"name": EVIDENCE_CHECK_NAME}):
+        return
+    await connection.execute(text("LOCK TABLE match_reasons IN ACCESS EXCLUSIVE MODE"))
+    if await connection.scalar(existing_check, {"name": EVIDENCE_CHECK_NAME}):
+        return
+    await connection.execute(text("ALTER TYPE match_reason_status ADD VALUE IF NOT EXISTS 'none'"))
+    await connection.execute(text(f"DELETE FROM match_reasons WHERE NOT ({EVIDENCE_CHECK})"))
+    await connection.execute(text("ALTER TABLE match_reasons DROP CONSTRAINT IF EXISTS ck_match_reasons_evidence"))
+    await connection.execute(text("ALTER TABLE match_reasons DROP CONSTRAINT IF EXISTS ck_match_reasons_evidence_sources"))
+    await connection.execute(text("ALTER TABLE match_reasons DROP CONSTRAINT IF EXISTS ck_match_reasons_evidence_fields"))
+    await connection.execute(text(f"ALTER TABLE match_reasons ADD CONSTRAINT {EVIDENCE_CHECK_NAME} CHECK ({EVIDENCE_CHECK})"))
 
 
 async def widen_student_project_description() -> None:

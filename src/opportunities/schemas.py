@@ -6,6 +6,7 @@ from datetime import date
 from pydantic import BaseModel
 
 from src.catalog.enums import City, CompanySize, Industry, VacancyField, VacancyType, WorkFormat
+from src.matching.match_out import MatchOut
 from src.vacancies.schemas import SalaryOut, UtcDatetime
 
 
@@ -54,6 +55,7 @@ class _Opportunity(BaseModel):
     published_at: UtcDatetime
     required_skills: list[str]
     nice_skills: list[str]
+    match: MatchOut
 
 
 class OpportunityItem(_Opportunity):

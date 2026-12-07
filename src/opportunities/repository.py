@@ -3,10 +3,16 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import Select, and_, exists, false, func, or_, select
+from sqlalchemy import and_, exists, false, func, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalog.enums import City, VacancyField, WorkFormat
+from src.matching.facts import StudentFacts, load_student_facts
+from src.matching.match_out import MatchOut
+from src.matching.models import MatchReason
+from src.matching.repository import MatchMarkers, current_reason
+from src.matching.score import score
+from src.opportunities.read_model import active, opportunity_fields
 from src.opportunities.schemas import (
     KIND_TYPES,
     CompanyName,
@@ -19,10 +25,8 @@ from src.opportunities.schemas import (
 )
 from src.profiles.models import CompanyProfile
 from src.skills.models import Skill
-from src.vacancies import rules
-from src.vacancies.models import Vacancy, VacancySkill
-from src.vacancies.repository import escape_like, load_skills
-from src.vacancies.schemas import salary_out
+from src.vacancies.models import SkillKind, Vacancy, VacancySkill
+from src.vacancies.repository import escape_like, load_skill_rows
 
 PAGE_SIZE = 10
 MAX_WORDS = 8
@@ -41,21 +45,6 @@ class Filters:
     formats: list[WorkFormat] = field(default_factory=list)
     cities: list[City] = field(default_factory=list)
     fields: list[VacancyField] = field(default_factory=list)
-
-
-def _active(now: datetime, *columns) -> Select:
-    """Active vacancies with a company to show; the inner join drops owners without a company profile."""
-    return (
-        select(*columns)
-        .select_from(Vacancy)
-        .join(CompanyProfile, CompanyProfile.user_id == Vacancy.employer_id)
-        .where(rules.visible_in_search(now))
-    )
-
-
-def active_vacancies(now: datetime, *columns) -> Select:
-    """Build a query with the same visibility rules as student search."""
-    return _active(now, *columns)
 
 
 def _word_matches(word: str):
@@ -92,34 +81,23 @@ def _conditions(filters: Filters) -> list:
     return conditions
 
 
-def _common(vacancy: Vacancy, skills: dict[int, tuple[list[str], list[str]]]) -> dict:
-    required, nice = skills.get(vacancy.id, ([], []))
-    return {
-        "id": vacancy.id,
-        "title": vacancy.title,
-        "type": vacancy.type,
-        "field": vacancy.field,
-        "city": vacancy.city,
-        "format": vacancy.format,
-        "duration": vacancy.duration,
-        "salary": salary_out(vacancy.salary_min, vacancy.salary_max, vacancy.salary_currency),
-        "apply_by": vacancy.apply_by,
-        "published_at": vacancy.published_at,
-        "required_skills": required,
-        "nice_skills": nice,
-    }
+def _match(vacancy: Vacancy, skills: list[tuple[str, str, SkillKind]], student: StudentFacts | None) -> MatchOut:
+    keys = student.skill_keys if student is not None else ()
+    fields = student.looking_for_fields if student is not None else ()
+    result = score(keys, fields, skills, vacancy.field) if keys else None
+    return MatchOut.from_score(result, has_skills=bool(keys), field_match=vacancy.field in fields)
 
 
 async def list_active(
-    db: AsyncSession, now: datetime, filters: Filters, sort: OpportunitySort, page: int
+    db: AsyncSession, profile_id: int, now: datetime, filters: Filters, sort: OpportunitySort, page: int
 ) -> OpportunityListOut:
     conditions = _conditions(filters)
-    total = await db.scalar(_active(now, func.count()).where(*conditions)) or 0
+    total = await db.scalar(active(now, func.count()).where(*conditions)) or 0
     page = min(page, max(1, -(-total // PAGE_SIZE)))
 
     rows = (
         await db.execute(
-            _active(now, Vacancy, CompanyProfile.name)
+            active(now, Vacancy, CompanyProfile.name)
             .where(*conditions)
             .order_by(*ORDER[sort])
             .limit(PAGE_SIZE)
@@ -127,23 +105,27 @@ async def list_active(
             .execution_options(populate_existing=True)
         )
     ).all()
-    skills = await load_skills(db, [vacancy.id for vacancy, _ in rows])
-    return OpportunityListOut(
-        items=[
-            OpportunityItem(**_common(vacancy, skills), company=CompanyName(name=company)) for vacancy, company in rows
-        ],
-        total=total,
-        page=page,
-        page_size=PAGE_SIZE,
-    )
+    skills = await load_skill_rows(db, [vacancy.id for vacancy, _ in rows])
+    student = await load_student_facts(db, profile_id) if rows else None
+    items = []
+    for vacancy, company in rows:
+        vacancy_skills = skills.get(vacancy.id, [])
+        match = _match(vacancy, vacancy_skills, student)
+        items.append(OpportunityItem(**opportunity_fields(vacancy, vacancy_skills, match), company=CompanyName(name=company)))
+    return OpportunityListOut(items=items, total=total, page=page, page_size=PAGE_SIZE)
 
 
-async def get_active(db: AsyncSession, now: datetime, vacancy_id: int) -> OpportunityOut | None:
+async def get_active(
+    db: AsyncSession, profile_id: int, now: datetime, vacancy_id: int, *, reasons_enabled: bool,
+) -> OpportunityOut | None:
     if not 0 < vacancy_id <= MAX_ID:
         return None
+    if reasons_enabled:
+        # The deadline sweep committed. Read the facts, markers and reason in one snapshot.
+        await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
     row = (
         await db.execute(
-            _active(now, Vacancy, CompanyProfile)
+            active(now, Vacancy, CompanyProfile)
             .where(Vacancy.id == vacancy_id)
             .execution_options(populate_existing=True)
         )
@@ -151,8 +133,15 @@ async def get_active(db: AsyncSession, now: datetime, vacancy_id: int) -> Opport
     if row is None:
         return None
     vacancy, company = row
+    skills = (await load_skill_rows(db, [vacancy.id])).get(vacancy.id, [])
+    student = await load_student_facts(db, profile_id)
+    match = _match(vacancy, skills, student)
+    if reasons_enabled and student is not None and match.status == "scored":
+        stored = await db.get(MatchReason, (profile_id, vacancy.id))
+        markers = MatchMarkers(vacancy.version, student.profile_version, student.skills_version)
+        match.reason = current_reason(stored, markers)
     return OpportunityOut(
-        **_common(vacancy, await load_skills(db, [vacancy.id])),
+        **opportunity_fields(vacancy, skills, match),
         description=vacancy.description,
         company=CompanyOut.model_validate(company, from_attributes=True),
     )

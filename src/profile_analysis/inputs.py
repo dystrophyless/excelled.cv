@@ -3,7 +3,7 @@
 import hashlib
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import TypedDict
@@ -40,6 +40,8 @@ _PHONE_SEPARATORS = r"[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000()\[\]-]"
 _NOT_A_DATE = (
     r"(?!(?:19|20)\d\d\s*[-–—]\s*(?:19|20)\d\d(?!\d))(?!(?:19|20)\d\d-\d{2}(?!\d))"
     r"(?!\d{1,2}-\d{1,2}-\d{4}(?!\d))"
+    # A round number written in groups ("3 000 000 users") is a quantity, not a phone number.
+    r"(?!\d{1,3}(?: \d{3})*(?: 000)(?!\d))"
 )
 # Numbers may touch letters ("tel202-...", "...0104x12"), but not other digits or a sign.
 _PHONE_SEPARATED = (
@@ -214,6 +216,12 @@ def _mask_pattern(private: Mapping[str, Sequence[str | None]], full_name: str | 
     return re.compile('|'.join(parts), re.IGNORECASE)
 
 
+def masker(full_name: str | None, private: Mapping[str, Sequence[str | None]] | None = None) -> Callable[[str], str]:
+    """The same masking as the analysis payload, for other features that send profile text out."""
+    pattern = _mask_pattern(private or {}, full_name) if private or full_name else _CONTACTS
+    return lambda value: _mask(value, pattern)
+
+
 def build_inputs(
     *, university: str, degree: Degree, major: str, study_year: int | None, graduated: bool,
     gpa: Decimal | None, fields: Sequence[VacancyField], skills: list[str], projects: list[ProjectInput],
@@ -238,6 +246,33 @@ def build_inputs(
     }
     fingerprint = hashlib.sha256(compact_json(analysis_request(payload), sort_keys=True).encode('utf-8')).hexdigest()
     return AnalysisInputs(payload, fingerprint, tuple(skills), pattern)
+
+
+def _cv_name_literals(cv_name: str | None) -> list[str]:
+    """The stored CV file name plus its stem, since text rarely repeats the extension.
+
+    The stem is masked only when distinctive: at least 6 characters and containing a non-letter
+    (digit, "_", "-", space, dot), or at least 10 characters. So "CV.pdf" or "resume.pdf" never
+    masks the ordinary words "CV" / "resume". Separators "_", "-" and space are treated alike.
+    """
+    if not cv_name:
+        return []
+    literals = [cv_name]
+    stem = cv_name.rsplit('.', 1)[0] if '.' in cv_name.strip('.') else cv_name
+    stem = stem.strip()
+    if stem != cv_name and (len(stem) >= 10 or (len(stem) >= 6 and not stem.isalpha())):
+        literals.append(stem)
+        literals.extend(re.sub(r'[_\- ]', sep, stem) for sep in ('_', '-', ' '))
+    return list(dict.fromkeys(literals))
+
+
+def row_private_values(row) -> dict[str, list[str | None]]:
+    """Stored private values of a row with the columns city, cv_name, email, phone, whatsapp, telegram, *_url."""
+    links = (row.linkedin_url, row.github_url, row.website_url)
+    return {'redacted': [LABELS[row.city] if row.city and row.city.value != 'other' else None,
+                         *_cv_name_literals(row.cv_name)],
+            **private_literals(email=row.email, phone=row.phone, whatsapp=row.whatsapp,
+                               telegram=row.telegram, links=links)}
 
 
 async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | None:
@@ -266,7 +301,6 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | Non
     row = (await db.execute(statement)).one_or_none()
     if row is None:
         return None
-    links = (row.linkedin_url, row.github_url, row.website_url)
     return build_inputs(
         university=row.university, degree=row.degree, major=row.major, study_year=row.study_year,
         graduated=row.graduated, gpa=row.gpa, fields=row.fields,
@@ -274,7 +308,5 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | Non
         languages=[(name, LanguageLevel(level)) for name, level in row.languages or []],
         about=row.about,
         full_name=row.full_name,
-        private={'redacted': [LABELS[row.city] if row.city and row.city.value != 'other' else None, row.cv_name],
-                 **private_literals(email=row.email, phone=row.phone, whatsapp=row.whatsapp,
-                                    telegram=row.telegram, links=links)},
+        private=row_private_values(row),
     )

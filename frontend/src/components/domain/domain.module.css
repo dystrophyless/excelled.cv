@@ -27,9 +27,9 @@
 .bars span:nth-child(3) { height: 12px; }
 
 /* level colours follow affect smart-recommendation: 1 amber · 2 accent · 3 success */
-.score[data-level="1"] .bars span[data-on] { background: var(--color-warning); }
-.score[data-level="2"] .bars span[data-on] { background: var(--color-accent); }
-.score[data-level="3"] .bars span[data-on] { background: var(--color-success); }
+.bars[data-level="1"] span[data-on] { background: var(--color-warning); }
+.bars[data-level="2"] span[data-on] { background: var(--color-accent); }
+.bars[data-level="3"] span[data-on] { background: var(--color-success); }
 
 .pct {
   font-weight: var(--weight-medium);
@@ -65,12 +65,13 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  height: 26px;
-  padding: 0 var(--space-10);
+  min-height: 26px;
+  max-inline-size: 100%; /* a long skill name wraps inside the line instead of widening the page */
+  padding: var(--space-2) var(--space-10);
   border-radius: var(--radius-chip);
   font-size: var(--text-caption);
   font-weight: var(--weight-medium);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .skill[data-state="matched"] {
@@ -100,6 +101,7 @@
 
 .group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
 }
 
@@ -136,6 +138,53 @@
   color: var(--color-ink);
 }
 
+/* ── Match percent + breakdown (010) ───────────────────── */
+.percent {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.percent .pct {
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.percent[data-size="lg"] {
+  font-size: var(--text-body);
+}
+
+.percent[data-size="lg"] .pct {
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-h2);
+}
+
+.splits {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-10);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+.splitLabel {
+  font-size: var(--text-caption);
+  color: var(--color-muted);
+}
+
+.none {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
 /* ── Facts (location · format · salary …) ──────────────── */
 .facts {
   display: flex;
@@ -152,14 +201,19 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 
 .facts svg {
+  flex: none;
   color: var(--color-muted-strong);
 }
 
 .facts[data-layout="list"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-10);
   font-size: var(--text-body);
   color: var(--color-text);
@@ -178,6 +232,14 @@
   min-width: 0;
 }
 
+.titleRow > :first-child {
+  min-inline-size: 0;
+}
+
+.titleRow > :not(:first-child) {
+  flex-shrink: 0;
+}
+
 .titleRow {
   display: flex;
   align-items: flex-start;
@@ -186,6 +248,7 @@
 }
 
 .title {
+  overflow-wrap: anywhere;
   font-size: var(--text-title);
   line-height: var(--leading-title);
   font-weight: var(--weight-medium);
@@ -216,6 +279,7 @@
 }
 
 .company {
+  overflow-wrap: anywhere;
   font-size: var(--text-sm);
   color: var(--color-muted);
 }
@@ -224,6 +288,18 @@
   display: grid;
   gap: var(--space-12);
   margin-top: var(--space-12);
+}
+
+.insight {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.matchNote {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
 }
 
 .clickable {
@@ -242,9 +318,21 @@
   gap: var(--space-4) var(--space-16);
 }
 
+/* decorative separator between the match percent and the deadline; sits closer to both than the row gap */
+.footDot {
+  margin-inline: calc(var(--space-8) * -1);
+  color: var(--color-muted);
+}
+
 /* Apply-by line: muted by default; the last 7 days get ink text + a warning-coloured icon (calm, no red, no fill) */
+.deadline svg {
+  flex: none;
+}
+
 .deadline {
   display: inline-flex;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: var(--space-6);
 }

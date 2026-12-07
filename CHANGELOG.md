@@ -5,6 +5,25 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-07
+
+### Upgrade order
+1. Back up the database.
+2. Run `uv run python -m src.scripts.create_tables`. It creates `match_reasons` and `match_runs` with their enums and checks; existing rows are not changed. A second run changes nothing.
+3. No new secret: matching sentences use the same `OPENROUTER_API_KEY` as profile analysis, already deployed since 0.9.1. An empty key turns the AI sentences off; percents and Matches still work.
+
+### Added
+- Matches page at `/app/matches`, first in the student navigation: up to 10 active opportunities with a match percent of at least 25, highest first (ties: newest first), no paging. A ranked list on the left and the selected match on the right; below 1024 px the match opens as a dialog. The selected row stays in the address, so Back from the details restores it. States: loading, matches, no matches, no skills, error with "Try again". New route `GET /api/student/matches`.
+- Match percent on every opportunity: 70 points for the share of Required skills on the profile, 20 for Nice to have, 10 if the field is one the student looks for. It appears on catalogue cards with a one-line skills summary, in Matches and in the opportunity details, which split Required and Nice to have skills into "On your profile" and "Not on your profile" with counts. An opportunity with no skills shows "Not enough data to match" instead of a percent; a student with no saved skills sees no percents and a prompt to add skills.
+- "Why it matches" sentence for each match. It is built from the skills at once; an AI sentence replaces it in place when ready, without moving or reordering rows, and also shows as "Why it fits" in the details. Sentences are written in the background when Matches is opened, usually within about a minute. They are stored in `match_reasons` and redone only when the profile, the skills or the opportunity change.
+- Design system: Split view template (`/styleguide/templates/split`), the `MatchBars` styleguide section and patterns section 18, "A ranked set made for the user".
+
+### Changed
+- Catalogue cards keep their facts and sorts and gain the percent and the skills summary.
+- AI sentences use OpenRouter with `deepseek/deepseek-v4.1-flash-1017` and a pinned zero-data-retention provider route. A sentence is shown only when it passes a mechanical check against the profile and opportunity text; the model returns none when it finds no real connection between a task in the opportunity and the student's About, projects or education.
+- Limits: one run per student at a time, at most 12 runs per student per rolling 24 hours, each run up to 10 matches with a 150-second deadline, and a failed pair is retried at most 3 times. A failed or timed-out run never slows or breaks percents, Matches, the catalogue or the details.
+- Privacy: only the student's education, About and project text and the opportunity description are sent to the provider. Name, contacts, CV file and account data are not sent; the same masking as profile analysis removes the student's name, emails, phone numbers, links, handles, city, CV file name and every stored contact value from the student and opportunity text first. Profile analysis now also masks the CV file name without its extension and keeps space-grouped round numbers such as "3 000 000". Students see only their own matches.
+
 ## [0.9.4] - 2026-12-07
 
 ### Fixed
@@ -245,7 +264,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.4...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.4...v0.10.0
 [0.9.4]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.1...v0.9.2

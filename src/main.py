@@ -14,6 +14,8 @@ from src.auth.router import router as auth_router
 from src.catalog.router import router as catalog_router
 from src.config import settings
 from src.cv.router import router as cv_router
+from src.matching.reasons import ReasonService
+from src.matching.router import router as matching_router
 from src.opportunities.router import router as opportunities_router
 from src.profile_analysis.router import router as profile_analysis_router
 from src.profile_analysis.service import ProfileAnalysisService
@@ -26,7 +28,9 @@ from src.users.router import router as users_router
 from src.vacancies.router import router as vacancies_router
 
 STATE_CHANGING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-PRIVATE_BASES = ("/api/student/skills", "/api/student/profile-analysis")
+PRIVATE_BASES = (
+    "/api/student/skills", "/api/student/profile-analysis", "/api/student/matches", "/api/student/opportunities",
+)
 
 
 @asynccontextmanager
@@ -34,14 +38,19 @@ async def lifespan(application: FastAPI):
     try:
         yield
     finally:
-        # Analysis tasks use the engine: cancel and await them before it is disposed (007 research R4).
-        await asyncio.gather(application.state.skill_analysis.shutdown(), application.state.profile_analysis.shutdown())
+        # Background workers use the engine: cancel and await them before disposing it (007 research R4).
+        await asyncio.gather(
+            application.state.skill_analysis.shutdown(),
+            application.state.profile_analysis.shutdown(),
+            application.state.match_reasons.shutdown(),
+        )
         await async_engine.dispose()
 
 
 app = FastAPI(lifespan=lifespan)
 # Created at import so that clients which skip the lifespan (tests) also have it.
 app.state.skill_analysis = AnalysisService()
+app.state.match_reasons = ReasonService()
 app.state.profile_analysis = ProfileAnalysisService()
 
 
@@ -116,6 +125,7 @@ app.include_router(skills_router, prefix="/api", tags=["skills"])
 app.include_router(vacancies_router, prefix="/api", tags=["vacancies"])
 app.include_router(profiles_router, prefix="/api", tags=["profiles"])
 app.include_router(opportunities_router, prefix="/api", tags=["opportunities"])
+app.include_router(matching_router, prefix="/api", tags=["matching"])
 app.include_router(cv_router, prefix="/api", tags=["cv"])
 app.include_router(student_skills_router, prefix="/api", tags=["student skills"])
 app.include_router(profile_analysis_router, prefix="/api", tags=["profile analysis"])

@@ -76,8 +76,13 @@ export function Modal({
                 <Icon name="close" size={16} />
               </button>
             </div>
-            {description && <p id={descriptionId} className={styles.description}>{description}</p>}
-            {children && <div className={styles.body}>{children}</div>}
+            {/* only this part scrolls: the title and Close stay in view on short screens and at high zoom */}
+            {(description || children) && (
+              <div className={styles.scroll}>
+                {description && <p id={descriptionId} className={styles.description}>{description}</p>}
+                {children && <div className={styles.body}>{children}</div>}
+              </div>
+            )}
           </div>
           {footer && <div className={styles.footer} data-inset={footerInset === "content" ? "content" : undefined}>{footer}</div>}
         </>
