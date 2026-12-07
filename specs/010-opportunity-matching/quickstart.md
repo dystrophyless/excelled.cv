@@ -53,4 +53,18 @@ which must not reach the AI (checked by `tests/matching/test_privacy.py`).
 
 - `uv run pytest tests/matching tests/opportunities` (on `novio_test`).
 - `cd frontend && npx playwright test e2e/matching.spec.ts`.
-- Live: `uv run python -m src.scripts.matching_check` on the invented set (SC-001, SC-006, SC-007), by the main session.
+- Live (main session only, with the owner's consent: real, billable OpenRouter calls; development database on this
+  machine; `ENVIRONMENT=development` and `OPENROUTER_API_KEY` in `.env`). Never in CI.
+  1. Seed: `uv run python -m src.scripts.matching_seed --live-set`, then `uv run python -m src.scripts.matching_seed --cold`
+     (idempotent; `--cold` needs the live set).
+  2. Dry run (no network, no database; prints the number of calls and a cost ceiling):
+     `uv run python -m src.scripts.matching_check --dry-run`
+  3. SC-001 and SC-007 plus tokens and cost: `uv run python -m src.scripts.matching_check --out <dir> [--max-calls 12]`.
+     One reason call per live student, so 10 calls for a full check (12 is the default hard cap; a student whose
+     sentences already exist makes no call). Writes `check.json` and `check.md` (every shown sentence with its evidence
+     quotes, for the SC-007 hand review). Exit code 0 only when SC-001 (>= 8/10) and SC-007 (>= 80 %) both pass.
+  4. SC-006 (backend on 8000 and frontend dev server on 5173 running, cold students seeded and never opened):
+     `cd frontend && node e2e-live/matching-sc006.mjs --out <dir>` (headless Chrome, 10 cold opens of `/app/matches`, one
+     real reason call each, so 10 more calls). Each cold student works once; to repeat, delete the `cold-student-*`
+     users and seed `--cold` again. Not part of `npx playwright test` (the script lives outside `frontend/e2e`).
+  Expected real OpenRouter calls for the full check: 10 (steps 3) + 10 (step 4) = 20.

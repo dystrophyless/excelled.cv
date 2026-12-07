@@ -218,7 +218,7 @@ including "0 of N" (quickstart 1 and 5).
 - [X] T025b Prompt-critic round (main session, `prompt-critic` agent) on the system prompt, schema and the live outputs of
   a first run on the live set, before any prompt change and again after each prompt round (CLAUDE.md); fixes go into the
   prompt and schema
-- [ ] T026 Live check script `src/scripts/matching_check.py` (after T025, T025a): on the live set reports SC-001 (best fit
+- [ ] T026 (script done; live run skipped by the owner for 0.10.0, 2026-12-07) Live check script `src/scripts/matching_check.py` (after T025, T025a): on the live set reports SC-001 (best fit
   in the first three rows for ≥ 8/10), SC-007 (≥ 80 % of matches get a shown AI sentence; all shown sentences listed for
   the hand review) and tokens and cost per run; SC-006 by a Playwright script against the running app: 10 cold opens
   (the `--cold` students, quota and slots free, AI on); in each, the script records for each of the ten row ids the
