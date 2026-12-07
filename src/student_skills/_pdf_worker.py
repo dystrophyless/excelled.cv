@@ -271,7 +271,9 @@ def _redact(payload: bytes) -> bytes:
         textpage = page.get_textpage()
         rects = _page_masks(raw, source, page, textpage, spec, patterns)
         # Annotation appearances (stamps, notes, widgets) would show what the masks never saw.
-        bitmap = page.render(scale=scale, may_draw_forms=False, draw_annots=False)
+        # Grayscale: colour is not needed for skill extraction and costs 3x the memory and upload size.
+        bitmap = page.render(scale=scale, may_draw_forms=False, draw_annots=False,
+                             force_bitmap_format=raw.FPDFBitmap_Gray)
         for left, bottom, right, top in rects:
             xs, ys = [], []
             for x, y in ((left, bottom), (left, top), (right, bottom), (right, top)):

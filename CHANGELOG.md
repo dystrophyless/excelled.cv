@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-07
+
+### Changed
+- CV upload pages are rendered in grayscale, lowering worker memory and upload size so long photo-heavy CVs no longer exceed the 25 MB cap.
+
 ## [0.9.2] - 2026-12-07
 
 ### Fixed
@@ -235,7 +240,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.1...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.3...HEAD
+[0.9.3]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.8.0...v0.9.0
