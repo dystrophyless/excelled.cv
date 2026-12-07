@@ -22,7 +22,7 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 - Catalogue cards keep their facts and sorts and gain the percent and the skills summary.
 - AI sentences use OpenRouter with `deepseek/deepseek-v4.1-flash-1017` and a pinned zero-data-retention provider route. A sentence is shown only when it passes a mechanical check against the profile and opportunity text; the model returns none when it finds no real connection between a task in the opportunity and the student's About, projects or education.
 - Limits: one run per student at a time, at most 12 runs per student per rolling 24 hours, each run up to 10 matches with a 150-second deadline, and a failed pair is retried at most 3 times. A failed or timed-out run never slows or breaks percents, Matches, the catalogue or the details.
-- Privacy: only the student's education, About and project text and the opportunity description are sent to the provider. Name, contacts, CV file and account data are not sent; emails, phone numbers, links, @handles and the student's name are removed from the text first. Students see only their own matches.
+- Privacy: only the student's education, About and project text and the opportunity description are sent to the provider. Name, contacts, CV file and account data are not sent; the same masking as profile analysis removes the student's name, emails, phone numbers, links, handles, city, CV file name and every stored contact value from the student and opportunity text first. Profile analysis now also masks the CV file name without its extension and keeps space-grouped round numbers such as "3 000 000". Students see only their own matches.
 
 ## [0.9.4] - 2026-12-07
 
