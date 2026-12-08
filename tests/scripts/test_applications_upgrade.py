@@ -19,7 +19,7 @@ async def _tables():
     async with async_engine.connect() as connection:
         return dict((await connection.execute(text(
             "SELECT relname, pg_class.oid FROM pg_class JOIN pg_namespace ON relnamespace = pg_namespace.oid "
-            "WHERE nspname = 'w012' AND relkind = 'r'"
+            "WHERE nspname = current_schema() AND relkind = 'r'"
         ))).all())
 
 
