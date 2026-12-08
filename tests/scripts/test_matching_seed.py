@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import undefer
 
 from src import database
+from src.applications.models import Application, ApplicationCv, ApplicationEmail, ApplicationStage
 from src.candidates.repository import VacancyNotFound, read_candidate, read_candidates
 from src.catalog.enums import DEGREE_MAX_YEAR, City
 from src.config import settings
@@ -251,10 +252,11 @@ def test_production_is_refused_before_any_connection(monkeypatch, capsys):
     monkeypatch.setattr(settings, "environment", "production")
     for flag in ("--quickstart", "--live-set", "--cold", "--candidates", "--check-best-fit"):
         assert seed.main([flag]) == 2
+    assert seed.main(["--candidates", "--applications"]) == 2
     assert "ENVIRONMENT=production" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("flag", ("--quickstart", "--live-set", "--cold", "--candidates"))
+@pytest.mark.parametrize("flag", ("--quickstart", "--live-set", "--cold", "--candidates", "--check-best-fit"))
 def test_development_refuses_disallowed_connected_database(flag, monkeypatch, capsys):
     monkeypatch.setattr(settings, "environment", "development")
     info = SimpleNamespace(host="localhost", hostaddr="127.0.0.1")
@@ -269,7 +271,14 @@ def test_development_refuses_disallowed_connected_database(flag, monkeypatch, ca
         # No methods other than the guard's connection check are available on this session.
         yield SimpleNamespace(connection=AsyncMock(return_value=connection))
 
-    monkeypatch.setattr(SessionMaker, "begin", begin)
+    class GuardOnly:
+        def __call__(self):
+            return begin()
+
+        def begin(self):
+            return begin()
+
+    monkeypatch.setattr(database, "SessionMaker", GuardOnly())
     monkeypatch.setattr(database, "async_engine", SimpleNamespace(dispose=AsyncMock()))
     assert seed.main([flag]) != 0
     statement, = connection.scalar.await_args.args
@@ -329,3 +338,112 @@ def test_top_three_are_untied_with_at_most_one_hundred_and_ten_shown_matches():
     ranks = [rank for _, rank, _ in rows if rank]
     assert ranks and all(rank <= 3 for rank in ranks)
     assert 2 <= sum(rank > 1 for rank in ranks) <= 4  # the label is not always the formula's first row
+
+
+def test_applications_flag_requires_candidates(capsys):
+    for argv in (["--applications"], ["--live-set", "--applications"], ["--check-best-fit", "--applications"]):
+        with pytest.raises(SystemExit) as exc:
+            seed.main(argv)
+        assert exc.value.code == 2
+        assert "--applications requires --candidates" in capsys.readouterr().err
+
+
+async def _fixture_rows(result):
+    async with SessionMaker() as db:
+        rows = (await db.scalars(select(Application).where(Application.vacancy_id.in_(result.opportunities.values())))).all()
+        return rows
+
+
+async def _foreign_application(db, student_id, vacancy_id):
+    now = datetime.now(UTC)
+    entry = Application(profile_id=student_id, vacancy_id=vacancy_id, applied_at=now, stage_changed_at=now)
+    db.add(entry)
+    await db.flush()
+    queue = ApplicationEmail(application_id=entry.id, version=1, kind="offer", created_at=now, next_attempt_at=now,
+                             recipient="seed-check@example.test", content={})
+    db.add(queue)
+    await db.commit()
+    return entry.id, queue.id
+
+
+async def test_applications_seed_reruns_and_plain_candidates_cleans_only_fixture_rows(
+    make_user, make_student_profile, make_vacancy, employer, db, capsys,
+):
+    outsider = await make_student_profile(await make_user(email=_candidate_email("outsider")))
+    own_vacancy = await make_vacancy(employer, status=VacancyStatus.open)
+    foreign_id, foreign_email = await _foreign_application(db, outsider.id, own_vacancy.id)
+    first = await _run(seed.seed_candidates, applications=True)
+    first_rows = await _fixture_rows(first)
+    fixture_id = next(entry.id for entry in first_rows if entry.stage == ApplicationStage.offer)
+    mark = datetime.now(UTC)
+    old_email = ApplicationEmail(application_id=fixture_id, version=999, kind="offer", created_at=mark,
+                                 next_attempt_at=mark, recipient="fixture@example.test", content={})
+    db.add(old_email)
+    await db.commit()
+
+    second = await _run(seed.seed_candidates, applications=True)
+    rows = await _fixture_rows(second)
+    key = lambda row: (row.profile_id, row.vacancy_id, row.stage)
+    assert len(rows) == len(first_rows) and len({key(row) for row in rows}) == len(rows)
+    assert {row.id for row in rows}.isdisjoint(row.id for row in first_rows)
+    assert first.students.keys() == second.students.keys() and first.opportunities.keys() == second.opportunities.keys()
+    student_universities = await db.scalars(select(StudentProfile.university).where(
+        StudentProfile.id.in_(second.students.values())).distinct())
+    assert set(student_universities) == {name for names in seed.app_data.UNIVERSITIES.values() for name in names}
+    seed._print_application_fixture(second)
+    printed = capsys.readouterr().out
+    assert all(_candidate_email(slug) in printed for slug in ("apply", "double-send", "interview-to-withdraw", "no-cv", "hidden"))
+    assert "Load test: Data Intern" in printed and "Dispatch Metrics Intern (Delete Demo)" in printed
+    assert await _count(ApplicationEmail, ApplicationEmail.id == old_email.id) == 0
+    assert await _count(ApplicationEmail, ApplicationEmail.id == foreign_email) == 1
+    assert await _count(Application, Application.id == foreign_id) == 1
+    jobs = second.opportunities
+    by_job = {job: [row for row in rows if row.vacancy_id == identifier] for job, identifier in jobs.items()}
+    main = by_job["analyst"]
+    assert {row.stage for row in main} == set(ApplicationStage)
+    assert sum(row.stage == ApplicationStage.new for row in main) >= 24
+    assert len(by_job["load-test"]) == 500 and by_job["deletable"] == []
+    assert by_job["paused"] and by_job["closed"]
+    assert [row.stage for row in by_job["withdrawn-only"]] == [ApplicationStage.withdrawn]
+    assert all(80 < len(row.note) <= 500 and row.note.count(".") >= 2 for row in rows)
+    assert all(row.interview_at and row.interview_location and row.interview_note.count(".") >= 2
+               for row in rows if row.stage == ApplicationStage.interview)
+    profiles = {slug: second.students[_candidate_email(slug)] for slug in
+                ("apply", "double-send", "interview-to-withdraw", "reapplied", "cv-replaced", "hidden", "email-stages", "stale-change")}
+    assert len(set(profiles.values())) == len(profiles)
+    for slug in ("apply", "double-send"):
+        assert not any(row.profile_id == profiles[slug] for row in rows)
+        assert await _count(StudentCv, StudentCv.profile_id == profiles[slug]) == 1
+    assert {row.stage for row in main if row.profile_id == profiles["reapplied"]} == {ApplicationStage.withdrawn, ApplicationStage.new}
+    assert any(row.stage == ApplicationStage.interview and row.profile_id == profiles["interview-to-withdraw"] for row in main)
+    assert any(row.profile_id == profiles["hidden"] for row in main)
+    hidden = await db.get(StudentProfile, profiles["hidden"])
+    assert hidden.visible_to_employers is False
+    replaced = next(row for row in main if row.profile_id == profiles["cv-replaced"])
+    current = await db.scalar(select(StudentCv).where(StudentCv.profile_id == replaced.profile_id).options(undefer(StudentCv.content)))
+    sent = await db.scalar(select(ApplicationCv).where(ApplicationCv.application_id == replaced.id).options(undefer(ApplicationCv.content)))
+    assert sent.content != current.content and sent.file_name != current.file_name
+    assert sent.copied_at == replaced.applied_at < current.uploaded_at
+    assert await db.scalar(select(Vacancy.title).where(Vacancy.id == jobs["load-test"])) == "Load test: Data Intern"
+    assert await db.scalar(select(Vacancy.status).where(Vacancy.id == jobs["deletable"])) == VacancyStatus.open
+    assert await _count(ApplicationCv, ApplicationCv.application_id.in_([row.id for row in rows])) == len(rows)
+
+    plain = await _run(seed.seed_candidates)
+    assert len(plain.students) == 40 and len(plain.opportunities) == 16
+    assert await _count(Application) == await _count(ApplicationEmail) == 1
+    assert await _count(Application, Application.id == foreign_id) == 1
+    assert await _count(ApplicationEmail, ApplicationEmail.id == foreign_email) == 1
+
+
+@pytest.mark.parametrize("applications", [False, True])
+async def test_seed_refuses_non_fixture_application_before_deleting_fixture_vacancy(
+    make_user, make_student_profile, db, applications,
+):
+    original = await _run(seed.seed_candidates)
+    outsider = await make_student_profile(await make_user(email=f"outside@{seed.CANDIDATES_DOMAIN}"))
+    application_id, email_id = await _foreign_application(db, outsider.id, original.opportunities["analyst"])
+    with pytest.raises(RuntimeError, match="non-fixture application"):
+        await _run(seed.seed_candidates, applications=applications)
+    assert await _count(Vacancy, Vacancy.id == original.opportunities["analyst"]) == 1
+    assert await _count(Application, Application.id == application_id) == 1
+    assert await _count(ApplicationEmail, ApplicationEmail.id == email_id) == 1

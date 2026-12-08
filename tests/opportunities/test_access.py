@@ -7,7 +7,7 @@ from src.vacancies.models import VacancyStatus
 LIST = "/api/student/opportunities"
 ITEM_KEYS = {
     "id", "title", "type", "field", "city", "format", "duration", "salary", "apply_by", "published_at",
-    "required_skills", "nice_skills", "company", "match",
+    "required_skills", "nice_skills", "company", "match", "application",
 }  # fmt: skip
 
 
@@ -40,5 +40,5 @@ async def test_only_the_contract_fields_are_sent(client, student_with_profile, e
     assert set(item["company"]) == {"name"}
 
     detail = (await client.get(f"{LIST}/{vacancy.id}", headers=student_with_profile.headers)).json()
-    assert set(detail) == ITEM_KEYS | {"description"}
+    assert set(detail) == ITEM_KEYS | {"description", "state"}
     assert set(detail["company"]) == {"name", "industry", "size", "city", "website", "description"}

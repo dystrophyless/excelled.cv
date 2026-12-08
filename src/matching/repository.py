@@ -13,7 +13,7 @@ from src.matching.facts import load_student_facts
 from src.matching.models import MatchReason, MatchReasonStatus
 from src.matching.schemas import MatchOut
 from src.matching.score import MAX_MATCHES, MIN_PERCENT, Score, match_rank_key, score
-from src.opportunities.read_model import active, opportunity_fields
+from src.opportunities.read_model import active, application_brief, opportunity_fields, with_live_application
 from src.opportunities.schemas import CompanyName, OpportunityItem
 from src.profiles.models import CompanyProfile
 from src.skills.models import Skill
@@ -96,24 +96,30 @@ async def _read_snapshot(db: AsyncSession, profile_id: int, now: datetime) -> Ma
         .correlate(Vacancy)
     )
     rows = (await db.execute(
-        active(now, Vacancy, CompanyProfile.name, MatchReason)
-        .outerjoin(MatchReason, and_(MatchReason.profile_id == profile_id, MatchReason.vacancy_id == Vacancy.id))
+        with_live_application(
+            active(now, Vacancy, CompanyProfile.name, MatchReason)
+            .outerjoin(MatchReason, and_(MatchReason.profile_id == profile_id, MatchReason.vacancy_id == Vacancy.id)),
+            profile_id,
+        )
         .where(shared_key)
     )).all()
-    skill_rows = await load_skill_rows(db, [vacancy.id for vacancy, _, _ in rows])
+    skill_rows = await load_skill_rows(db, [row[0].id for row in rows])
     ranked = []
-    for vacancy, company_name, stored in rows:
+    for row in rows:
+        vacancy, company_name, stored = row[:3]
         skills = skill_rows.get(vacancy.id, [])
         result = score(keys, student.looking_for_fields, skills, vacancy.field)
         if result is not None and result.percent >= MIN_PERCENT:
-            ranked.append((result, vacancy, company_name, stored, skills))
+            ranked.append((result, vacancy, company_name, stored, skills, row))
     ranked.sort(key=lambda row: match_rank_key(row[0].percent, row[1].published_at, row[1].id), reverse=True)
 
     pairs = []
-    for result, vacancy, company_name, stored, skills in ranked[:MAX_MATCHES]:
+    for result, vacancy, company_name, stored, skills, row in ranked[:MAX_MATCHES]:
         markers = MatchMarkers(vacancy.version, student.profile_version, student.skills_version)
         match = MatchOut.from_score(result, has_skills=True, field_match=result.field_match)
         match.reason = current_reason(stored, markers)
-        opportunity = OpportunityItem(**opportunity_fields(vacancy, skills, match), company=CompanyName(name=company_name))
+        opportunity = OpportunityItem(
+            **opportunity_fields(vacancy, skills, match, application_brief(row)), company=CompanyName(name=company_name),
+        )
         pairs.append(MatchPair(opportunity, result, markers, stored))
     return MatchesSnapshot("matched" if pairs else "no_matches", tuple(pairs))

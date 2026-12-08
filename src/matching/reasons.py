@@ -56,9 +56,20 @@ async def _lock_profile(db: AsyncSession, profile_id: int) -> bool:
     return (await db.scalar(select(StudentProfile.id).where(StudentProfile.id == profile_id).with_for_update())) is not None
 
 
-async def _claimed(db: AsyncSession, run: MatchRun) -> dict[int, MatchReason]:
+async def _lock_vacancies(db: AsyncSession, ids: Iterable[int]) -> set[int]:
+    # Lock parents first, even when inactive. DELETE can otherwise cascade away a reason
+    # after the ORM has loaded it, rolling back the outcomes of unrelated reasons in the batch.
+    return set(await db.scalars(select(Vacancy.id).where(Vacancy.id.in_(ids)).order_by(Vacancy.id)
+                                .with_for_update(read=True, of=Vacancy)))
+
+
+def _run_vacancy_ids(run: MatchRun) -> set[int]:
+    return {pair["vacancy_id"] for pair in run.pairs}
+
+
+async def _claimed(db: AsyncSession, run: MatchRun, locked_ids: set[int]) -> dict[int, MatchReason]:
     rows = await db.scalars(select(MatchReason).where(
-        MatchReason.profile_id == run.profile_id, MatchReason.run_id == run.id,
+        MatchReason.profile_id == run.profile_id, MatchReason.run_id == run.id, MatchReason.vacancy_id.in_(locked_ids),
     ))
     return {row.vacancy_id: row for row in rows}
 
@@ -153,7 +164,9 @@ class ReasonService:
                     MatchRun.profile_id == profile_id, MatchRun.finished_at.is_(None),
                 ))
                 if run is not None and run.deadline_at <= now:
-                    for row in (await _claimed(db, run)).values():
+                    # Reserve the run and candidate locks in one order, including possible new claims below.
+                    locked_ids = await _lock_vacancies(db, _run_vacancy_ids(run) | {pair.opportunity.id for pair in snapshot.pairs})
+                    for row in (await _claimed(db, run, locked_ids)).values():
                         _record_failure(row, now)
                     run.finished_at, run.outcome = now, Outcome.timed_out
                     await db.flush()
@@ -269,8 +282,9 @@ class ReasonService:
             run = await self._unfinished(db, job)
             if run is None or (run.deadline_at - self.clock()).total_seconds() < _MIN_SEND_SECONDS:
                 return None
-            held = await _claimed(db, run)
-            vacancies = await _visible(db, held.keys(), self.clock(), lock=True)
+            locked_ids = await _lock_vacancies(db, _run_vacancy_ids(run))
+            held = await _claimed(db, run, locked_ids)
+            vacancies = await _visible(db, held.keys(), self.clock())
             student = await load_student_facts(db, job.profile_id)
             versions = {pair["vacancy_id"]: _claimed_markers(pair) for pair in run.pairs}
             send = [vacancy_id for vacancy_id, markers in versions.items()
@@ -302,9 +316,10 @@ class ReasonService:
             run = await self._unfinished(db, job)
             if run is None or self.clock() >= run.deadline_at:
                 return
-            held = await _claimed(db, run)
+            locked_ids = await _lock_vacancies(db, _run_vacancy_ids(run))
+            held = await _claimed(db, run, locked_ids)
             student = await load_student_facts(db, job.profile_id)
-            vacancies = await _visible(db, held.keys(), self.clock(), lock=True)
+            vacancies = await _visible(db, held.keys(), self.clock())
             now = self.clock()
             if now >= run.deadline_at:
                 return

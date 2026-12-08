@@ -2,9 +2,10 @@
 
 Other features reuse two of them and must not re-implement them:
   * `accepting_applications(vacancy, now)` / `visible_in_search(now)` — a vacancy takes applications and shows in
-    student search only while it is Open and before its deadline instant. The future applying feature must refuse
-    every other application with 409 `vacancy_not_accepting` (`status`: paused | closed | draft), and the student
-    pages show "Not accepting applications right now" (Paused) / "This vacancy is closed" (Closed) — spec FR-017.
+    student search only while it is Open and before its deadline instant. Applications to drafts are refused with
+    404 `opportunity_not_found`; applications to paused, closed, or past-deadline vacancies are refused with 409
+    `vacancy_not_accepting`. Student pages show "Not accepting applications right now" (Paused) / "This vacancy is
+    closed" (Closed) — spec FR-017.
 """
 
 import enum

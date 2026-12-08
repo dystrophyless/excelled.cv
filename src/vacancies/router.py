@@ -3,8 +3,8 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response, status
-from sqlalchemy import delete
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.auth.dependencies import CurrentAccount, require_role
@@ -180,7 +180,7 @@ async def create_vacancy(data: VacancyCreate, account: Employer, db: Db, now: No
     await repository.set_skills(db, vacancy.id, required, nice)
     await db.commit()
     await db.refresh(vacancy)
-    return repository.to_out(vacancy, required, nice)
+    return await repository.out_for(db, vacancy)
 
 
 @router.get("/{vacancy_id}", response_model=VacancyOut)
@@ -210,7 +210,7 @@ async def update_vacancy(vacancy_id: int, data: VacancyUpdate, account: Employer
     required, nice = rules.resolve_skills(data.required_skills, data.nice_skills)
     await repository.set_skills(db, vacancy_id, required, nice)
     await db.commit()
-    return repository.to_out(updated, required, nice)
+    return await repository.out_for(db, updated)
 
 
 # ---- status actions --------------------------------------------------------------------------
@@ -305,34 +305,38 @@ async def change_status(vacancy_id: int, data: StatusActionIn, account: Employer
     return await repository.out_for(db, updated)
 
 
-# ---- delete a draft --------------------------------------------------------------------------
+# ---- delete an empty vacancy ---------------------------------------------------------------
+
+
+def _has_applications_error():
+    return api_error(409, "has_applications", "Students have applied to this vacancy. Close it instead.")
 
 
 @router.delete("/{vacancy_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_vacancy(vacancy_id: int, version: Annotated[int, Query()], account: Employer, db: Db):
-    """Only a draft can go; anything that was published can only be closed (spec FR-007)."""
-    vacancy = await repository.get_own(db, vacancy_id, account.user.id)
-    if vacancy is None:
+    if not 1 <= vacancy_id <= 2**31 - 1:
         raise vacancy_not_found()
-    if vacancy.status != VacancyStatus.draft:
-        raise api_error(
-            status.HTTP_409_CONFLICT,
-            "not_a_draft",
-            f"This vacancy is {vacancy.status.value}. Only drafts can be deleted; close it instead.",
-            status=vacancy.status.value,
-        )
-    if vacancy.version != version:
-        raise await version_conflict(db, vacancy)
-
-    result = await db.execute(
-        delete(Vacancy).where(
-            Vacancy.id == vacancy_id,
-            Vacancy.employer_id == account.user.id,
-            Vacancy.version == version,
-            Vacancy.status == VacancyStatus.draft,
-        )
-    )
-    if result.rowcount == 0:
-        raise await conflict_after_failed_write(db, vacancy_id, account.user.id, version)
-    await db.commit()
+    employer_id = account.user.id
+    try:
+        if not await repository.delete_empty(db, vacancy_id, employer_id, version):
+            # Classify after the guarded DELETE. If a concurrent purge removed the blocker,
+            # the vacancy lock prevents a new application from slipping into the retry.
+            vacancy = await repository.lock_for_delete(db, vacancy_id, employer_id)
+            if vacancy is None:
+                raise vacancy_not_found()
+            if vacancy.version != version:
+                raise await version_conflict(db, vacancy)
+            if await repository.has_applications(db, vacancy_id):
+                raise _has_applications_error()
+            if not await repository.delete_empty(db, vacancy_id, employer_id, version):
+                raise RuntimeError("Locked empty vacancy was not deleted.")
+        await db.commit()
+    except HTTPException:
+        await db.rollback()
+        raise
+    except IntegrityError as error:
+        await db.rollback()
+        if getattr(getattr(error.orig, "diag", None), "constraint_name", None) == "fk_applications_vacancy":
+            raise _has_applications_error() from None
+        raise
     return Response(status_code=status.HTTP_204_NO_CONTENT)

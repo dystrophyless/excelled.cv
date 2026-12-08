@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from src.catalog.enums import City, Degree, VacancyField, VacancyType
-from src.matching.schemas import MatchOut
+from src.matching.match_out import MatchOut
 from src.matching.score import Score
 from src.profiles.schemas import LanguageOut, ProjectOut
 from src.vacancies.models import ClosedBy, VacancyStatus

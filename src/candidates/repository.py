@@ -7,16 +7,17 @@ from sqlalchemy import Row, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from src.applications.models import Application, ApplicationStage
 from src.candidates.cursor import CursorKey
+from src.candidates.profile_fields import PROFILE_ITEM_FIELDS, profile_detail_fields, profile_item_fields
 from src.candidates.schemas import (
-    CandidateContacts, CandidateCv, CandidateItem, CandidateOut, CandidateSkill, CandidateState,
+    CandidateCv, CandidateItem, CandidateOut, CandidateState,
     CandidateVacancy, CandidatesVacancy, candidate_match,
 )
 from src.cv.models import StudentCv
 from src.database import SessionMaker
 from src.matching.score import MIN_PERCENT, Score, score
 from src.profiles.models import StudentProfile
-from src.profiles.schemas import LanguageOut, ProjectOut
 from src.student_skills.models import StudentSkill
 from src.users.models import User
 from src.vacancies.models import SkillKind, Vacancy
@@ -25,7 +26,6 @@ from src.vacancies.rules import visible_in_search
 
 _READ_ONLY = text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
 _MAX_ID = 2**31 - 1  # Vacancy.id and StudentProfile.id are PostgreSQL INTEGER columns.
-_ITEM_FIELDS = ("full_name", "degree", "major", "university", "study_year", "graduated", "city")
 
 
 class VacancyNotFound(LookupError):
@@ -55,19 +55,24 @@ async def _owned_vacancy(db: AsyncSession, employer_id: int, vacancy_id: int, no
     )).one_or_none()
 
 
-def _eligible_rows(vacancy_skills: list[tuple[str, str, SkillKind]]):
+def _eligible_rows(vacancy_skills: list[tuple[str, str, SkillKind]], vacancy_id: int):
     shared_skill = aliased(StudentSkill)
     has_shared_key = (
         select(1).where(shared_skill.profile_id == StudentProfile.id,
                         shared_skill.key.in_([key for key, _, _ in vacancy_skills]))
         .correlate(StudentProfile).exists()
     )
+    has_live_application = select(1).where(
+        Application.profile_id == StudentProfile.id, Application.vacancy_id == vacancy_id,
+        Application.stage != ApplicationStage.withdrawn,
+    ).correlate(StudentProfile).exists()
     return (
         select(StudentProfile.id, StudentProfile.looking_for_fields, StudentProfile.updated_at,
-               *(getattr(StudentProfile, name) for name in _ITEM_FIELDS),
+               *(getattr(StudentProfile, name) for name in PROFILE_ITEM_FIELDS),
                func.array_agg(StudentSkill.key).label("skill_keys"))
         .join(StudentSkill, StudentSkill.profile_id == StudentProfile.id)
-        .where(StudentProfile.visible_to_employers, StudentProfile.visibility_told_at.is_not(None), has_shared_key)
+        .where(StudentProfile.visible_to_employers, StudentProfile.visibility_told_at.is_not(None),
+               has_shared_key, ~has_live_application)
         .group_by(StudentProfile.id)
     )
 
@@ -79,7 +84,7 @@ def _qualifying_score(row: Row, vacancy: Row, skills: list[tuple[str, str, Skill
 
 def _item_fields(row: Row, result: Score) -> dict:
     return dict(profile_id=row.id, match=candidate_match(result),
-                **{name: getattr(row, name) for name in _ITEM_FIELDS})
+                **profile_item_fields(row))
 
 
 async def read_candidates(
@@ -101,7 +106,7 @@ async def read_candidates(
             return CandidatesSnapshot("not_enough_data", summary)
 
         ranked = []
-        for row in (await db.execute(_eligible_rows(skills))):
+        for row in (await db.execute(_eligible_rows(skills, vacancy_id))):
             if (result := _qualifying_score(row, vacancy, skills)) is not None:
                 ranked.append((CursorKey(result.percent, row.updated_at, row.id), row, result))
         ranked.sort(key=lambda entry: entry[0], reverse=True)
@@ -129,7 +134,7 @@ async def read_candidate(
         skills = (await load_skill_rows(db, [vacancy_id])).get(vacancy_id, [])
         if not skills:
             return None
-        row = (await db.execute(_eligible_rows(skills).where(StudentProfile.id == profile_id))).one_or_none()
+        row = (await db.execute(_eligible_rows(skills, vacancy_id).where(StudentProfile.id == profile_id))).one_or_none()
         if row is None or (result := _qualifying_score(row, vacancy, skills)) is None:
             return None
         profile, email = (await db.execute(
@@ -148,12 +153,7 @@ async def read_candidate(
             return None
         candidate = CandidateOut(
             **_item_fields(row, result), vacancy=CandidateVacancy(id=vacancy.id, title=vacancy.title),
-            gpa=str(profile.gpa) if profile.gpa is not None else None, about=profile.about,
-            looking_for_fields=profile.looking_for_fields, position_types=profile.position_types,
-            projects=[ProjectOut.model_validate(project, from_attributes=True) for project in profile.projects],
-            languages=[LanguageOut.model_validate(language, from_attributes=True) for language in profile.languages],
-            skills=[CandidateSkill(name=name) for name in names], email=email,
-            contacts=CandidateContacts.model_validate(profile, from_attributes=True),
+            **profile_detail_fields(profile, email, names),
             cv=CandidateCv.model_validate(cv, from_attributes=True) if cv is not None else None,
         )
         return CandidateSnapshot(candidate, cv.content if with_cv_bytes else None)
