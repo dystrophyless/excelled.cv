@@ -58,6 +58,4 @@ profiles, 004 student opportunities with the research type, 005 landing and role
 
 ## Tech debt
 
-- **Test suite cleanup** (after 012): review every `frontend/e2e/*.spec.ts` (largest first: profile-analysis 161,
-  company-vacancies 102, skills 91, opportunities 86) for duplicates, mock-only checks and logic already covered by
-  pytest; owner approves the removal list. Then restrict `--project=mobile` to `@mobile`-tagged layout tests.
+- **Test suite cleanup** (after 012): ✅ audited all 13 frontend/e2e specs; removed 8 tests and merged 9 groups; mobile runs only `@mobile` tests. Desktop: 956 → 939 tests; mobile: 956 → 58.

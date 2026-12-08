@@ -158,25 +158,21 @@ test.describe("S5 Applicants section", () => {
   test("loading skeleton, then error with Try again", async ({ page }) => {
     await setup(page);
     const server = await mockApplicantsServer(page, many(2));
-    server.failList = "server";
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route(new RegExp(`/api/company/vacancies/${VACANCY_ID}/applicants(/summary)?(\\?.*)?$`), async (route) => {
+      await held;
+      await route.fallback();
+    });
     await page.goto(VACANCY);
+    await expect(page.getByTestId("applicants-loading")).toBeVisible(); // the skeleton rows while the answer is held
+    server.failList = "server";
+    release();
     await expect(page.getByTestId("applicants-error")).toContainText("Couldn't load applicants");
     // the vacancy page itself still works
     await expect(page.getByRole("heading", { level: 1, name: "Junior Data Analyst" })).toBeVisible();
     server.failList = null;
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(rows(page)).toHaveCount(2);
-  });
-
-  test("loading shows the skeleton rows", async ({ page }) => {
-    await setup(page);
-    await mockApplicantsServer(page, many(2));
-    await page.route(new RegExp(`/api/company/vacancies/${VACANCY_ID}/applicants/summary`), async (route) => {
-      await new Promise((r) => setTimeout(r, 700));
-      await route.fallback();
-    });
-    await page.goto(VACANCY);
-    await expect(page.getByTestId("applicants-loading")).toBeVisible();
     await expect(rows(page)).toHaveCount(2);
   });
 

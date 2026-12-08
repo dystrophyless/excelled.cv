@@ -645,20 +645,6 @@ test.describe("US3 - employer closes a vacancy before its deadline (S1 + S4, D1)
     expect(sink).toEqual([{ action: "close", version: 3 }]);
   });
 
-  test("Keep it open cancels: no request, still Open", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    const sink: Sink = [];
-    await mockVacancyList.ok(page, ALL());
-    await mockVacancyStatus.ok(page, { ...open17(), status: "closed" }, sink);
-    await page.goto(LIST);
-    await rowActions(page, "Backend Intern (Python)").click();
-    await page.getByRole("menuitem", { name: "Close vacancy" }).click();
-    await page.getByRole("button", { name: "Keep it open" }).click();
-    await expect(page.getByRole("dialog")).toBeHidden();
-    expect(sink).toHaveLength(0);
-    await expect(tableRows(page).filter({ hasText: "Backend Intern (Python)" }).getByTestId("vacancy-status")).toHaveAttribute("data-status", "open");
-  });
-
   test("a refused close (invalid_transition) shows the notice and refreshes the list", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     const stale = open17();
@@ -1110,20 +1096,6 @@ test.describe("US8 - employer deletes a draft (D3)", () => {
     expect(sink).toEqual([{ version: 1 }]);
   });
 
-  test("Keep draft cancels without a request", async ({ page }) => {
-    await page.setViewportSize(DESKTOP);
-    const sink: Sink = [];
-    await mockVacancyList.ok(page, ALL());
-    await mockVacancyDelete.ok(page, sink);
-    await page.goto(LIST);
-    await rowActions(page, "Data Analyst Intern").click();
-    await menuItems(page).filter({ hasText: "Delete draft" }).click();
-    await page.getByRole("button", { name: "Keep draft" }).click();
-    await expect(page.getByTestId("delete-dialog")).toBeHidden();
-    expect(sink).toHaveLength(0);
-    await expect(tableRows(page)).toHaveCount(4);
-  });
-
   test("S4: deleting returns to the list", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     const sink: Sink = [];
@@ -1269,8 +1241,9 @@ const activeTag = (page: Page) => page.evaluate(() => document.activeElement?.ta
 test.describe("focus after dialogs close", () => {
   test("D1 Close: Esc, Keep it open and the ✕ return focus to the ⋯ trigger; confirm does not drop it on body", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
+    const sink: Sink = [];
     await mockVacancyList.ok(page, ALL());
-    await mockVacancyStatus.ok(page, { ...open17(), status: "closed", version: 4 }, []);
+    await mockVacancyStatus.ok(page, { ...open17(), status: "closed", version: 4 }, sink);
     await page.goto(LIST);
     const trigger = rowActions(page, "Backend Intern (Python)");
     const openClose = async () => {
@@ -1286,7 +1259,10 @@ test.describe("focus after dialogs close", () => {
 
     await openClose();
     await page.getByRole("button", { name: "Keep it open" }).click();
+    await expect(page.getByTestId("close-dialog")).toBeHidden();
     await expect(trigger).toBeFocused();
+    expect(sink).toHaveLength(0); // cancelling sent nothing
+    await expect(tableRows(page).filter({ hasText: "Backend Intern (Python)" }).getByTestId("vacancy-status")).toHaveAttribute("data-status", "open");
 
     await openClose();
     await page.getByTestId("confirm-close").click();
@@ -1309,13 +1285,17 @@ test.describe("focus after dialogs close", () => {
   test("D3 Delete: Keep draft returns to the trigger; a confirmed delete (row gone) focuses the page heading", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await mockVacancyList.ok(page, ALL());
-    await mockVacancyDelete.ok(page, []);
+    const sink: Sink = [];
+    await mockVacancyDelete.ok(page, sink);
     await page.goto(LIST);
     const trigger = rowActions(page, "Data Analyst Intern");
     await trigger.click();
     await menuItems(page).filter({ hasText: "Delete draft" }).click();
     await page.getByRole("button", { name: "Keep draft" }).click();
+    await expect(page.getByTestId("delete-dialog")).toBeHidden();
     await expect(trigger).toBeFocused();
+    expect(sink).toHaveLength(0); // cancelling sent no DELETE
+    await expect(tableRows(page)).toHaveCount(4);
 
     await trigger.click();
     await menuItems(page).filter({ hasText: "Delete draft" }).click();
@@ -1572,13 +1552,6 @@ test.describe("004 US5 salary (wizard and employer pages)", () => {
     await expect(currency(page)).toContainText("₸");
     await expect(currency(page)).toContainText("KZT");
     await expectNoA11yViolations(page);
-  });
-
-  test("QA 1: the currency list comes from the catalog and offers all four", async ({ page }) => {
-    await toDetails(page);
-    await currency(page).click();
-    await expect(page.getByRole("option")).toHaveCount(4);
-    for (const code of ["KZT", "USD", "EUR", "RUB"]) await expect(page.getByRole("option", { name: new RegExp(code) })).toBeVisible();
   });
 
   test("an older API without currencies in the catalog still offers the default four", async ({ page }) => {

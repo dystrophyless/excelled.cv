@@ -36,21 +36,12 @@ test.describe("US1 - visitor learns what Novio offers", () => {
     await expect(page.locator("form")).toHaveCount(0);
   });
 
-  test("Create account and Log in are visible in the header without a menu", async ({ page }) => {
+  test("Create account and Log in are visible in the header without a menu", { tag: "@mobile" }, async ({ page }) => {
     await page.goto("/");
     await expect(header(page).getByRole("button", { name: "Log in" })).toBeVisible();
     await expect(header(page).getByRole("button", { name: "Create account" })).toBeVisible();
     await expect(page.getByRole("button", { name: /menu/i })).toHaveCount(0);
     await expect(header(page).getByRole("link", { name: /vacancies|for employers/i })).toHaveCount(0);
-  });
-
-  test("header Create account opens sign-up with no role selected", async ({ page }) => {
-    await page.goto("/");
-    await header(page).getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL(/\/sign-up$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Choose your role" })).toBeVisible();
-    await expect(page.getByRole("radio")).toHaveCount(2);
-    await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
   });
 
   test("header Log in opens sign-in", async ({ page }) => {
@@ -70,6 +61,11 @@ test.describe("US1 - visitor learns what Novio offers", () => {
       await buttons.nth(i).click();
       await expect(page).toHaveURL(/\/sign-up$/);
       await expect(page.getByRole("heading", { level: 1, name: "Choose your role" })).toBeVisible();
+      if (i === 0) {
+        // the header entry (the first button): two roles to choose from, none preselected
+        await expect(page.getByRole("radio")).toHaveCount(2);
+        await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+      }
     }
   });
 
@@ -178,7 +174,7 @@ test.describe("US1 - visitor learns what Novio offers", () => {
     await expect(page).toHaveURL(/\/app\/opportunities$/);
   });
 
-  test("passes axe, does not scroll sideways and keeps every action reachable", async ({ page }) => {
+  test("passes axe, does not scroll sideways and keeps every action reachable", { tag: "@mobile" }, async ({ page }) => {
     await page.goto("/");
     await expect(h1(page)).toBeVisible();
     await expectNoA11yViolations(page);

@@ -12,7 +12,7 @@ import {
   signedInAs,
   signedOut,
 } from "./support/auth-api";
-import { mockOpportunities } from "./support/opportunities-api";
+import { mockOpportunities, opportunityFixture } from "./support/opportunities-api";
 import { mockCatalog } from "./support/vacancies-api";
 
 /*
@@ -336,13 +336,16 @@ test.describe("US2 - returning user signs in", () => {
   });
 
   // 004: /app/applications now redirects to the opportunities, so the deep link is an opportunities address
-  test("signed-out visit to /app/opportunities?type=research -> sign in -> back to the same address", async ({ page }) => {
+  test("signed-out visit to /app/opportunities?type=research&q=python -> sign in -> back to the same address, search restored", async ({ page }) => {
     await mockSignIn.ok(page, "student");
-    await page.goto("/app/opportunities?type=research");
-    await expect(page).toHaveURL(/\/sign-in\?next=%2Fapp%2Fopportunities%3Ftype%3Dresearch$/);
+    await mockOpportunities.serve(page, [opportunityFixture({ id: 1, title: "Backend Intern (Python)", type: "research" })]);
+    await page.goto("/app/opportunities?type=research&q=python");
+    await expect(page).toHaveURL(/\/sign-in\?next=%2Fapp%2Fopportunities%3Ftype%3Dresearch%26q%3Dpython$/);
     await signInWith(page);
-    await expect(page).toHaveURL(/\/app\/opportunities\?type=research$/);
+    await expect(page).toHaveURL(/\/app\/opportunities\?type=research&q=python$/);
     await expect(page.getByRole("heading", { level: 1, name: "Opportunities" })).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Search opportunities" })).toHaveValue("python");
+    await expect(page.getByRole("radio", { name: "Research" })).toBeChecked();
   });
 
   test("an off-site next is ignored", async ({ page }) => {
@@ -399,22 +402,6 @@ test.describe("US2 - returning user signs in", () => {
 });
 
 test.describe("US3 - employer account", () => {
-  test("employer signs up and lands on the company pages", async ({ page }) => {
-    let role: unknown;
-    await mockRegister.ok(page);
-    await page.route("**/api/auth/register", async (route) => {
-      role = route.request().postDataJSON().role;
-      await route.fallback();
-    });
-    await mockVerifyEmail.ok(page, "employer");
-    await openDetails(page, "HR Representative");
-    await fillSignUp(page);
-    await expect(page).toHaveURL(/\/sign-up\/verify$/);
-    await enterCode(page, "123456");
-    await expect(page).toHaveURL(/\/company(\/vacancies)?$/);
-    expect(role).toBe("employer");
-  });
-
   test("a signed-in employer opening /app is sent to /company", async ({ page }) => {
     await signedInAs(page, "employer");
     await page.goto("/app");

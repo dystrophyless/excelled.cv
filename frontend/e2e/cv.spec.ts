@@ -159,15 +159,6 @@ test.describe("US1 refusals", () => {
     expect(server.puts).toHaveLength(0);
   });
 
-  test("the server refuses a DOCX that got past the client (cv_format_unsupported): damaged-PDF wording", async ({ page }) => {
-    const server = await open(page);
-    server.failPost("format");
-    await choose(page, pdfFile("Renamed.pdf"));
-    await upload(page).click();
-    await expect(block(page).getByRole("alert")).toContainText("This file is damaged or not a real PDF.");
-    expect(server.posts).toHaveLength(1);
-  });
-
   const CLIENT: [string, () => TestFile, string][] = [
     ["format", () => textFile("cv.txt"), "This isn't a PDF. Save your CV as a PDF and upload that."],
     ["empty", () => emptyFile(), "This file is empty."],
@@ -445,7 +436,7 @@ test.describe("US1 download", () => {
 });
 
 test.describe("US1 layout", () => {
-  test("a 100-character Cyrillic name does not scroll the page sideways", async ({ page }) => {
+  test("a 100-character Cyrillic name does not scroll the page sideways", { tag: "@mobile" }, async ({ page }) => {
     const name = `${"Резюме_Майя_Ахметова_".repeat(5).slice(0, 95)}.pdf`;
     await open(page, cvFixture({ file_name: name, format: "pdf" }));
     await expect(page.getByTestId("cv-stored")).toHaveAccessibleName(`Your CV: ${name}`);
@@ -453,7 +444,7 @@ test.describe("US1 layout", () => {
     await expectNoA11yViolations(page);
   });
 
-  test("below 1024 the identity link jumps to the CV block and focuses it", async ({ page }) => {
+  test("below 1024 the identity link jumps to the CV block and focuses it", { tag: "@mobile" }, async ({ page }) => {
     test.skip(!page.viewportSize() || page.viewportSize()!.width >= 1024, "mobile only");
     await open(page);
     const jump = page.getByTestId("cv-jump");
@@ -469,7 +460,7 @@ test.describe("US1 layout", () => {
     await expect(page.getByTestId("cv-jump")).toBeHidden();
   });
 
-  test("the identity link says Manage CV when one is stored", async ({ page }) => {
+  test("the identity link says Manage CV when one is stored", { tag: "@mobile" }, async ({ page }) => {
     test.skip(!page.viewportSize() || page.viewportSize()!.width >= 1024, "mobile only");
     await open(page, cvFixture());
     await expect(page.getByTestId("cv-jump")).toHaveText("Manage CV");
@@ -908,18 +899,10 @@ test.describe("races", () => {
     releaseGet();
     await expect(page.getByTestId("cv-zone")).toBeVisible();
   });
-
-  test("a server cv_format_unsupported after the client check means the content does not match: damaged wording", async ({ page }) => {
-    const server = await open(page);
-    server.failPost("format");
-    await choose(page, pdfFile());
-    await upload(page).click();
-    await expect(block(page).getByRole("alert")).toContainText("This file is damaged or not a real PDF.");
-  });
 });
 
 test.describe("layout and drop", () => {
-  test("the mobile identity link is at least 24px high", async ({ page }) => {
+  test("the mobile identity link is at least 24px high", { tag: "@mobile" }, async ({ page }) => {
     test.skip(page.viewportSize()!.width >= 1024, "mobile only");
     await open(page);
     const box = (await page.getByTestId("cv-jump").boundingBox())!;

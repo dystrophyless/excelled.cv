@@ -60,25 +60,16 @@ test.describe("S3 Apply dialog", () => {
     expect(server.posts).toEqual([{ note: null, cv_id: "cv-1" }]);
   });
 
-  test("double click sends one request", async ({ page }) => {
-    await cvServer(page, cvFixture());
-    const server = await mockApplyServer(page);
-    server.delayMs = 400;
-    await open(page);
-    await send(page).dblclick();
-    await expect(dialog(page)).toBeHidden();
-    expect(server.posts).toHaveLength(1);
-  });
-
-  test("sending locks the note and shows Sending…", async ({ page }) => {
+  test("sending locks the note and shows Sending…; a double click sends one request", async ({ page }) => {
     await cvServer(page, cvFixture());
     const server = await mockApplyServer(page);
     server.delayMs = 800;
     await open(page);
-    await send(page).click();
+    await send(page).dblclick();
     await expect(send(page)).toContainText("Sending…");
     await expect(dialog(page).getByLabel("Note to the employer")).toBeDisabled();
     await expect(dialog(page)).toBeHidden();
+    expect(server.posts).toHaveLength(1);
   });
 
   test("no CV: warning and Go to My profile, nothing is sent", async ({ page }) => {
@@ -234,7 +225,7 @@ test.describe("details, catalogue and Matches status", () => {
     await expect(applyButton(page)).toHaveCount(0);
   });
 
-  test("after sending, the catalogue card and Matches show the tag and the data was re-read", async ({ page }) => {
+  test("after sending, the catalogue card and Matches show the tag and the data was re-read", { tag: "@mobile" }, async ({ page }) => {
     await cvServer(page, cvFixture());
     const server = await mockApplyServer(page);
     await page.goto("/app/opportunities");

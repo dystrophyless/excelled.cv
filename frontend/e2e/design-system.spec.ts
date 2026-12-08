@@ -49,7 +49,7 @@ const TEMPLATE_STATES: Record<string, string[]> = {
 
 for (const [template, states] of Object.entries(TEMPLATE_STATES)) {
   for (const state of states) {
-    test(`template ${template} · ${state}`, async ({ page }) => {
+    test(`template ${template} · ${state}`, { tag: "@mobile" }, async ({ page }) => {
       const errors = trackConsoleErrors(page);
       await page.goto(`/styleguide/templates/${template}?state=${state}`);
       await expect(page.locator("body")).not.toBeEmpty();
@@ -230,7 +230,7 @@ test("dashboard: a failed block retries on its own, the rest stays usable", asyn
 });
 
 // the student's demo bell is gone (004); the employer layout keeps its bell, so the notification centre is tested there
-test("notifications: badge, panel, mark all read, open an item", async ({ page }) => {
+test("notifications: badge, panel, mark all read, open an item", { tag: "@mobile" }, async ({ page }) => {
   await page.goto("/styleguide/templates/candidate");
   const bell = page.getByTestId("notifications-button");
   await expect(bell).toHaveAccessibleName("Notifications, 3 unread");
@@ -285,7 +285,7 @@ test("settings: sign-in email is read-only", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Change email" })).toHaveCount(0);
 });
 
-test("choice cards: native radio keys, checkbox toggle, error and disabled states", async ({ page }) => {
+test("choice cards: native radio keys, checkbox toggle, error and disabled states", { tag: "@mobile" }, async ({ page }) => {
   const errors = trackConsoleErrors(page);
   await page.goto("/styleguide#choice-cards");
   const section = page.getByTestId("styleguide-choice-cards");

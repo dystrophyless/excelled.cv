@@ -341,7 +341,7 @@ test.describe("Matches, wide screen", () => {
   });
 });
 
-test.describe("Matches, below 1024", () => {
+test.describe("Matches, below 1024", { tag: "@mobile" }, () => {
   test.skip(({ isMobile }) => !isMobile, "narrow behaviour");
 
   test("a 40-character skill chip does not make the dialog or the page scroll sideways at 390 px", async ({ page }) => {
@@ -383,27 +383,18 @@ test.describe("Matches, below 1024", () => {
     await expect(page.getByTestId("match-pane")).toContainText("Match role 2");
   });
 
-  test("S1 every free-text field at its maximum stays contained at 390 px (index and dialog)", async ({ page }) => {
+  test("S1 every free-text field at its maximum, a 120-character unbroken title and an 80-character company stay contained at 390 px (index and dialog)", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockMatches(page, { body: matched(longRows()) });
     await page.goto(PATH);
     await expectContained(page, page.locator("main"), 390);
-    await row(page, 1).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByTestId("match-reason")).toHaveText(LONG_REASON);
-    await expectContained(page, dialog, 390);
-  });
-
-  test("a 120-character unbroken title and an 80-character company stay inside the index and the dialog at 390 px", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await mockMatches(page, { body: matched(longRows()) });
-    await page.goto(PATH);
     await noSideways(page, 390);
     expect(await sticksOut(page.getByRole("list", { name: "Your matches, best first" }))).toEqual([]);
     await row(page, 1).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toContainText(LONG_COMPANY);
     await expect(dialog.getByTestId("match-reason")).toHaveText(LONG_REASON);
+    await expect(dialog).toContainText(LONG_COMPANY);
+    await expectContained(page, dialog, 390);
     expect(await sticksOut(dialog)).toEqual([]);
     await noSideways(page, 390);
   });

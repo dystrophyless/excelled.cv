@@ -16,7 +16,8 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome", viewport: { width: 1440, height: 900 } } },
-    { name: "mobile", use: { ...devices["Pixel 7"], channel: "chrome" } },
+    // mobile: layout checks and phone-only behaviour only (CLAUDE.md "Writing tests"); they carry the @mobile tag
+    { name: "mobile", grep: /@mobile/, use: { ...devices["Pixel 7"], channel: "chrome" } },
   ],
   webServer: {
     command: "npm run build && npx vite preview --port 4174 --strictPort",
