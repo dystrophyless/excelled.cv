@@ -43,6 +43,25 @@ Agents live in `.claude/agents/`. Sol, Terra and Luna are ChatGPT models reached
 | Full check runs | `verifier` | Luna |
 | README, CHANGELOG, backlog, quickstart and task checkboxes | `docs-sync` | Luna |
 
+## Writing tests — each test must catch a bug no other test catches
+
+- Add a test only for behaviour the code branches on and no existing test covers. No variations of the same case, no
+  tests that only re-check a mock or a constant.
+- Logic (access, validation, races, state rules) is tested in pytest; e2e does not repeat it.
+- E2E per user story: one end-to-end path plus the UI states that cannot be checked lower (empty, error, conflict).
+  Accessibility (`expectNoA11yViolations`) once per screen and state, not in every test.
+- Mobile e2e only for layout checks, tagged `@mobile`.
+
+## Test runs — minimum that finds bugs
+
+- During a feature: only the feature's own tests — pytest of the changed modules, Playwright of the changed specs with
+  `--project=desktop`. Nothing else.
+- Mobile (`--project=mobile`): only the specs of screens the feature changes, once before the PR. Old screens' mobile
+  runs only when shared components, layouts or tokens changed.
+- Full regression: once before the PR, by the `verifier` only — full pytest (PDF modules in a separate command) and
+  every spec with `--project=desktop`. Agents never run the full suites.
+- A green run is not repeated. After fixes, rerun only the tests the fix touches.
+
 - Spawn agents only where the workflow calls for them. Memory is low: one heavy run (Playwright, build, full pytest) at
   a time, in the foreground.
 - A review finding is fixed as a class, not only on the reported line.

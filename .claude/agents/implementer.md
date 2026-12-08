@@ -20,7 +20,7 @@ Rules:
   name replaced, without printing the password. The fixtures drop tables: never point them at `novio`, and never run
   `create_tables` on `novio` yourself.
 - Never commit, push or switch branches, never touch `output/` or `.env`, never print secrets.
-- Run everything in the foreground, one command at a time (little memory). First the tests of your area, then
-  `uv run pytest -q` once. Do not mark tasks in `tasks.md`; the main session does after checking.
+- Run everything in the foreground, one command at a time (little memory). Tests follow CLAUDE.md "Writing tests": one per
+  branch, no repeats. Run only the tests of the modules you changed; never the full suite (the verifier runs it once before the PR). Do not mark tasks in `tasks.md`; the main session does after checking.
 
 Report briefly: files changed, decisions, the real tail of the command output, open questions, what is not done.
