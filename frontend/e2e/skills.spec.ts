@@ -68,7 +68,7 @@ test.describe("states of the page", () => {
     expect(server.gets.length).toBeGreaterThan(0);
   });
 
-  test("no CV: the empty panel with Upload a CV, the list is still usable; nothing is searched", async ({ page }) => {
+  test("no CV: the empty panel with Upload a CV, the list is still usable; nothing is searched", { tag: "@mobile" }, async ({ page }) => {
     const errors = trackConsoleErrors(page);
     const server = await open(page, { cv: null });
     await expect(page.getByTestId("skills-no-cv")).toContainText("No CV uploaded yet");
@@ -88,7 +88,7 @@ test.describe("states of the page", () => {
     await expect(page).toHaveURL(/\/app\/profile$/);
   });
 
-  test("a CV and no suggestions: no CV file line, the notice beside Find skills, saved skills as chips", async ({ page }) => {
+  test("a CV and no suggestions: no CV file line, the notice beside Find skills, saved skills as chips", { tag: "@mobile" }, async ({ page }) => {
     const errors = trackConsoleErrors(page);
     await open(page, { skills: ["Python", "SQL"] });
     // aside density (2026-11-30): the panel names no file, size or date; the CV lives on My profile
@@ -424,18 +424,6 @@ test.describe("editing (smoke)", () => {
     await expect(page.getByTestId("skills-suggestions")).toHaveCount(0); // saving clears the suggestions
     await expect(page.getByTestId("skills-count")).toBeFocused();
   });
-
-  test("409 skills_changed: the current list and the notice; the draft is dropped", async ({ page }) => {
-    const server = await open(page, { skills: ["Python"] });
-    await page.getByRole("combobox", { name: "Add a skill" }).fill("Rust");
-    await page.keyboard.press("Enter");
-    server.elsewhere({ skills: ["Python", "Go"], skills_version: 2 });
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByTestId("skills-notice-changed")).toContainText("Your skills were changed in another tab");
-    await expect(page.getByTestId("skills-list")).toContainText("Go");
-    await expect(page.getByTestId("skills-list")).not.toContainText("Rust");
-    await expect(page.getByTestId("skills-bar")).toHaveCount(0);
-  });
 });
 
 test.describe("reduced motion", () => {
@@ -581,6 +569,7 @@ test.describe("US2 review", () => {
     await expect(page.getByTestId("skills-notice-changed")).toContainText("You are now seeing the current list. Your edits weren't saved, so nothing was overwritten.");
     await expect(chips(page)).toHaveCount(2);
     await expect(page.getByTestId("skills-list")).toContainText("Go");
+    await expect(page.getByTestId("skills-list")).not.toContainText("Rust");
     await expect(bar(page)).toHaveCount(0);
     await expect(page.getByTestId("skills-picked-count")).toHaveText("0 of 5 in your list");
     await expectNoA11yViolations(page);
@@ -872,7 +861,7 @@ test.describe("US2 the field", () => {
     await expect(page.getByRole("option", { name: "Python", exact: true })).toHaveCount(0);
   });
 
-  test("opening the list and typing move nothing on the page", async ({ page }) => {
+  test("opening the list and typing move nothing on the page", { tag: "@mobile" }, async ({ page }) => {
     await open(page, { skills: ["Python", "SQL", "Git"], suggestions: SUGGESTED });
     const spots = () => Promise.all(["skills-count", "skills-list", "skills-find"].map((id) => page.getByTestId(id).boundingBox()));
     const before = await spots();
@@ -899,7 +888,7 @@ test.describe("US2 the field", () => {
     await expect(page.getByTestId("skills-empty")).toHaveText("No skills yet. Type one above, or find them in your CV.");
   });
 
-  test("a dirty page passes axe, with the save bar", async ({ page }) => {
+  test("a dirty page passes axe, with the save bar", { tag: "@mobile" }, async ({ page }) => {
     await open(page, { skills: ["Python"], suggestions: SUGGESTED });
     await addByHand(page, "Rust");
     await page.getByRole("button", { name: "Add Docker" }).click();

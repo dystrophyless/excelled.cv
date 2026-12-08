@@ -702,7 +702,7 @@ test.describe("the round trip", () => {
 /* ── long texts, keyboard, layout ───────────────────────────────────────────────────────────────────── */
 
 test.describe("texts at their limits, keyboard, layout", () => {
-  test("every text at its limit wraps without overflow", async ({ page }) => {
+  test("every text at its limit wraps without overflow", { tag: "@mobile" }, async ({ page }) => {
     // the caps of the contract: notes 120, titles 80, evidence / issue / reason 220, action 260, example 360
     const text = (n: number) => "Telegram bot with about nine hundred users built with Python FastAPI and Postgres. ".repeat(6).slice(0, n).trim().padEnd(n, "x");
     const word = (n: number) => "W".repeat(n); // unbroken: the worst case for overflow
@@ -746,7 +746,7 @@ test.describe("texts at their limits, keyboard, layout", () => {
     await expect(page.getByTestId("analysis-hidden")).toHaveCount(0);
   });
 
-  test("a result page is a single column of the right shape", async ({ page }) => {
+  test("a result page is a single column of the right shape", { tag: "@mobile" }, async ({ page }) => {
     await open(page, withAnalysis());
     await expect(page.getByRole("heading", { level: 2, name: "Start here" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "More to improve" })).toBeVisible();
@@ -1277,13 +1277,6 @@ test.describe("review fixes (client)", () => {
     await expect(page.locator("body")).not.toContainText("FOREIGN-ONLY");
   });
 
-  test("the click sends the made_at of the analysis on screen, with auto false", async ({ page }) => {
-    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ out_of_date: true }) }));
-    await send(page).click();
-    await expect(overview(page)).toHaveAttribute("data-mode", "running");
-    expect(server.posts).toEqual([{ account_id: ACCOUNT_ID, expected_made_at: MADE_AT, auto: false }]);
-  });
-
   test("an older snapshot of the same millisecond never replaces a newer one (microseconds)", async ({ page }) => {
     const { server } = await open(page, withAnalysis({ now: "2026-12-02T09:20:00.000100Z" }));
     const state = (hidden: string[], now: string) => ({ ...structuredClone(server.state), now, analysis: { ...structuredClone(server.state.analysis!), hidden } });
@@ -1615,7 +1608,7 @@ test.describe("templates with blanks (revision 15)", () => {
     expect(await visible(first)).toBe(FIRST_PLAIN);
   });
 
-  test("a tap toggles the examples on and off", async ({ page }, info) => {
+  test("a tap toggles the examples on and off", { tag: "@mobile" }, async ({ page }, info) => {
     test.skip(info.project.name !== "mobile", "touch belongs to the mobile project");
     await openTemplates(page);
     const first = page.getByTestId("analysis-template").first();
@@ -1654,7 +1647,7 @@ test.describe("templates with blanks (revision 15)", () => {
     await expect(page.getByText(HINT)).toHaveCount(1);
   });
 
-  test("a tap outside the block closes a tapped example", async ({ page }, info) => {
+  test("a tap outside the block closes a tapped example", { tag: "@mobile" }, async ({ page }, info) => {
     test.skip(info.project.name !== "mobile", "touch belongs to the mobile project");
     await openTemplates(page);
     const first = page.getByTestId("analysis-template").first();

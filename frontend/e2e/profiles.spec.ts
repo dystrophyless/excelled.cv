@@ -194,19 +194,6 @@ test.describe("US1 student profile", () => {
     expect(posted).toHaveLength(0);
   });
 
-  test("a student without a profile opening /app/opportunities goes to /onboarding?next=… and back after Save", async ({ page }) => {
-    const { posted } = await startOnboarding(page, "/app/opportunities");
-    await mockOpportunities.empty(page);
-    await expect(page).toHaveURL(/\/onboarding\?next=%2Fapp%2Fopportunities$/);
-    await fillName(page);
-    await fillUniversity(page);
-    await fillMajor(page);
-    await fillLookingFor(page);
-    await save(page).click();
-    await expect(page).toHaveURL(/\/app\/opportunities$/);
-    expect(posted).toHaveLength(1);
-  });
-
   test("/onboarding with a profile goes to /app/profile", async ({ page }) => {
     await signedInAs(page, "student");
     await mockStudentProfile.ok(page);
@@ -496,7 +483,7 @@ test.describe("S2 short texts", () => {
     await expectNoA11yViolations(page);
   });
 
-  test("projects: native list, h3 titles, rhythm title 8, description 12, link, rows 24 apart", async ({ page, isMobile }) => {
+  test("projects: native list, h3 titles, rhythm title 8, description 12, link, rows 24 apart", { tag: "@mobile" }, async ({ page, isMobile }) => {
     await mockStudentProfile.ok(page, TEXTS);
     await page.goto("/app/profile");
     const list = page.getByTestId("profile-projects");

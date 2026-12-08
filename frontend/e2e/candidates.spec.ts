@@ -472,19 +472,12 @@ test.describe("S2 Candidate", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Aru Example" })).toBeVisible();
   });
 
-  test("Download CV asks the CV route and saves the stored name", async ({ page }) => {
-    const ctl = await mockCandidate(page);
-    await page.goto(PAGE());
-    const [saved] = await Promise.all([page.waitForEvent("download"), download(page).click()]);
-    expect(saved.suggestedFilename()).toBe("Aru_Example_CV.pdf");
-    expect(ctl.cvs).toEqual(["341"]);
-  });
-
   test("the file is saved under the name the server sent, not the card's", async ({ page }) => {
-    await mockCandidate(page, { cvName: "Aru_Example_CV_2026.pdf" });
+    const ctl = await mockCandidate(page, { cvName: "Aru_Example_CV_2026.pdf" });
     await page.goto(PAGE());
     const [saved] = await Promise.all([page.waitForEvent("download"), download(page).click()]);
     expect(saved.suggestedFilename()).toBe("Aru_Example_CV_2026.pdf");
+    expect(ctl.cvs).toEqual(["341"]); // the CV route of this candidate was asked
   });
 
   test("signing out while the CV downloads: nothing is saved and no error shows", async ({ page }) => {

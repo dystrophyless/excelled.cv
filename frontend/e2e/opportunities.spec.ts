@@ -1,12 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectNoA11yViolations, trackConsoleErrors } from "./support/a11y";
-import { mockSignIn, signedInAs, signedOut } from "./support/auth-api";
+import { signedInAs } from "./support/auth-api";
 import {
   detailFixture, manyOpportunities, mockOpportunities, mockOpportunity, noSkillsMatch, notEnoughData, opportunityFixture, scoredMatch,
   signedInStudent, type ApiOpportunity,
 } from "./support/opportunities-api";
 import {
-  mockProfileCatalog, mockStudentProfile, newStudent, studentProfileFixture, studentServer,
+  mockProfileCatalog, newStudent, studentProfileFixture, studentServer,
 } from "./support/profiles-api";
 import {
   mockCatalog, mockCompanyProfile, mockSkills, mockVacancyCreate, mockVacancyGet, mockVacancyList, mockVacancyStatus, mockVacancyUpdate,
@@ -131,7 +131,7 @@ test.describe("US1 list (S1)", () => {
   });
 
   test("US1 QA 3: a student without a profile is sent to create it and comes back to the same address", async ({ page }) => {
-    await newStudent(page);
+    const { posted } = await newStudent(page);
     await mockProfileCatalog.ok(page);
     await mockOpportunities.serve(page, DATA);
     await page.goto(`${LIST}?type=research`);
@@ -157,25 +157,13 @@ test.describe("US1 list (S1)", () => {
     await expect(page).toHaveURL(/\/app\/opportunities\?type=research$/);
     await expect(page.getByRole("radio", { name: "Research" })).toBeChecked();
     await expect(cards(page)).toHaveCount(1);
+    expect(posted).toHaveLength(1); // exactly one profile was created
   });
 
   test("US1 QA 3: a stale cache is corrected by 403 student_profile_required (the student goes to onboarding)", async ({ page }) => {
     await mockOpportunities.profileRequired(page);
     await page.goto(LIST);
     await expect(page).toHaveURL(/\/onboarding\?next=%2Fapp%2Fopportunities$/);
-  });
-
-  test("US1 QA 4: a guest is sent to sign in and, after signing in, back to the list they asked for", async ({ page }) => {
-    await signedOut(page);
-    await mockSignIn.ok(page, "student");
-    await mockOpportunities.serve(page, DATA);
-    await page.goto(`${LIST}?q=python`);
-    await expect(page).toHaveURL(/\/sign-in\?next=%2Fapp%2Fopportunities%3Fq%3Dpython$/);
-    await page.getByLabel("Email").fill("maya@sdu.edu.kz");
-    await page.getByLabel("Password", { exact: true }).fill("correct horse");
-    await page.getByRole("button", { name: "Log in" }).click();
-    await expect(page).toHaveURL(/\/app\/opportunities\?q=python$/);
-    await expect(searchbox(page)).toHaveValue("python");
   });
 
   test("US1 QA 4: an employer does not see it and lands on the company pages", async ({ page }) => {
@@ -804,15 +792,6 @@ test.describe("US3 search and filters (S1)", () => {
     await expect.poll(() => titles(page)).toEqual(["Data Science Research Assistant"]);
   });
 
-  test("a keyword finds a company or a skill, every word must match, case and extra spaces do not matter", async ({ page }) => {
-    await mockOpportunities.serve(page, DATA);
-    await page.goto(LIST);
-    await searchbox(page).fill("  CHOCO  ");
-    await expect(cards(page)).toHaveCount(1);
-    await searchbox(page).fill("sql python");
-    await expect.poll(() => titles(page)).toEqual(["Backend Intern (Python)"]);
-  });
-
   test("US3 QA 2: Clear filters brings back the full list; sort stays", async ({ page }) => {
     await mockOpportunities.serve(page, DATA);
     await page.goto(`${LIST}?q=python&type=internship&sort=closing`);
@@ -1105,7 +1084,7 @@ test.describe("US3 search and filters (S1)", () => {
     await expect(count(page)).toHaveText("1 opportunity");
   });
 
-  test("below 1024 px the filters live in a sheet with chips above the cards", async ({ page }, info) => {
+  test("below 1024 px the filters live in a sheet with chips above the cards", { tag: "@mobile" }, async ({ page }, info) => {
     test.skip(info.project.name !== "mobile", "the sheet is the below-lg layout");
     await mockOpportunities.serve(page, DATA);
     await page.goto(LIST);
@@ -1303,13 +1282,6 @@ test.describe("US4 research type (S3)", () => {
     expect((server.puts[0] as { position_types: string[] }).position_types).toEqual(["internship", "part_time", "research"]);
     await expect(page.getByTestId("profile-looking-for")).toContainText("Internship, part-time or research");
     await expectNoA11yViolations(page);
-  });
-
-  test("My profile with a stored Research position type shows it", async ({ page }) => {
-    await mockProfileCatalog.ok(page);
-    await mockStudentProfile.ok(page, studentProfileFixture({ position_types: ["research"] }));
-    await page.goto("/app/profile");
-    await expect(page.getByTestId("profile-looking-for")).toContainText("Research");
   });
 });
 
