@@ -5,6 +5,14 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-08
+
+### Added
+- Students can apply to an opportunity with their CV and an optional note, track applications on a new Applications page with tabs, and withdraw with a 10-second Undo. Application status appears on catalogue cards, opportunity details and Matches.
+- Employers get an Applicants section above Candidates with stage counts, applicant pages with the CV sent at application time, and stage changes with interview details and stale-change protection. Applicants no longer appear among recommended candidates. The vacancy list and page now show the real number of applicants and new applicants (withdrawn ones are not counted).
+- Status emails for Interview, Offer, Hired and Not selected are queued with changes and sent in order with retries. Set `EMAIL_CAPTURE_DIR` to capture emails locally; outside production without capture, nothing is sent.
+- Vacancies with no applications can be deleted in any status. Seed applications with `python -m src.scripts.matching_seed --candidates --applications`.
+
 ## [0.11.0] - 2026-12-08
 
 ### Added
@@ -279,7 +287,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.4...v0.10.0
 [0.9.4]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.3...v0.9.4
