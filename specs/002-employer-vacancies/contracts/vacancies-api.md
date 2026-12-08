@@ -31,7 +31,8 @@ body, research R4). Every employer request first runs the deadline sweep (resear
   "published_at": "2026-10-28T09:12:00Z",     // | null
   "closed_at": null,               // | timestamp
   "closed_by": null,               // employer | deadline | null
-  "applicants": 0, "new_applicants": 0,       // 0 until the applying feature exists (research R9)
+  "applicants": 0, "new_applicants": 0,       // non-withdrawn applications and applications in stage new
+  "has_applications": false,                    // whether any application exists, including withdrawn
   "version": 3,
   "created_at": "…", "updated_at": "…"
 }
@@ -119,10 +120,12 @@ Body: `{ "action": "publish" | "pause" | "resume" | "close" | "reopen", "version
 
 ## DELETE `/api/company/vacancies/{id}?version=3`
 
+012 note (R13): deletion is no longer draft-only; `has_applications` is present on every vacancy projection. See [012 Applications](../../012-applications/research.md#r13-deleting-a-vacancy-without-applications).
+
 | Status | Body | When |
 |---|---|---|
-| 204 | — | draft deleted with its skills |
-| 409 | `code: "not_a_draft"`, `status` | Open / Paused / Closed cannot be deleted (FR-007) |
+| 204 | — | vacancy of any status deleted with its skills when it has no applications |
+| 409 | `code: "has_applications"` | applications exist in any stage, including withdrawn |
 | 409 | `code: "version_conflict"`, `vacancy` | changed since `version` |
 | 404 | `vacancy_not_found` | |
 

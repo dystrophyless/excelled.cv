@@ -52,6 +52,7 @@ Old addresses `/app/vacancies` and `/app/vacancies/:id` redirect to `/app/opport
 | `/company/vacancies/new` | Post a vacancy: basics → skills (Required / Nice to have) → details → preview | Wizard |
 | `/company/vacancies/:id/edit` | Edit vacancy | Form |
 | `/company/vacancies/:id` | Applicants pipeline for one vacancy (New → Shortlisted → Interview → Offer → Hired / Rejected) | Tracker |
+| `/company/vacancies/:id/applicants/:applicationId` | Applicant profile, contacts and the CV sent with the application | Detail (employer) |
 | `/company/vacancies/:id/candidates` | Students who match one open vacancy, ranked by candidate match, 20 at a time | Browse (results-only variant) |
 | `/company/vacancies/:id/candidates/:profileId` | Full profile, match for that vacancy, contacts with sign-in email, Download CV; no status actions | Detail (employer) |
 | `/company/profile` | Company profile edit (logo, about, links, locations) | Form |
@@ -75,13 +76,13 @@ Every vacancy has one status. HR changes it from the vacancy's "⋯" menu (in `/
   right now", Closed shows "This vacancy is closed" (greyed card with a "Closed" tag in Saved). Their application status
   does not change.
 - Editing is allowed in every status; editing an Open vacancy keeps it Open.
-- Draft can be deleted; Open / Paused / Closed cannot (they have applicants or a public history) — close instead.
+- Any vacancy status can be deleted when it has no applications; applications in any stage, including withdrawn, block deletion.
 
 ## Navigation model
 
 - **Signed-in app shell:** top header (logo · primary nav · search (student) · notifications · profile menu).
   Desktop ≥ 1024px: nav items inline in the header. Below: header shows logo + menu button → sheet with the nav.
-- **Student primary nav:** Matches · Opportunities (010; Opportunities only before it). Home, Applications and Saved return when their features are real. The demo notification bell is hidden for students. Profile, Settings, Log out live in the profile menu (affect profile-menu, with profile-setup progress).
+- **Student primary nav:** Matches · Opportunities · Saved · Applications (last). The demo notification bell is hidden for students. Profile, Settings, Log out live in the profile menu (affect profile-menu, with profile-setup progress).
 - **Employer primary nav:** Home · Vacancies. Company profile, Settings, Log out in the profile menu.
   Applicants are reached through a vacancy (no cross-vacancy Candidates section in MVP).
 - **Public header:** logo · Log in · Create account (primary).
@@ -90,9 +91,9 @@ Every vacancy has one status. HR changes it from the vacancy's "⋯" menu (in `/
 ## Core flows
 
 1. **Student sign-up:** `/sign-up` (first step: choose Student, before the account is created) → `/sign-up/verify` → `/onboarding` (4 steps) → `/app/opportunities`.
-2. **Apply (later feature):** `/app/opportunities` → card → `/app/opportunities/:id` (match breakdown) → Apply (modal: CV + optional note) → toast + status "Applied" in `/app/applications`.
+2. **Apply:** `/app/opportunities` → card → `/app/opportunities/:id` (match breakdown) → Apply (modal: CV + optional note) → toast + status "Applied" in `/app/applications`. Students track applications at `/app/applications` (Tracker, tabs Active / Interviews / Offers / Closed); paused or closed opportunities they applied to remain openable in details.
 3. **Employer sign-up:** `/sign-up` (first step: choose Employer) → verify → `/company/onboarding` → `/company/vacancies/new`.
-4. **Review applicants (later feature, see specs/backlog.md):** `/company/vacancies/:id` → candidate card (match %) → `/company/candidates/:id` → Shortlist / Invite to interview / Reject.
+4. **Review applicants:** Applicants section above Candidates on `/company/vacancies/:id` → `/company/vacancies/:id/applicants/:applicationId` → review the application and move it through the pipeline. The employer sees the applicant's full profile, contacts and the CV sent with the application regardless of the 011 visibility setting; applying is consent for that vacancy.
 5. **Recommended candidates (011):** `/company/vacancies/:id` → Candidates section (top three, below Applicants) → “See all N” → `/company/vacancies/:id/candidates` → row → `/company/vacancies/:id/candidates/:profileId` → contacts / Download CV.
 
 ## Matching vocabulary (shared by both sides)
