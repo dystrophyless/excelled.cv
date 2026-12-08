@@ -44,10 +44,15 @@ from src.vacancies.models import ClosedBy, Vacancy, VacancyStatus  # noqa: E402
 CODE_RE = re.compile(r"<h2>(\d{6})</h2>")
 
 
+# A worktree can run the suite in its own schema of novio_test (PGOPTIONS search_path plus TEST_DB_SCHEMA);
+# CI and the main checkout use public.
+TEST_DB_SCHEMA = os.environ.get("TEST_DB_SCHEMA", "public")
+
+
 async def _assert_test_schema(connection):
     result = await connection.execute(text("SELECT current_database(), current_schema(), current_schemas(false)"))
-    if result.one() != ("novio_test", "w012", ["w012"]):
-        pytest.fail("The live test connection must use novio_test with only w012 on the search path.")
+    if result.one() != ("novio_test", TEST_DB_SCHEMA, [TEST_DB_SCHEMA]):
+        pytest.fail(f"The live test connection must use novio_test with only {TEST_DB_SCHEMA} on the search path.")
 
 
 @pytest.fixture(scope="session", autouse=True)
