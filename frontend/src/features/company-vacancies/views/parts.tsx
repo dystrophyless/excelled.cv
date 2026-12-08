@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { usePhone } from "@/features/candidates/views/CandidateView";
 import { Cluster, Grid, Stack } from "@/components/layout";
 import { SkillSuggestion } from "@/components/domain";
 import {
   Alert, Button, ChoiceGroup, Combobox, DateField, Modal, Radio, SalaryField, SelectField, Tag, TextareaField, TextField, type MenuItem,
 } from "@/components/ui";
 import {
-  ACTION_META, STATUS_META, actionsFor, formatDayYear, plural,
+  ACTION_META, STATUS_META, actionsFor, deleteLabel, formatDayYear, plural,
   type Catalog, type DraftErrors, type VacancyAction, type VacancyDraft, type VacancyItem, type VacancyNotice, type VacancyStatus,
 } from "../model";
 
@@ -26,14 +27,14 @@ export function vacancyMenuItems(
   { editHref, onAction, withEdit = true }: { editHref: string; onAction: (action: VacancyAction, v: VacancyItem) => void; withEdit?: boolean },
 ): MenuItem[] {
   const items: MenuItem[] = [];
-  actionsFor(v.status).forEach((a) => {
+  actionsFor(v.status, v.hasApplications).forEach((a) => {
     if (a === "edit") {
       if (withEdit) items.push({ id: "edit", label: ACTION_META.edit.label, icon: ACTION_META.edit.icon, to: editHref });
       return;
     }
     const meta = ACTION_META[a];
     if (meta.danger && items.length > 0 && items[items.length - 1] !== "separator") items.push("separator");
-    items.push({ id: a, label: meta.label, icon: meta.icon, danger: meta.danger, onSelect: () => onAction(a, v) });
+    items.push({ id: a, label: a === "delete" ? deleteLabel(v) : meta.label, icon: meta.icon, danger: meta.danger, onSelect: () => onAction(a, v) });
   });
   return items;
 }
@@ -225,10 +226,11 @@ export type VacancyDialogsProps = {
 };
 
 export function VacancyDialogs({ dialog, today, busy, reopenError, onCancel, onConfirm }: VacancyDialogsProps) {
+  const size = usePhone() ? "md" : "sm";
   if (!dialog) return null;
   const v = dialog.vacancy;
   const cancel = (label: string) => (
-    <Button variant="secondary" size="sm" onClick={onCancel} disabled={busy}>{label}</Button>
+    <Button variant="secondary" size={size} onClick={onCancel} disabled={busy}>{label}</Button>
   );
 
   if (dialog.kind === "close") {
@@ -245,7 +247,7 @@ export function VacancyDialogs({ dialog, today, busy, reopenError, onCancel, onC
         footer={
           <>
             {cancel("Keep it open")}
-            <Button size="sm" loading={busy} onClick={() => onConfirm("close")} data-testid="confirm-close">Close vacancy</Button>
+            <Button size={size} loading={busy} onClick={() => onConfirm("close")} data-testid="confirm-close">Close vacancy</Button>
           </>
         }
         data-testid="close-dialog"
@@ -258,12 +260,16 @@ export function VacancyDialogs({ dialog, today, busy, reopenError, onCancel, onC
       <Modal
         open
         onClose={onCancel}
-        title="Delete this draft?"
-        description={`“${v.title}” will be deleted for good. This can't be undone.`}
+        title={v.status === "draft" ? "Delete this draft?" : "Delete this vacancy?"}
+        description={
+          v.status === "draft"
+            ? `“${v.title}” will be deleted for good. This can't be undone.`
+            : `“${v.title}” will be deleted for good and disappear for students. This vacancy has no applications, so nothing is lost. This can't be undone.`
+        }
         footer={
           <>
-            {cancel("Keep draft")}
-            <Button variant="destructive" size="sm" loading={busy} onClick={() => onConfirm("delete")} data-testid="confirm-delete">Delete draft</Button>
+            {cancel(v.status === "draft" ? "Keep draft" : "Keep vacancy")}
+            <Button variant="destructive" size={size} loading={busy} onClick={() => onConfirm("delete")} data-testid="confirm-delete">{deleteLabel(v)}</Button>
           </>
         }
         data-testid="delete-dialog"
@@ -277,6 +283,7 @@ export function VacancyDialogs({ dialog, today, busy, reopenError, onCancel, onC
 function ReopenDialog({
   vacancy: v, today, busy, serverError, onCancel, onConfirm,
 }: { vacancy: VacancyItem; today: string; busy?: boolean; serverError?: string; onCancel: () => void; onConfirm: (applyBy: string) => void }) {
+  const size = usePhone() ? "md" : "sm";
   const [date, setDate] = useState("");
   const [clientError, setClientError] = useState<string | undefined>();
   // A refusal from the server is shown while the date has not been changed since; it never resets the date.
@@ -310,8 +317,8 @@ function ReopenDialog({
       }
       footer={
         <>
-          <Button variant="secondary" size="sm" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button size="sm" loading={busy} onClick={submit} data-testid="confirm-reopen">Reopen vacancy</Button>
+          <Button variant="secondary" size={size} onClick={onCancel} disabled={busy}>Cancel</Button>
+          <Button size={size} loading={busy} onClick={submit} data-testid="confirm-reopen">Reopen vacancy</Button>
         </>
       }
       data-testid="reopen-dialog"

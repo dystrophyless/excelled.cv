@@ -1,6 +1,9 @@
 import { useMemo } from "react";
 import { useLocation, useParams, useSearchParams } from "react-router";
+import { StatusTag } from "@/components/domain";
 import { toast } from "@/components/ui";
+import { useApplyFlow } from "@/features/applications/ApplyFlow";
+import { VACANCY_STATE_TEXT, dayOf, studentStatus } from "@/features/applications/model";
 import { MATCHES_PATH } from "@/features/matches/MatchesPage";
 import { todayKz } from "@/features/company-vacancies/hooks";
 import { useProfileCatalog } from "@/features/profiles/hooks";
@@ -41,6 +44,18 @@ export function OpportunityPage() {
   const failed = !data && ((opportunity.isError && !opportunity.isFetching) || (catalogQuery.isError && !catalogQuery.data && !catalogQuery.isFetching));
   const state: OpportunityDetailsState = unavailable ? "unavailable" : failed ? "error" : data && catalogQuery.data ? "ready" : "loading";
 
+  const applyFlow = useApplyFlow(data && { id, title: data.title, company: data.company.name });
+  // 012: the tray's footer from `state` (what the vacancy accepts) and `application` (the caller's live one)
+  const vacancy = data?.state ?? "accepting";
+  const application = data?.application;
+  const apply = data && {
+    applied: Boolean(application),
+    onApply: applyFlow.start,
+    appliedLabel: application ? `Applied on ${dayOf(application.appliedAt)}` : undefined,
+    status: application ? <StatusTag status={studentStatus(application.stage)} /> : undefined,
+    unavailable: vacancy === "accepting" ? undefined : VACANCY_STATE_TEXT[vacancy],
+  };
+
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -57,6 +72,7 @@ export function OpportunityPage() {
   };
 
   return (
+    <>
     <OpportunityDetailsView
       state={state}
       opportunity={data}
@@ -68,6 +84,9 @@ export function OpportunityPage() {
       focusHeading={focusHeading}
       onCopyLink={copyLink}
       onRetry={retry}
+      apply={state === "ready" ? apply : undefined}
     />
+    {applyFlow.dialog}
+    </>
   );
 }

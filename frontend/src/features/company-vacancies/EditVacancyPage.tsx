@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api";
 import { EMPTY_SALARY, salaryMessage } from "@/lib/money";
 import { get, vacancyKey } from "./api";
 import { DEADLINE_ERROR, EMPTY_CATALOG, ROUTES, TITLE_ERROR, conflictVacancy, errorsFor, incompleteFields, isApiError, salaryRefusal, titleOk } from "./form";
-import { useRestoreFocus } from "./focus";
+import { useRestoreFocus } from "@/lib/focus";
 import { todayKz, useCatalog, useSkillSuggestions, useUpdateVacancy, useVacancy, useVacancyStatusAction } from "./hooks";
 import { TOASTS, sameDraft, toDraft, type DraftErrors, type VacancyDraft, type VacancyItem } from "./model";
 import { VacancyEditView, type EditFormAlert } from "./views/VacancyEditView";

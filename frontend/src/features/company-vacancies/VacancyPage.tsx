@@ -1,4 +1,5 @@
 import { useNavigate, useParams } from "react-router";
+import { VacancyApplicants } from "@/features/applicants/VacancyApplicants";
 import { VacancyCandidates } from "@/features/candidates/VacancyCandidates";
 import { useVacancyActions } from "./actions";
 import { EMPTY_CATALOG, ROUTES, isNotFound } from "./form";
@@ -32,6 +33,7 @@ export function VacancyPage() {
       busy={actions.busy}
       reopenError={actions.reopenError}
       routes={ROUTES}
+      applicants={vacancy.data ? <VacancyApplicants vacancyId={vacancy.data.id} status={vacancy.data.status} /> : undefined}
       candidates={vacancy.data?.status === "open" ? <VacancyCandidates vacancyId={vacancy.data.id} /> : undefined}
       onAction={actions.onAction}
       onRetry={() => {

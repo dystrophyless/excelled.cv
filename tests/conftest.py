@@ -20,6 +20,7 @@ os.environ["ENVIRONMENT"] = "development"  # plain-HTTP test client: no Secure c
 import httpx  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from src.applications import models as application_models  # noqa: F401, E402
 from src.auth import emailer, sessions  # noqa: E402
 from src.auth import models as auth_models  # noqa: F401, E402
 from src.auth.utils import hash_password  # noqa: E402
@@ -43,6 +44,17 @@ from src.vacancies.models import ClosedBy, Vacancy, VacancyStatus  # noqa: E402
 CODE_RE = re.compile(r"<h2>(\d{6})</h2>")
 
 
+# A worktree can run the suite in its own schema of novio_test (PGOPTIONS search_path plus TEST_DB_SCHEMA);
+# CI and the main checkout use public.
+TEST_DB_SCHEMA = os.environ.get("TEST_DB_SCHEMA", "public")
+
+
+async def _assert_test_schema(connection):
+    result = await connection.execute(text("SELECT current_database(), current_schema(), current_schemas(false)"))
+    if result.one() != ("novio_test", TEST_DB_SCHEMA, [TEST_DB_SCHEMA]):
+        pytest.fail(f"The live test connection must use novio_test with only {TEST_DB_SCHEMA} on the search path.")
+
+
 @pytest.fixture(scope="session", autouse=True)
 async def _database():
     if not TEST_DATABASE_URL:
@@ -50,6 +62,7 @@ async def _database():
     if settings.database_url != TEST_DATABASE_URL or async_engine.url.database != "novio_test":
         pytest.fail("The test database must be novio_test and must match TEST_DATABASE_URL.")
     async with async_engine.begin() as connection:
+        await _assert_test_schema(connection)
         await connection.run_sync(Base.metadata.drop_all)
         await connection.run_sync(Base.metadata.create_all)
     yield
@@ -61,6 +74,7 @@ async def _clean_tables(_database):
     yield
     names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
     async with async_engine.begin() as connection:
+        await _assert_test_schema(connection)
         await connection.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
 
 
@@ -238,6 +252,14 @@ async def student_with_profile(make_user, make_session, make_student_profile) ->
     account = await _signed_in(make_user, make_session, "aru@sdu.edu.kz", UserRole.student)
     await make_student_profile(account.user)
     return account
+
+
+@pytest.fixture(autouse=True)
+def no_resend_network(monkeypatch):
+    async def blocked(*args, **kwargs):
+        pytest.fail("The test attempted to use the real email transport")
+
+    monkeypatch.setattr(emailer.resend.Emails, "send_async", blocked)
 
 
 @pytest.fixture

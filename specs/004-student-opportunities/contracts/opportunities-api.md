@@ -32,6 +32,8 @@ No matches: `items: []`, `total: 0`, `page: 1`.
 
 ## `GET /api/student/opportunities/{id}`
 
+012 note (R14): inactive details (paused, closed, or past deadline) return 200 with `state` only when the caller has an application in any stage; drafts, deleted, and never-applied opportunities remain 404 `opportunity_unavailable`. See [012 Applications](../../012-applications/research.md#r14-details-of-a-paused-or-closed-opportunity-the-student-applied-to).
+
 The same item plus `"description"` and
 `"company": {"name", "industry", "size", "city", "website", "description"}` (last three nullable).
 

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { StudentLayout } from "@/app/layouts";
 import { Cluster, PageBody, Section, Show, Stack, StickyBar, TwoColumn } from "@/components/layout";
@@ -38,8 +38,12 @@ export type OpportunityDetailsViewProps = {
   focusHeading?: boolean;
   /** 010 — where "Add skills" goes (the no-skills note in the decision panel) */
   skillsHref?: string;
-  /** Later feature — Apply. Never passed by the application. */
-  apply?: { applied: boolean; onApply: () => void };
+  /**
+   * Later feature — Apply. Never passed by the application.
+   * Applied: `appliedLabel` ("Applied on 7 Dec") and `status` (a StatusTag) replace the deadline and the button.
+   * `unavailable` ("This vacancy is closed") replaces the deadline and removes the button.
+   */
+  apply?: { applied: boolean; onApply: () => void; appliedLabel?: string; status?: ReactNode; unavailable?: string };
   /** Later feature — bookmark. Never passed by the application. */
   save?: { saved: boolean; onToggle: () => void };
 };
@@ -160,11 +164,44 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
   const companyMeta = [optionLabel(p.catalog.industries, c.industry), optionLabel(p.catalog.companySizes, c.size), optionLabel(p.catalog.cities, c.city)].filter(Boolean);
   const host = c.website?.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
-  const apply = p.apply && (
-    p.apply.applied
-      ? <Button variant="secondary" size="sm" icon={<Icon name="check" />} disabled>Applied</Button>
-      : <Button size="sm" onClick={p.apply.onApply}>Apply now</Button>
+  const ap = p.apply;
+  // phones without skills or a score have no match tray: the status and the Apply button must not depend on it
+  const hideTray = score === undefined && skills.length === 0;
+  const canApply = Boolean(ap && !ap.applied && !ap.unavailable);
+  const statusEl = ap?.applied ? (ap.status ?? <Tag tone="neutral">Applied</Tag>) : null;
+  const appliedLine = (testids: boolean) =>
+    ap && (
+      <div className={styles.appliedNote} data-testid={testids ? "applied-note" : undefined}>
+        <span className={styles.deadline}><Icon name="check" size={16} />{ap.appliedLabel ?? "Applied"}</span>
+        {ap.unavailable && <span className={styles.rowMeta}>{ap.unavailable}</span>}
+      </div>
+    );
+  // the Apply button of the tray is for desktop; below 1024 the StickyBar holds the only one
+  const applyBtn = canApply && ap && (
+    <Show above="lg"><Button size="sm" onClick={ap.onApply}>Apply</Button></Show>
   );
+  // the footer of the decision tray: deadline + Apply, or what happened to the application
+  const applyFooter = ap && (
+    ap.applied ? (
+      <>
+        {appliedLine(true)}
+        {statusEl}
+      </>
+    ) : ap.unavailable ? (
+      <span className={styles.deadline} data-testid="vacancy-unavailable"><Icon name="deadline" size={16} />{ap.unavailable}</span>
+    ) : (
+      <>{deadlineEl}{applyBtn}</>
+    )
+  );
+  // on a phone without a tray, the status line of the application sits in the summary instead of the deadline
+  const phoneStatus =
+    hideTray && ap && (ap.applied || ap.unavailable) ? (
+      ap.applied ? (
+        <>{appliedLine(false)}{statusEl}</>
+      ) : (
+        <span className={styles.deadline}><Icon name="deadline" size={16} />{ap.unavailable}</span>
+      )
+    ) : null;
   const toBreakdown = () => {
     const el = document.getElementById("match-breakdown");
     if (!el) return;
@@ -203,7 +240,7 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
         <PageBody>
           <TwoColumn
             sticky
-            hideAsideOnMobile={score === undefined && skills.length === 0}
+            hideAsideOnMobile={hideTray}
             aside={
               <Tray
                 id="match-breakdown"
@@ -217,7 +254,7 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
                     <span className={styles.rowMeta}>{optionLabel(p.catalog.fields, o.field)}</span>
                   </>
                 }
-                footer={apply && <>{deadlineEl}{apply}</>}
+                footer={applyFooter}
               >
                 <div className={styles.asideBlock}>
                   {m && (
@@ -251,7 +288,7 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
                     <Stack gap={14}>
                       {(m || skills.length > 0) && <div className={styles.divider} />}
                       <FactList layout="list" facts={facts} />
-                      {!apply && deadlineEl}
+                      {!ap && deadlineEl}
                     </Stack>
                   </Show>
                 </div>
@@ -262,7 +299,7 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
                 <Show below="lg">
                   <div className={styles.mobileSummary} data-testid="mobile-summary">
                     <FactList facts={facts} />
-                    {deadlineEl}
+                    {phoneStatus ?? deadlineEl}
                     {m && (
                       <div className={styles.matchLine}>
                         {score !== undefined ? (
@@ -311,10 +348,10 @@ export function OpportunityDetailsView(p: OpportunityDetailsViewProps) {
               </Stack>
             }
           />
-          {score !== undefined && p.apply && (
+          {canApply && ap && (
             <StickyBar mobileOnly>
-              <MatchPercent percent={score} />
-              {apply}
+              {score !== undefined ? <MatchPercent percent={score} /> : <span />}
+              <Button size="md" onClick={ap.onApply}>Apply</Button>
             </StickyBar>
           )}
         </PageBody>

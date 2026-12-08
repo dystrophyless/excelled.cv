@@ -1,4 +1,4 @@
-"""Student opportunities API (contracts/opportunities-api.md). Read-only; active vacancies only."""
+"""Student opportunities API (contracts/opportunities-api.md). Read-only; browse lists active vacancies."""
 
 from datetime import datetime
 from typing import Annotated
@@ -53,7 +53,7 @@ async def list_opportunities(
 @router.get("/{opportunity_id}", response_model=OpportunityOut)
 async def get_opportunity(opportunity_id: int, context: Context, now: Now, request: Request):
     db, profile_id = context
-    opportunity = await repository.get_active(
+    opportunity = await repository.get_visible(
         db, profile_id, now, opportunity_id, reasons_enabled=request.app.state.match_reasons.enabled,
     )
     if opportunity is None:

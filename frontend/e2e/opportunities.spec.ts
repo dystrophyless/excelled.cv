@@ -263,7 +263,8 @@ test.describe("US1 list (S1)", () => {
   test("the old demo paths lead to Opportunities (the query string is kept)", async ({ page }) => {
     await mockOpportunities.serve(page, DATA);
     await mockOpportunity.ok(page);
-    for (const path of ["/app", "/app/applications", "/app/saved"]) {
+    // 012: /app/applications is the Applications page now
+    for (const path of ["/app", "/app/saved"]) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/app\/opportunities$/);
     }
@@ -275,20 +276,22 @@ test.describe("US1 list (S1)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Backend Intern (Python)" })).toBeVisible();
   });
 
-  test("no Match, Apply, Save, notification bell or other menu item (list and details)", async ({ page }, info) => {
+  test("no Save, notification bell or other menu item (list and details); Apply only on the details (012)", async ({ page }, info) => {
     await mockOpportunities.serve(page, DATA);
     await mockOpportunity.ok(page);
     for (const path of [LIST, `${LIST}/1`]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expect(page.getByText(/\d+% match/i)).toHaveCount(0);
-      await expect(page.getByRole("button", { name: /apply|save|bookmark/i })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /save|bookmark/i })).toHaveCount(0);
+      // 012: Apply lives in the details tray only
+      await expect(page.getByRole("button", { name: "Apply", exact: true })).toHaveCount(path === LIST ? 0 : 1);
       await expect(page.getByTestId("notifications-button")).toHaveCount(0);
-      await expect(page.getByText(/^(Home|Applications|Saved)$/)).toHaveCount(0);
+      await expect(page.getByText(/^(Home|Saved)$/)).toHaveCount(0);
       if (info.project.name === "desktop") {
         const nav = page.getByRole("navigation", { name: "Main" });
-        // 010: the student menu is Matches, then Opportunities
-        await expect(nav.getByRole("link")).toHaveText(["Matches", "Opportunities"]);
+        // 010: Matches, then Opportunities; 012: Applications comes last
+        await expect(nav.getByRole("link")).toHaveText(["Matches", "Opportunities", "Applications"]);
         await expect(nav.getByRole("link", { name: "Opportunities" })).toHaveAttribute("aria-current", "page");
       }
     }

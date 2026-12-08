@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useParams, useSearchParams } from "react-router";
-import { focusHeading } from "@/features/company-vacancies/focus";
+import { focusHeading } from "@/lib/focus";
 import { useVacancy } from "@/features/company-vacancies/hooks";
 import { useProfileCatalog } from "@/features/profiles/hooks";
 import { useCandidatesList } from "./hooks";

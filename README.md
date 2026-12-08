@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.11.0-2f6bff)
+![Version](https://img.shields.io/badge/version-0.12.0-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.12.0** | Applications: students apply with a CV and track status; employers review applicants, change stages and send status emails |
 | **0.11.0** | Recommended candidates: employers see visible students matching an open vacancy at 25% or more, ranked by match percent; 20 per page with the top three on the vacancy page. Candidate profiles include the vacancy match split, contacts and CV download; students control employer visibility |
 | **0.10.0** | Matches: a ranked page of up to 10 opportunities with a match percent, the percent and a skills summary on every opportunity, and short AI reasons via OpenRouter |
 | **0.9.4** | Fix release: Find skills no longer drops a random line of listed skills on CVs with more than 30 technologies; databases and cloud/DevOps platforms are a separate skill type |
@@ -41,9 +42,14 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 | **0.2.0** | Sign up, sign in and password reset for students and employers |
 | **0.1.0** | Design system, reference page templates and the design workflow |
 
-Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): career directions. See [CHANGELOG.md](CHANGELOG.md).
+Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): career recommendations. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
+
+**Applications** (`specs/012-applications`)
+- Students apply with a CV and optional note, track applications in tabs and withdraw with a 10-second Undo; status appears on opportunity cards, details and Matches.
+- Employers review applicants above Candidates, see stage counts and the CV sent with each application, and update stages with interview details and stale-change protection. Interview, Offer, Hired and Not selected emails are queued, retried and sent in order; outside production, `EMAIL_CAPTURE_DIR` captures email files locally instead of sending them.
+- Vacancies with no applications can be deleted in any status; applicants are excluded from recommended candidates.
 
 **Recommended candidates** (`specs/011-candidate-matching`)
 - Employers see visible students matching each open vacancy at 25% or more, ranked by the same match percent students see (Required 70 / Nice 20 / field 10), 20 at a time; the top three appear below Applicants.
@@ -147,6 +153,7 @@ Open <http://localhost:5173/sign-up>, choose a role and register. The verificati
 | `SECRET_KEY` | random string used to sign email codes |
 | `RESEND_API_KEY` | Resend API key for verification and reset emails |
 | `RESEND_FROM_EMAIL` | sender address (default: Resend's test sender) |
+| `EMAIL_CAPTURE_DIR` | optional directory for local application-email capture; outside production, application emails are not sent unless capture is configured |
 | `ENVIRONMENT` | `development` allows the session cookie over plain HTTP on localhost; default is `production` |
 | `FRONTEND_ORIGIN` | origin allowed to make state-changing requests (default `http://localhost:5173`) |
 | `SCALEDOWN_API_KEY` | optional; key for ScaleDown CV skill extraction, and for profile analysis only if no NeuralDeep key is set. Both features use `https://api.scaledown.ai/v1`. CV skills can still be edited by hand without this key |
@@ -181,7 +188,7 @@ accessibility checks).
 ## API overview
 
 All routes are under `/api`; errors look like `{"detail": {"code", "message", ...}}`. Full contracts live next to each
-feature: [auth](specs/001-user-auth/contracts/auth-api.md), [vacancies](specs/002-employer-vacancies/contracts/vacancies-api.md), [profiles](specs/003-profiles/contracts/profiles-api.md), [opportunities](specs/004-student-opportunities/contracts/opportunities-api.md), [CV](specs/006-cv/contracts/cv-api.md).
+feature: [auth](specs/001-user-auth/contracts/auth-api.md), [vacancies](specs/002-employer-vacancies/contracts/vacancies-api.md), [profiles](specs/003-profiles/contracts/profiles-api.md), [opportunities](specs/004-student-opportunities/contracts/opportunities-api.md), [CV](specs/006-cv/contracts/cv-api.md), [applications](specs/012-applications/contracts/applications-api.md).
 
 | Area | Endpoints |
 |---|---|
@@ -190,6 +197,8 @@ feature: [auth](specs/001-user-auth/contracts/auth-api.md), [vacancies](specs/00
 | Catalog & skills | `GET /catalog` · `GET /skills?q=` |
 | Profiles | `GET/POST/PUT /student/profile` · `GET/POST/PUT /company/profile` · `PUT /student/profile/visibility` · `POST /student/profile/visibility/notice` |
 | Candidates (employer) | `GET /company/vacancies/{id}/candidates` · `GET /company/vacancies/{id}/candidates/{profile_id}` · `GET /company/vacancies/{id}/candidates/{profile_id}/cv` |
+| Applications (student) | `POST /student/opportunities/{id}/application` · `GET /student/applications` · `POST /student/applications/{id}/withdraw` · `/undo-withdraw` |
+| Applicants (employer) | `GET /company/vacancies/{id}/applicants` · `GET /company/vacancies/{id}/applicants/{application_id}` · `GET /company/vacancies/{id}/applicants/{application_id}/cv` · `PUT /company/vacancies/{id}/applicants/{application_id}/stage` |
 | CV (student) | `GET/POST /student/cv` · `PUT/DELETE /student/cv/{id}` · `GET /student/cv/{id}/file` |
 | Opportunities (student) | `GET /student/opportunities` (`q`, `type`, `format`, `city`, `field`, `sort`, `page`) · `GET /student/opportunities/{id}` |
 | Vacancies (employer) | `GET /company/vacancies` · `POST /company/vacancies` · `GET/PUT/DELETE /company/vacancies/{id}` · `POST /company/vacancies/{id}/status` |

@@ -7,6 +7,7 @@ import sys
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from src.applications import models as application_models  # noqa: F401
 from src.auth import models as auth_models  # noqa: F401
 from src.auth.models import (
     PasswordResetRequest,

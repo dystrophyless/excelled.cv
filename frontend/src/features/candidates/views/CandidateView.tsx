@@ -30,7 +30,7 @@ export type CandidateViewProps = {
  * Below 1024 the tray comes first.
  */
 /** Phones (below 640, the stylesheet's breakpoint): a 40 px primary and no jump link. */
-function usePhone(): boolean {
+export function usePhone(): boolean {
   const query = "(max-width: 639.98px)";
   const [phone, setPhone] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
@@ -92,34 +92,12 @@ export function CandidateView(p: CandidateViewProps) {
 
   if (p.state === "loading" || !c) return <CandidateSkeleton back={back} />;
 
-  const profile = asStudentProfile(c);
   const city = optionLabel(p.catalog.cities, c.city);
   const facts: Fact[] = [
     { icon: "education", label: studyHeadline(c, p.catalog.degrees) },
     ...(city ? [{ icon: "location" as const, label: city }] : []),
   ];
   const m = c.match;
-  type Block = { key: string; node: ReactNode };
-  const sections = ([
-    c.lookingForFields.length > 0 || c.positionTypes.length > 0
-      ? { key: "looking-for", node: <Section title="Looking for"><LookingForEntry profile={profile} fields={p.catalog.fields} types={p.catalog.types} /></Section> }
-      : null,
-    c.about ? { key: "about", node: <Section title="About"><AboutBlock profile={profile} editTo="" /></Section> } : null,
-    { key: "education", node: <Section title="Education"><EducationEntry profile={profile} /></Section> },
-    c.skills.length > 0
-      ? { key: "skills", node: <Section title="Skills"><div className={styles.chips} data-testid="candidate-skills">{c.skills.map((s) => <SkillChip key={s} name={s} />)}</div></Section> }
-      : null,
-    c.projects.length > 0 ? { key: "projects", node: <Section title="Projects"><ProjectList profile={profile} /></Section> } : null,
-    c.languages.length > 0 ? { key: "languages", node: <Section title="Languages"><LanguageList profile={profile} levels={p.catalog.languageLevels} /></Section> } : null,
-    {
-      key: "contacts",
-      node: (
-        <Section title="Contacts" id="candidate-contacts" tabIndex={-1} className={styles.target}>
-          <ContactList profile={profile} email={c.email} />
-        </Section>
-      ),
-    },
-  ] as (Block | null)[]).filter((x): x is Block => Boolean(x));
 
   return (
     <EmployerLayout>
@@ -163,16 +141,7 @@ export function CandidateView(p: CandidateViewProps) {
               </Tray>
             }
             main={
-              <Card padding="lg" data-testid="candidate-profile">
-                <Stack gap={24}>
-                  {sections.map((s, i) => (
-                    <Fragment key={s.key}>
-                      {i > 0 && <div className={styles.divider} />}
-                      {s.node}
-                    </Fragment>
-                  ))}
-                </Stack>
-              </Card>
+              <CandidateProfileCard candidate={c} catalog={p.catalog} />
             }
           />
         </PageBody>
@@ -181,8 +150,50 @@ export function CandidateView(p: CandidateViewProps) {
   );
 }
 
+/**
+ * The profile as the student wrote it: Looking for · About · Education · Skills · Projects · Languages · Contacts (sign-in email
+ * first), in one Card. Shared by the Candidate page (011) and the Applicant page (012).
+ */
+export function CandidateProfileCard({ candidate: c, catalog }: { candidate: CandidateProfile; catalog: ProfileCatalog }) {
+  const profile = asStudentProfile(c);
+  const p = { catalog };
+  type Block = { key: string; node: ReactNode };
+  const sections = ([
+    c.lookingForFields.length > 0 || c.positionTypes.length > 0
+      ? { key: "looking-for", node: <Section title="Looking for"><LookingForEntry profile={profile} fields={p.catalog.fields} types={p.catalog.types} /></Section> }
+      : null,
+    c.about ? { key: "about", node: <Section title="About"><AboutBlock profile={profile} editTo="" /></Section> } : null,
+    { key: "education", node: <Section title="Education"><EducationEntry profile={profile} /></Section> },
+    c.skills.length > 0
+      ? { key: "skills", node: <Section title="Skills"><div className={styles.chips} data-testid="candidate-skills">{c.skills.map((s) => <SkillChip key={s} name={s} />)}</div></Section> }
+      : null,
+    c.projects.length > 0 ? { key: "projects", node: <Section title="Projects"><ProjectList profile={profile} /></Section> } : null,
+    c.languages.length > 0 ? { key: "languages", node: <Section title="Languages"><LanguageList profile={profile} levels={p.catalog.languageLevels} /></Section> } : null,
+    {
+      key: "contacts",
+      node: (
+        <Section title="Contacts" id="candidate-contacts" tabIndex={-1} className={styles.target}>
+          <ContactList profile={profile} email={c.email} />
+        </Section>
+      ),
+    },
+  ] as (Block | null)[]).filter((x): x is Block => Boolean(x));
+  return (
+    <Card padding="lg" data-testid="candidate-profile">
+      <Stack gap={24}>
+        {sections.map((s, i) => (
+          <Fragment key={s.key}>
+            {i > 0 && <div className={styles.divider} />}
+            {s.node}
+          </Fragment>
+        ))}
+      </Stack>
+    </Card>
+  );
+}
+
 /** The way to the contacts from the top of the page (they close the profile): a small link beside the facts. */
-function ContactsJump() {
+export function ContactsJump() {
   return (
     <li className={styles.jumpItem}>
       <a

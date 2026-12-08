@@ -149,7 +149,7 @@ async def test_restart_reads_expiry_and_next_start_retires(analyst, runner, db):
     assert str(new.id) == state['run']['last']['id'] and new.outcome == 'done'
 
 
-async def test_lifespan_awaits_worker_cancellation_before_dispose(analyst, runner, monkeypatch, db):
+async def test_lifespan_awaits_worker_cancellation_before_dispose(analyst, runner, monkeypatch, db, tmp_path):
     entered, events = asyncio.Event(), []
 
     async def provider(_):
@@ -164,6 +164,7 @@ async def test_lifespan_awaits_worker_cancellation_before_dispose(analyst, runne
         events.append('disposed')
 
     monkeypatch.setattr('src.main.async_engine', SimpleNamespace(dispose=dispose))
+    monkeypatch.setattr(settings, 'email_capture_dir', tmp_path)
     runner.handler = provider
     async with lifespan(app):
         assert (await analyst.start()).status_code == 202

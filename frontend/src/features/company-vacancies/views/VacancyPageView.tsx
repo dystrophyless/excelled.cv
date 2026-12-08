@@ -25,6 +25,8 @@ export type VacancyPageViewProps = {
   busy?: boolean;
   reopenError?: string;
   routes: VacancyRoutes;
+  /** 012: the "Applicants" section (ApplicantsSection) in every status; without it the page shows the numbers only */
+  applicants?: ReactNode;
   /** 011: the "Candidates" section for an open vacancy (CandidatesEntry), below the applicants */
   candidates?: ReactNode;
   onAction: (action: VacancyAction, vacancy: VacancyItem) => void;
@@ -197,11 +199,13 @@ export function VacancyPageView(p: VacancyPageViewProps) {
             }
             main={
               <Stack gap={24}>
-                <Section title="Applicants">
-                  <Card data-testid="applicants-area">
-                    <EmptyState icon={<Icon name="candidates" size={20} />} title={empty.title} description={empty.description} />
-                  </Card>
-                </Section>
+                {p.applicants ?? (
+                  <Section title="Applicants">
+                    <Card data-testid="applicants-area">
+                      <EmptyState icon={<Icon name="candidates" size={20} />} title={empty.title} description={empty.description} />
+                    </Card>
+                  </Section>
+                )}
                 {v.status === "open" && p.candidates}
                 <Section title="About this vacancy">
                   <Card padding="lg">

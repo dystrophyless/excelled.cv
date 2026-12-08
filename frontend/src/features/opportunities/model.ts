@@ -1,5 +1,6 @@
 import type { Salary } from "@/lib/money";
 import { formatDay, formatDayYear, type Catalog, type CatalogOption } from "@/features/company-vacancies/model";
+import type { Stage, VacancyState } from "@/features/applications/model";
 
 /*
  * View-model of the student opportunities (what the views render). The page containers map the API
@@ -127,7 +128,12 @@ export type OpportunityItem = {
   company: OpportunityCompany;
   /** Added by the matching feature; absent while the application has no match yet */
   match?: OpportunityMatch;
+  /** 012: the signed-in student's live application to this opportunity; null / absent = none (a withdrawn one is not live) */
+  application?: OpportunityApplication | null;
 };
+
+/** 012: `application` of the catalogue, Matches and details answers */
+export type OpportunityApplication = { id: string; stage: Stage; appliedAt: string };
 
 export type OpportunityCompanyDetail = {
   name: string;
@@ -142,6 +148,8 @@ export type OpportunityCompanyDetail = {
 export type OpportunityDetail = Omit<OpportunityItem, "company"> & {
   description: string;
   company: OpportunityCompanyDetail;
+  /** 012: what the vacancy accepts now; absent in older answers (read as accepting) */
+  state?: VacancyState;
 };
 
 export type OpportunityPage = { items: OpportunityItem[]; total: number; page: number; pageSize: number };

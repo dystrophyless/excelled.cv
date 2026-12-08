@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
+import { StatusTag } from "@/components/domain";
+import { studentStatus } from "@/features/applications/model";
 import { todayKz } from "@/features/company-vacancies/hooks";
 import { useProfileCatalog } from "@/features/profiles/hooks";
 import type { ProfileCatalog } from "@/features/profiles/model";
@@ -82,6 +84,10 @@ export function OpportunitiesPage() {
       detailHref={(id) => `${LIST_PATH}/${id}`}
       detailState={{ list: toSearchParams(query).toString() }}
       onRetry={retry}
+      applied={(id) => {
+        const stage = data?.items.find((o) => o.id === id)?.application?.stage;
+        return stage ? <StatusTag status={studentStatus(stage)} /> : undefined;
+      }}
       syncKey={navigationType === "POP" ? location.key : undefined}
     />
   );

@@ -101,9 +101,10 @@ class VacancyOut(BaseModel):
     published_at: UtcDatetime | None
     closed_at: UtcDatetime | None
     closed_by: ClosedBy | None
-    # Zero until the applying feature exists (research R9); the contract is final now.
+    # Applications also serves per-stage counts on its summary route.
     applicants: int = 0
     new_applicants: int = 0
+    has_applications: bool
     version: int
     created_at: UtcDatetime
     updated_at: UtcDatetime

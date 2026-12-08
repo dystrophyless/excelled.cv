@@ -27,7 +27,9 @@ acceptance criteria). The QA sheets are the acceptance tests for each story. Las
 | 6 | US-19 View Profile Analysis | ✅ | 008-profile-analysis (0.9.0) |
 | 7 (11.12.2026) | US-20 AI-Matched Opportunities | ✅ Matches page, up to 10 by percent, with a checked AI sentence | 010-opportunity-matching (0.10.0) |
 | 7 | US-21 Match Score | ✅ percent on every opportunity, in Matches and in the details | 010-opportunity-matching (0.10.0) |
-| 7 | US-22 Career Recommendations · US-23 Recommended Candidates | US-22 —; US-23 ✅ recommended candidates for employers | 011-candidate-matching (0.11.0); next: 012 (US-22) |
+| 7 | US-23 Recommended Candidates | ✅ recommended candidates for employers | 011-candidate-matching (0.11.0) |
+| 7 | Applications (owner, not in the sheet) | ✅ students apply and track applications; employers review applicants and update stages | 012-applications |
+| 7 | US-22 Career Recommendations | — | next: 013 |
 
 Not in the sheet, added by the owner on 2026-11-29: a Work experience section in the student profile, and an AI writing
 coach that rates project, About and experience texts, asks the student questions and suggests a stronger text (009).
@@ -53,3 +55,9 @@ Client cache edge cases (011 review, deferred): data already shown in a tab can 
 Order of work: 008 US-19 (profile analysis), then editing by section, then 009 (work experience and writing coach), then
 iteration 7. (Done: 003
 profiles, 004 student opportunities with the research type, 005 landing and role choice, 006 CV, 007 CV skills.)
+
+## Tech debt
+
+- **Test suite cleanup** (after 012): review every `frontend/e2e/*.spec.ts` (largest first: profile-analysis 161,
+  company-vacancies 102, skills 91, opportunities 86) for duplicates, mock-only checks and logic already covered by
+  pytest; owner approves the removal list. Then restrict `--project=mobile` to `@mobile`-tagged layout tests.

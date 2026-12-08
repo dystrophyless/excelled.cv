@@ -8,9 +8,10 @@ from datetime import datetime, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.database import SessionMaker
+from src.database import SessionMaker, async_engine
 from src.matching.models import MatchReason, MatchRun
 from src.matching.models import MatchReasonStatus as Status
 from src.matching.models import MatchRunOutcome as Outcome
@@ -406,3 +407,44 @@ async def test_ungrounded_sentence_immediately_becomes_unavailable(pair, service
     snapshot, pending = await service.read_and_admit(pair[0])
     assert snapshot.pairs[0].opportunity.match.reason is None and pending is False
     assert len(await _runs(pair[0])) == len(calls) == 1
+
+
+@pytest.mark.parametrize("inactive", [False, True])
+async def test_vacancy_deleted_before_worker_lock_does_not_rollback_other_results(
+    pair, services, employer, make_vacancy, monkeypatch, inactive,
+):
+    profile_id, doomed = pair
+    survivor = (await make_vacancy(employer, description=DESCRIPTION, required=["Python"], status=VacancyStatus.open,
+                                   closes_at=NOW + timedelta(days=1))).id
+    provider = BlockedProvider()
+    clock = Clock()
+    service, _ = services(clock, provider)
+    assert (await service.read_and_admit(profile_id))[1] is True
+    await asyncio.wait_for(provider.started.wait(), timeout=5)
+    if inactive:
+        await _close_vacancy(doomed)
+
+    before_lock, resume = asyncio.Event(), asyncio.Event()
+    scalars = AsyncSession.scalars
+
+    async def pause_before_vacancy_locks(db, statement, *args, **kwargs):
+        sql = str(statement.compile(dialect=async_engine.sync_engine.dialect))
+        if "FROM vacancies" in sql and "FOR SHARE" in sql:
+            before_lock.set()
+            await resume.wait()
+        return await scalars(db, statement, *args, **kwargs)
+
+    monkeypatch.setattr(AsyncSession, "scalars", pause_before_vacancy_locks)
+    provider.release.set()
+    try:
+        await asyncio.wait_for(before_lock.wait(), timeout=5)
+        async with asyncio.timeout(5), SessionMaker.begin() as db:
+            await db.execute(delete(Vacancy).where(Vacancy.id == doomed))
+    finally:
+        resume.set()
+    await _task_done(service)
+    assert await _reason((profile_id, doomed)) is None
+    remaining = await _reason((profile_id, survivor))
+    assert remaining.status == Status.ready and remaining.run_id is None
+    run, = await _runs(profile_id)
+    assert (run.finished_at, run.outcome) == (clock.now, Outcome.written)

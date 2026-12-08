@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     resend_api_key: SecretStr
     resend_from_email: str = "onboarding@resend.dev"
+    email_capture_dir: Path | None = None
 
     access_token_expire_minutes: int = 30
 

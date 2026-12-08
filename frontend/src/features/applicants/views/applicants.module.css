@@ -1,0 +1,384 @@
+/* 012 — the Applicants section of the vacancy page, the applicant page and the interview dialog. Tokens only.
+   Row language of 011's Candidates (same percent grading) so the two sections read as one family. */
+
+/* ── Rows ───────────────────────────────────────────────── */
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-14);
+  padding: var(--space-12);
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.row:hover {
+  background: var(--color-row-hover);
+}
+
+.row:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+}
+
+.row[data-skeleton] {
+  cursor: default;
+}
+
+.row[data-skeleton]:hover {
+  background: transparent;
+}
+
+.score {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* a withdrawn row has no score: an empty slot of the same width keeps the names on one line */
+.scoreNone {
+  display: block;
+  width: calc(12px + var(--space-8) + 36px);
+}
+
+.percent {
+  flex: none;
+  width: 36px;
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+
+.percent[data-tier="high"] {
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+.percent[data-tier="mid"] {
+  color: var(--color-text);
+}
+
+.main {
+  display: grid;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studies {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.when {
+  display: grid;
+  justify-items: end;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* the interview date is the one line that matters on an Interview row (patterns.md §5) */
+.whenNext {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.whenNext svg {
+  color: var(--color-warning);
+}
+
+.chevron {
+  color: var(--color-faint);
+}
+
+.more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  padding-top: var(--space-8);
+}
+
+.moreError {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8) var(--space-12);
+  font-size: var(--text-body);
+  color: var(--color-text);
+}
+
+.shown {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.stageEmpty {
+  padding: var(--space-24) var(--space-12);
+}
+
+.tabs {
+  margin-bottom: var(--space-8);
+}
+
+/* ── Applicant page ─────────────────────────────────────── */
+
+.asideBlock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-14);
+}
+
+.divider {
+  height: 1px;
+  background: var(--color-line-subtle);
+}
+
+.headerRow {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.forVacancy {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caption {
+  margin: var(--space-4) 0 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-muted);
+}
+
+.fieldNote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.fieldNote svg {
+  flex: none;
+  color: var(--color-success);
+}
+
+.fieldNote[data-match="false"] svg {
+  color: var(--color-muted);
+}
+
+.footerRow {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.footerNote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footerActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.interviewBlock {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.interviewLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.interviewLine {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-ink);
+}
+
+.interviewLine svg {
+  flex: none;
+  margin-top: var(--space-2);
+  color: var(--color-warning);
+}
+
+.interviewLine span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.interviewNote {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.application {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.noteText {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  font-size: var(--text-reading);
+  line-height: var(--leading-reading);
+  color: var(--color-text);
+}
+
+.noteMuted {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.cvRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+}
+
+.cvRow > svg {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.cvMain {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.cvName {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cvMeta {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.label {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.withdrawn {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* ── Interview dialog ───────────────────────────────────── */
+
+.dateTime {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  align-items: start;
+}
+
+/* ── Responsive ─────────────────────────────────────────── */
+
+@media (max-width: 639.98px) {
+  .row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-4) var(--space-12);
+  }
+
+  .studies {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+
+  .when {
+    grid-column: 2;
+    justify-items: start;
+    text-align: left;
+  }
+
+  .chevron {
+    display: none;
+  }
+
+  .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .dateTime {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scoreNone {
+    display: none;
+  }
+}

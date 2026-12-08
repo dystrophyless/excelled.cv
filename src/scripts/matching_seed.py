@@ -5,6 +5,7 @@
     uv run python -m src.scripts.matching_seed --cold         # 10 more students nobody has opened Matches for (SC-006)
 
     uv run python -m src.scripts.matching_seed --candidates       # replace the 011 candidates fixture
+    uv run python -m src.scripts.matching_seed --candidates --applications  # add the 012 walkthrough
     uv run python -m src.scripts.matching_seed --check-best-fit  # read SC-005 rankings from that fixture
 
 Refuses to run when ENVIRONMENT=production (the default when the variable is unset: set ENVIRONMENT=development).
@@ -38,13 +39,14 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalog.enums import City, CompanySize, Degree, Industry, LanguageLevel, WorkFormat
 from src.catalog.enums import VacancyField as F
 from src.catalog.enums import VacancyType as T
 from src.matching.score import MIN_PERCENT, match_rank_key, score
+from src.scripts import applications_seed_data as app_data
 from src.scripts.candidates_seed_data import OTHER_POSTING, PORTFOLIOS, POSTINGS, Portfolio, Posting
 from src.skills.normalize import skill_key
 
@@ -1273,7 +1275,10 @@ def _cv_pdf(name: str, university: str, major: str, portfolio: Portfolio) -> byt
     return bytes(pdf)
 
 
-async def _candidate_student(db: AsyncSession, portfolio: Portfolio, order: int, now: datetime, password_hash: str) -> int:
+async def _candidate_student(
+    db: AsyncSession, portfolio: Portfolio, order: int, now: datetime, password_hash: str, *,
+    application_fixture: bool = False, load_profile: bool = False,
+) -> int:
     from src.cv.models import CvFormat, StudentCv
     from src.profiles.models import StudentLanguage
 
@@ -1282,7 +1287,7 @@ async def _candidate_student(db: AsyncSession, portfolio: Portfolio, order: int,
     city = job.city if portfolio.field != F.data_analytics or order % 4 else City.astana
     if slug == "aruzhan-imer":
         city = City.almaty
-    universities = _UNIVERSITIES[city]
+    universities = (app_data.UNIVERSITIES if application_fixture else _UNIVERSITIES)[city]
     university = universities[order % len(universities)]
     majors = _MAJORS[portfolio.field]
     major = majors[order % len(majors)]
@@ -1306,7 +1311,8 @@ async def _candidate_student(db: AsyncSession, portfolio: Portfolio, order: int,
         profile_values={
             "city": city, "gpa": Decimal(300 + (order * 13) % 91) / 100,
             "created_at": now - timedelta(days=120), "updated_at": now - timedelta(days=days_since_edit),
-            "visible_to_employers": slug != "hidden", "visibility_told_at": None if slug in _UNTOLD else now,
+            "visible_to_employers": slug != "hidden" and not load_profile,
+            "visibility_told_at": None if slug in _UNTOLD else now,
             "visibility_changed_at": now if slug == "hidden" else None, **contacts,
         },
     )
@@ -1318,7 +1324,8 @@ async def _candidate_student(db: AsyncSession, portfolio: Portfolio, order: int,
     if slug != "no-cv":
         pdf = _cv_pdf(portfolio.name, university, major, portfolio)
         db.add(StudentCv(profile_id=profile_id, file_name=f"{portfolio.name.replace(' ', '_')}_CV.pdf",
-                         format=CvFormat.pdf, size_bytes=len(pdf), content=pdf, uploaded_at=now))
+                         format=CvFormat.pdf, size_bytes=len(pdf), content=pdf,
+                         uploaded_at=now - timedelta(days=40) if application_fixture else now))
     return profile_id
 
 
@@ -1346,14 +1353,43 @@ async def _candidate_opportunity(db: AsyncSession, posting: Posting, owner: User
     return vacancy.id
 
 
-async def seed_candidates(db: AsyncSession, now: datetime | None = None) -> Seeded:
-    from src.auth.utils import hash_password
+def _candidate_email(slug: str) -> str:
+    return f"{slug}@{CANDIDATES_DOMAIN}"
+
+
+async def _clear_candidate_fixture(db: AsyncSession) -> None:
+    from src.applications.models import Application, ApplicationEmail
+    from src.profiles.models import StudentProfile
     from src.users.models import User
+    from src.vacancies.models import Vacancy
+
+    employer_ids = select(User.id).where(User.email.in_([employer.email for employer in CANDIDATE_EMPLOYERS]))
+    extra_students = app_data.SCENARIO_STUDENTS | app_data.PIPELINE_STUDENTS | app_data.LOAD_STUDENTS
+    slugs = [portfolio.slug for portfolio in PORTFOLIOS] + list(extra_students)
+    student_ids = select(User.id).where(User.email.in_([_candidate_email(slug) for slug in slugs]))
+    # Lock referenced parents before checking the boundary, so new applications cannot slip in.
+    vacancy_ids = list(await db.scalars(select(Vacancy.id).where(Vacancy.employer_id.in_(employer_ids))
+                                       .order_by(Vacancy.id).with_for_update(of=Vacancy)))
+    profile_ids = list(await db.scalars(select(StudentProfile.id).where(StudentProfile.user_id.in_(student_ids))
+                                        .order_by(StudentProfile.id).with_for_update(of=StudentProfile)))
+    from_fixture_student = Application.profile_id.in_(profile_ids)
+    to_fixture_vacancy = Application.vacancy_id.in_(vacancy_ids)
+    crossing = (from_fixture_student & ~to_fixture_vacancy) | (to_fixture_vacancy & ~from_fixture_student)
+    if await db.scalar(select(select(Application.id).where(crossing).exists())):
+        raise RuntimeError("Refusing to reset the candidates fixture: a non-fixture application references a fixture "
+                           "vacancy or student. Leave the data in place and use a separate isolated seed database.")
+    fixture_apps = select(Application.id).where(from_fixture_student, to_fixture_vacancy)
+    await db.execute(delete(ApplicationEmail).where(ApplicationEmail.application_id.in_(fixture_apps)))
+    await db.execute(delete(Application).where(from_fixture_student, to_fixture_vacancy))
+    await db.execute(delete(User).where(User.id.in_(student_ids) | User.id.in_(employer_ids)))
+
+
+async def seed_candidates(db: AsyncSession, now: datetime | None = None, *, applications: bool = False) -> Seeded:
+    from src.auth.utils import hash_password
 
     await _require_seed_target(db)
     now = now or datetime.now(UTC)
-    # Only this mode's accounts are replaced; their profiles, CVs, sessions and vacancies cascade.
-    await db.execute(delete(User).where(User.email.endswith(f"@{CANDIDATES_DOMAIN}", autoescape=True)))
+    await _clear_candidate_fixture(db)
     password_hash = hash_password(SEED_PASSWORD)
     owners = [await _employer(db, employer, password_hash) for employer in CANDIDATE_EMPLOYERS]
     result = Seeded(employers=[owner.id for owner in owners])
@@ -1370,9 +1406,117 @@ async def seed_candidates(db: AsyncSession, now: datetime | None = None) -> Seed
         owner = owners[1] if posting.key == OTHER_POSTING.key else owners[0]
         result.opportunities[posting.key] = await _candidate_opportunity(db, posting, owner, now, order)
     for order, portfolio in enumerate(PORTFOLIOS):
-        result.students[f"{portfolio.slug}@{CANDIDATES_DOMAIN}"] = await _candidate_student(
-            db, portfolio, order, now, password_hash)
+        result.students[_candidate_email(portfolio.slug)] = await _candidate_student(
+            db, portfolio, order, now, password_hash, application_fixture=applications)
+    if applications:
+        await _seed_applications(db, result, owners[0], now, password_hash)
     return result
+
+
+_APPLICATION_POSTINGS = (
+    ("double-send-vacancy", "Delivery Records Intern"),
+    ("deletable", "Dispatch Metrics Intern (Delete Demo)"),
+    ("withdrawn-only", "Route Reporting Placement"),
+    ("load-test", "Load test: Data Intern"),
+)
+
+
+async def _seed_applications(db: AsyncSession, result: Seeded, owner: User, now: datetime, password_hash: str) -> None:
+    from uuid import uuid4
+
+    from src.applications.models import Application, ApplicationCv, ApplicationStage as Stage
+    from src.cv.models import StudentCv
+    from src.profiles.models import StudentProfile
+    from src.vacancies.models import Vacancy
+
+    analyst = POSTINGS[0]
+    for order, (key, title) in enumerate(_APPLICATION_POSTINGS):
+        result.opportunities[key] = await _candidate_opportunity(
+            db, replace(analyst, key=key, title=title, type=T.internship), owner, now, order)
+    jobs = result.opportunities
+    tracked_jobs = ("analyst", "paused", "closed", "withdrawn-only", "load-test")
+    await db.execute(update(Vacancy).where(Vacancy.id.in_([jobs[key] for key in tracked_jobs]))
+                     .values(published_at=now - timedelta(days=30)))
+    templates = [portfolio for portfolio in PORTFOLIOS if portfolio.field == F.data_analytics and portfolio.skills]
+    roster = app_data.SCENARIO_STUDENTS | app_data.PIPELINE_STUDENTS | app_data.LOAD_STUDENTS
+    for order, (slug, name) in enumerate(roster.items(), len(PORTFOLIOS)):
+        template = templates[order % len(templates)]
+        result.students[_candidate_email(slug)] = await _candidate_student(
+            db, replace(template, slug=slug, name=name), order, now, password_hash,
+            application_fixture=True, load_profile=slug in app_data.LOAD_STUDENTS)
+
+    cases = (
+        ("cv-replaced", "analyst", Stage.new),
+        ("email-stages", "analyst", Stage.new),
+        ("email-reject", "analyst", Stage.new),
+        ("stale-change", "analyst", Stage.new),
+        ("hidden", "analyst", Stage.new),
+        ("reapplied", "analyst", Stage.new),
+        ("interview-to-withdraw", "analyst", Stage.interview),
+        ("zara-orsen", "analyst", Stage.interview),
+        ("dias-tolen", "analyst", Stage.shortlisted),
+        ("mira-saim", "analyst", Stage.offer),
+        ("ramil-esin", "analyst", Stage.hired),
+        ("saule-orin", "analyst", Stage.rejected),
+        ("reapplied", "analyst", Stage.withdrawn),
+        ("paused-applicant", "paused", Stage.shortlisted),
+        ("closed-applicant", "closed", Stage.offer),
+        ("withdrawn-only", "withdrawn-only", Stage.withdrawn),
+        *((slug, "analyst", Stage.new) for slug in app_data.PIPELINE_STUDENTS),
+        *((slug, "load-test", Stage.new) for slug in app_data.LOAD_STUDENTS),
+    )
+    entries = []
+    for order, (slug, job, stage) in enumerate(cases):
+        applied = now - timedelta(days=1, minutes=order * 11)
+        note = app_data.NOTES[order % len(app_data.NOTES)]
+        details = {}
+        if stage == Stage.withdrawn:
+            applied -= timedelta(days=14)
+            details.update(withdrawn_from=Stage.shortlisted, withdrawn_at=applied + timedelta(days=2))
+        elif slug == "reapplied":
+            note = app_data.REAPPLY_NOTE
+        elif stage == Stage.interview:
+            location, interview_note = app_data.INTERVIEWS[order % len(app_data.INTERVIEWS)]
+            details.update(interview_at=now + timedelta(days=3 + order % 2), interview_location=location,
+                           interview_note=interview_note)
+        changed_at = details.get("withdrawn_at", applied + timedelta(hours=4)) if stage != Stage.new else applied
+        entries.append(Application(
+            profile_id=result.students[_candidate_email(slug)], vacancy_id=jobs[job], stage=stage, note=note,
+            applied_at=applied, stage_changed_at=changed_at, version=1 if stage == Stage.new else 2, **details,
+        ))
+    db.add_all(entries)
+    await db.flush()
+    await db.execute(insert(ApplicationCv).from_select(
+        ["application_id", "file_name", "format", "size_bytes", "content", "copied_at"],
+        select(Application.id, StudentCv.file_name, StudentCv.format, StudentCv.size_bytes, StudentCv.content,
+               Application.applied_at).join(StudentCv, StudentCv.profile_id == Application.profile_id)
+        .where(Application.id.in_([entry.id for entry in entries])),
+    ))
+    # Replace the profile CV after the sent copy was stored. Do not queue any historical emails.
+    profile_id = result.students[_candidate_email("cv-replaced")]
+    profile = await db.get(StudentProfile, profile_id)
+    revised = replace(templates[0], first=("Updated depot report", "Added a weekly return-rate audit."))
+    pdf = _cv_pdf(profile.full_name, profile.university, profile.major, revised)
+    await db.execute(update(StudentCv).where(StudentCv.profile_id == profile_id).values(
+        id=uuid4(), file_name=f"{profile.full_name.replace(' ', '_')}_CV_v2.pdf", size_bytes=len(pdf), content=pdf,
+        uploaded_at=now - timedelta(hours=3),
+    ))
+
+
+def _print_application_fixture(result: Seeded) -> None:
+    print("Applications walkthrough:")
+    scenario_vacancies = {
+        "double-send": "double-send-vacancy", "paused-applicant": "paused", "closed-applicant": "closed",
+        "withdrawn-only": "withdrawn-only",
+    }
+    titles = dict(_APPLICATION_POSTINGS) | {
+        "analyst": "Junior Data Analyst", "paused": "Paused — Fulfillment Analyst", "closed": "Closed — Delivery Performance Analyst",
+    }
+    for slug in (*app_data.SCENARIO_STUDENTS, "no-cv", "hidden", "saule-orin"):
+        job = scenario_vacancies.get(slug, "analyst")
+        print(f"  {slug}: {_candidate_email(slug)} — {titles[job]} (vacancy {result.opportunities[job]})")
+    for job in ("deletable", "load-test"):
+        print(f"  {job}: {titles[job]} (vacancy {result.opportunities[job]})")
 
 
 async def check_best_fit() -> int:
@@ -1386,6 +1530,7 @@ async def check_best_fit() -> int:
     reference = json.loads(BEST_FIT_PATH.read_text(encoding="utf-8"))
     labels = reference["opportunities"]
     async with SessionMaker() as db:
+        await _require_seed_target(db)
         employer_id = await db.scalar(select(User.id).where(User.email == reference["employer_email"]))
         if employer_id is None:
             raise RuntimeError("Candidates fixture is missing: run --candidates first.")
@@ -1412,13 +1557,18 @@ async def check_best_fit() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Seed invented data for opportunity matching.")
-    group = parser.add_mutually_exclusive_group(required=True)
+    group = parser.add_mutually_exclusive_group()
     group.add_argument("--quickstart", action="store_true")
     group.add_argument("--live-set", action="store_true")
     group.add_argument("--cold", action="store_true")
     group.add_argument("--candidates", action="store_true")
     group.add_argument("--check-best-fit", action="store_true")
+    parser.add_argument("--applications", action="store_true", help="Add the 012 fixture to --candidates.")
     args = parser.parse_args(argv)
+    if args.applications and not args.candidates:
+        parser.error("--applications requires --candidates")
+    if not (args.quickstart or args.live_set or args.cold or args.candidates or args.check_best_fit):
+        parser.error("Select a seed mode (see --help).")
 
     from src.config import settings
 
@@ -1439,7 +1589,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.live_set:
                     return await seed_live_set(db)
                 if args.candidates:
-                    return await seed_candidates(db)
+                    return await seed_candidates(db, applications=args.applications)
                 return await seed_cold(db)
         finally:
             await async_engine.dispose()
@@ -1459,7 +1609,10 @@ def main(argv: list[str] | None = None) -> int:
               f"{len(result.students)} students (password: {SEED_PASSWORD})")
     if args.candidates:
         print("Employers:", ", ".join(employer.email for employer in CANDIDATE_EMPLOYERS))
-        print("Students:", ", ".join(result.students))
+        if args.applications:
+            _print_application_fixture(result)
+        else:
+            print("Students:", ", ".join(result.students))
     return 0
 
 

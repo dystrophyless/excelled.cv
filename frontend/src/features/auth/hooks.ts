@@ -1,6 +1,5 @@
-import { abortCandidateDownloads } from "@/features/candidates/downloads";
 import { announceSessionChange } from "./session-channel";
-import { clearNoticeDismissals } from "@/features/profiles/notice-dismissal";
+import { resetPrivateSession } from "./private-data";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
@@ -123,10 +122,11 @@ export function useSignOut() {
   const navigate = useNavigate();
   return useMutation({
     mutationFn: signOut,
+    // from here on nothing the old session started may show or write anything
+    onMutate: () => resetPrivateSession(),
     onSuccess: () => announceSessionChange("signed-out"),
     onSettled: () => {
-      abortCandidateDownloads();
-      clearNoticeDismissals();
+      resetPrivateSession();
       queryClient.clear();
       navigate("/sign-in", { replace: true });
     },

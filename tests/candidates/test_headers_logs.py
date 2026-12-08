@@ -71,13 +71,13 @@ async def test_private_headers_on_every_status(probe_routes, employer, student, 
 
 
 async def test_existing_paths_keep_their_cache_headers(client):
-    for path in ['/api/student/matches', '/api/student/opportunities', '/api/student/opportunities/1']:
+    for path in ['/api/student/matches', '/api/student/opportunities', '/api/student/opportunities/1', '/api/company/vacancies/42']:
         assert (await client.get(path)).headers['Cache-Control'] == 'no-store'
-    for path in ['/api/company/vacancies/42', CANDIDATES + '-preview', VISIBILITY + '-preview']:
+    for path in ['/api/company/vacancies-preview/42', CANDIDATES + '-preview', VISIBILITY + '-preview']:
         assert 'Cache-Control' not in (await client.get(path)).headers
 
 
-async def test_live_uvicorn_access_records_omit_only_candidate_queries(caplog, monkeypatch):
+async def test_live_uvicorn_access_records_omit_only_candidate_queries(caplog, monkeypatch, tmp_path):
     logger = logging.getLogger('uvicorn.access')
     monkeypatch.setattr(logger, 'filters', logger.filters[:])
     monkeypatch.setattr(logger, 'propagate', True)
@@ -93,6 +93,7 @@ async def test_live_uvicorn_access_records_omit_only_candidate_queries(caplog, m
         CANDIDATES + '-preview?example=preserved',
         '/?example=preserved',
     ]
+    monkeypatch.setattr(settings, "email_capture_dir", tmp_path)
     async with app.router.lifespan_context(app):
         async with await loop.create_server(lambda: H11Protocol(config, ServerState(), {}), '127.0.0.1', 0) as server:
             port = server.sockets[0].getsockname()[1]

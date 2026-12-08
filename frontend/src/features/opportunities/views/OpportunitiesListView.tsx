@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StudentLayout } from "@/app/layouts";
 import { Cluster, PageBody, Show, Stack, Toolbar, TwoColumn } from "@/components/layout";
 import { VacancyCard, type VacancySummary } from "@/components/domain";
@@ -46,6 +46,8 @@ export type OpportunitiesListViewProps = {
   initialFiltersOpen?: boolean;
   /** Later feature — bookmark per card. Never passed by the application. */
   save?: { saved: ReadonlySet<string>; onToggle: (item: OpportunityItem) => void };
+  /** Later feature — Apply. Returns the status tag of an opportunity the student applied to (shown in the card footer), else nothing. */
+  applied?: (id: string) => ReactNode;
 };
 
 const SEARCH_DELAY = 250;
@@ -279,7 +281,7 @@ export function OpportunitiesListView(p: OpportunitiesListViewProps) {
                           deadline={deadlineInfo(o.applyBy, p.today)}
                           matchNote={o.match?.status === "not_enough_data" ? "Not enough data to match — the employer listed no skills" : undefined}
                           actions={
-                            p.save && (
+                            p.applied?.(o.id) ?? (p.save && (
                               <Button
                                 variant="secondary"
                                 size="sm"
@@ -288,7 +290,7 @@ export function OpportunitiesListView(p: OpportunitiesListViewProps) {
                                 aria-pressed={p.save.saved.has(o.id)}
                                 onClick={() => p.save?.onToggle(o)}
                               />
-                            )
+                            ))
                           }
                         />
                       ))}
