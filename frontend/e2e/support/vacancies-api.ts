@@ -13,7 +13,7 @@ export type ApiVacancy = {
   description: string | null; duration: string | null; salary: ApiSalary | null; apply_by: string | null; closes_at: string | null;
   required_skills: string[]; nice_skills: string[]; status: "draft" | "open" | "paused" | "closed";
   published_at: string | null; closed_at: string | null; closed_by: "employer" | "deadline" | null;
-  applicants: number; new_applicants: number; version: number; created_at: string; updated_at: string;
+  applicants: number; new_applicants: number; has_applications?: boolean; version: number; created_at: string; updated_at: string;
 };
 export type Sink = Record<string, unknown>[];
 type Status = ApiVacancy["status"];
@@ -88,7 +88,7 @@ export const vacancyFixture = (overrides: Partial<ApiVacancy> = {}): ApiVacancy 
   description: "Join the Payments team.", duration: "3 months", salary: { min: 200000, max: 300000, currency: "KZT" },
   apply_by: "2099-11-30", closes_at: "2099-11-30T19:00:00Z", required_skills: ["Python", "SQL", "Git"], nice_skills: ["Docker"],
   status: "open", published_at: "2026-10-28T09:12:00Z", closed_at: null, closed_by: null,
-  applicants: 0, new_applicants: 0, version: 3, created_at: "2026-10-27T10:00:00Z", updated_at: "2026-10-28T09:12:00Z",
+  applicants: 0, new_applicants: 0, has_applications: false, version: 3, created_at: "2026-10-27T10:00:00Z", updated_at: "2026-10-28T09:12:00Z",
   ...overrides,
 });
 
@@ -225,6 +225,9 @@ export const mockVacancyDelete = {
       sink.push({ version: Number(new URL(r.request().url()).searchParams.get("version")) });
       return json(r, 204);
     }),
+  /** 409 `has_applications` (012): someone applied after the page loaded. */
+  hasApplications: (page: Page) =>
+    onDelete(page, (r) => err(r, 409, "has_applications", {})),
   notADraft: (page: Page, current: Exclude<Status, "draft"> = "open") =>
     onDelete(page, (r) => err(r, 409, "not_a_draft", { status: current })),
   versionConflict: (page: Page, current: ApiVacancy) =>

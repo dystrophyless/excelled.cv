@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { expectNoA11yViolations } from "./support/a11y";
 import { signedInAs } from "./support/auth-api";
 import { mockOpportunities } from "./support/opportunities-api";
@@ -27,6 +27,14 @@ test.beforeEach(async ({ page }) => {
   await mockCompanyProfile.ok(page);
   await mockCatalog.ok(page);
   await mockSkills.ok(page);
+  // the vacancy page also asks for its applicants and candidates: answer empty, never let a request reach the dev proxy
+  const empty = (body: unknown) => (route: Route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const none = { new: 0, shortlisted: 0, interview: 0, offer: 0, hired: 0, rejected: 0, withdrawn: 0 };
+  await page.route(/\/api\/company\/vacancies\/\d+\/applicants\/summary(\?.*)?$/, empty({ counts: none, total: 0 }));
+  await page.route(/\/api\/company\/vacancies\/\d+\/applicants(\?.*)?$/, empty({ items: [], next_cursor: null }));
+  await page.route(/\/api\/company\/vacancies\/\d+\/candidates(\?.*)?$/, empty({
+    state: "no_candidates", vacancy: { id: 1, title: "Vacancy", status: "open", closed_by: null }, total: 0, items: [], next_cursor: null,
+  }));
 });
 
 async function expectNoHorizontalScroll(page: Page, width = page.viewportSize()!.width) {
@@ -734,7 +742,7 @@ test.describe("US3 - employer closes a vacancy before its deadline (S1 + S4, D1)
 });
 
 test.describe("US4 - a vacancy that closed on its deadline", () => {
-  test("desktop row, mobile row and the vacancy page say it closed on its deadline and offer Edit + Reopen only", async ({ page }) => {
+  test("desktop row, mobile row and the vacancy page say it closed on its deadline and offer Edit, Reopen and Delete (no applications)", async ({ page }) => {
     await mockVacancyList.ok(page, [open17(), deadline21()]);
     await mockVacancyGet.ok(page, deadline21());
 
@@ -743,14 +751,14 @@ test.describe("US4 - a vacancy that closed on its deadline", () => {
     const row = tableRows(page).filter({ hasText: "Junior Data Engineer" });
     await expect(row).toContainText("on its deadline");
     await rowActions(page, "Junior Data Engineer").click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Edit", "Reopen"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["Edit", "Reopen", "Delete vacancy"]);
     await page.keyboard.press("Escape");
 
     await page.setViewportSize(PHONE);
     await page.goto(LIST);
     await expect(phoneRows(page).filter({ hasText: "Junior Data Engineer" })).toContainText("on its deadline");
     await rowActions(page, "Junior Data Engineer").click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Edit", "Reopen"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["Edit", "Reopen", "Delete vacancy"]);
     await page.keyboard.press("Escape");
 
     await page.setViewportSize(DESKTOP);
@@ -758,7 +766,7 @@ test.describe("US4 - a vacancy that closed on its deadline", () => {
     await expect(page.getByTestId("vacancy-status-line")).toContainText("Closed on its deadline, 15 Oct");
     await expect(page.getByTestId("vacancy-notice")).toContainText("This vacancy is closed");
     await page.getByRole("button", { name: "More actions" }).click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Reopen"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["Reopen", "Delete vacancy"]);
     await expect(page.getByRole("button", { name: "Edit vacancy" })).toBeVisible();
     await expectNoA11yViolations(page);
   });
@@ -903,10 +911,10 @@ test.describe("US6 - employer pauses and resumes a vacancy", () => {
     await mockVacancyList.ok(page, ALL());
     await page.goto(LIST);
     const expected: [string, string[]][] = [
-      ["Backend Intern (Python)", ["Edit", "Pause", "Close vacancy"]],
+      ["Backend Intern (Python)", ["Edit", "Pause", "Close vacancy", "Delete vacancy"]],
       ["Data Analyst Intern", ["Edit", "Publish", "Delete draft"]],
-      ["QA Engineer", ["Edit", "Resume", "Close vacancy"]],
-      ["Product Design Intern", ["Edit", "Reopen"]],
+      ["QA Engineer", ["Edit", "Resume", "Close vacancy", "Delete vacancy"]],
+      ["Product Design Intern", ["Edit", "Reopen", "Delete vacancy"]],
     ];
     for (const [title, items] of expected) {
       await rowActions(page, title).click();
@@ -1131,30 +1139,117 @@ test.describe("US8 - employer deletes a draft (D3)", () => {
     expect(sink).toEqual([{ version: 1 }]);
   });
 
-  test("published statuses have no Delete item", async ({ page }) => {
+  test("with applications there is no Delete item in any status, on the list and the page (012)", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
-    await mockVacancyList.ok(page, ALL());
+    const applied = (v: ReturnType<typeof open17>) => ({ ...v, applicants: 3, new_applicants: 1, has_applications: true });
+    const all = [applied(open17()), applied(draft18()), applied(paused19()), applied(closed20())];
+    await mockVacancyList.ok(page, all);
     await page.goto(LIST);
-    for (const title of ["Backend Intern (Python)", "QA Engineer", "Product Design Intern"]) {
+    for (const title of ["Backend Intern (Python)", "Data Analyst Intern", "QA Engineer", "Product Design Intern"]) {
       await rowActions(page, title).click();
       await expect(menuItems(page).filter({ hasText: "Delete" })).toHaveCount(0);
       await page.keyboard.press("Escape");
     }
+    await mockVacancyGet.ok(page, all[0]);
+    await page.goto("/company/vacancies/17");
+    await page.getByRole("button", { name: "More actions" }).click();
+    await expect(menuItems(page).filter({ hasText: "Delete" })).toHaveCount(0);
   });
 
-  test("not_a_draft: the dialog closes with a notice and the list refreshes (no Delete any more)", async ({ page }) => {
+  for (const status of ["open", "paused", "closed"] as const) {
+    test(`a ${status} vacancy without applications: Delete vacancy asks, then deletes (list and page)`, async ({ page }) => {
+      await page.setViewportSize(DESKTOP);
+      const sink: Sink = [];
+      const v = { ...open17(), status, version: 7, ...(status === "closed" ? { closed_at: "2026-10-22T10:00:00Z", closed_by: "employer" as const } : {}) };
+      await mockVacancyList.ok(page, [v]);
+      await mockVacancyDelete.ok(page, sink);
+      await page.goto(LIST);
+      await rowActions(page, v.title).click();
+      await menuItems(page).filter({ hasText: "Delete vacancy" }).click();
+      const dialog = page.getByTestId("delete-dialog");
+      await expect(dialog).toContainText("Delete this vacancy?");
+      await expect(dialog).toContainText("will be deleted for good and disappear for students. This vacancy has no applications, so nothing is lost. This can't be undone.");
+      await expect(sink).toHaveLength(0);
+      await dialog.getByRole("button", { name: "Keep vacancy" }).click();
+      expect(sink).toHaveLength(0);
+      await rowActions(page, v.title).click();
+      await menuItems(page).filter({ hasText: "Delete vacancy" }).click();
+      await mockVacancyList.ok(page, []);
+      await page.getByTestId("confirm-delete").click();
+      await expect(page.getByText("Vacancy deleted")).toBeVisible();
+      expect(sink).toEqual([{ version: 7 }]);
+
+      // the vacancy page deletes too and returns to the list
+      await mockVacancyGet.ok(page, v);
+      await page.goto(`/company/vacancies/${v.id}`);
+      await page.getByRole("button", { name: "More actions" }).click();
+      await menuItems(page).filter({ hasText: "Delete vacancy" }).click();
+      await page.getByTestId("confirm-delete").click();
+      await expect(page).toHaveURL(/\/company\/vacancies$/);
+      expect(sink).toHaveLength(2);
+    });
+  }
+
+  test("refused (has_applications) on an open vacancy: notice with Close vacancy, which opens the close dialog; the menu loses Delete", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await mockVacancyList.ok(page, ALL());
-    await mockVacancyDelete.notADraft(page, "open");
+    await mockVacancyDelete.hasApplications(page);
+    await page.goto(LIST);
+    await rowActions(page, "Backend Intern (Python)").click();
+    await menuItems(page).filter({ hasText: "Delete vacancy" }).click();
+    await mockVacancyList.ok(page, [{ ...open17(), applicants: 1, new_applicants: 1, has_applications: true }, draft18(), paused19(), closed20()]);
+    await page.getByTestId("confirm-delete").click();
+    const notice = page.getByTestId("vacancy-notice");
+    await expect(notice).toContainText("Delete didn't apply");
+    await expect(notice).toContainText("Students have applied to this vacancy. Close it instead.");
+    await expectNoA11yViolations(page);
+    await rowActions(page, "Backend Intern (Python)").click();
+    await expect(menuItems(page).filter({ hasText: "Delete" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await notice.getByRole("button", { name: "Close vacancy" }).click();
+    await expect(page.getByTestId("close-dialog")).toBeVisible();
+  });
+
+  test("refused (has_applications) on a closed vacancy: the notice has no Close vacancy button", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await mockVacancyGet.ok(page, closed20());
+    await mockVacancyDelete.hasApplications(page);
+    await page.goto("/company/vacancies/20");
+    await page.getByRole("button", { name: "More actions" }).click();
+    await menuItems(page).filter({ hasText: "Delete vacancy" }).click();
+    await page.getByTestId("confirm-delete").click();
+    const notice = page.getByTestId("vacancy-notice");
+    await expect(notice).toContainText("Delete didn't apply");
+    await expect(notice.getByRole("button", { name: "Close vacancy" })).toHaveCount(0);
+  });
+
+  test("refused (has_applications) on a draft-shaped list row: the same notice, the draft stays", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await mockVacancyList.ok(page, ALL());
+    await mockVacancyDelete.hasApplications(page);
     await page.goto(LIST);
     await rowActions(page, "Data Analyst Intern").click();
     await menuItems(page).filter({ hasText: "Delete draft" }).click();
-    await mockVacancyList.ok(page, [open17(), { ...draft18(), status: "open" }, paused19(), closed20()]);
     await page.getByTestId("confirm-delete").click();
     await expect(page.getByTestId("vacancy-notice")).toContainText("Delete didn't apply");
-    await rowActions(page, "Data Analyst Intern").click();
-    await expect(menuItems(page).filter({ hasText: "Delete" })).toHaveCount(0);
+    await expect(tableRows(page)).toHaveCount(4);
   });
+
+  for (const [name, size] of [["1440", DESKTOP], ["390", PHONE]] as const) {
+    test(`axe: the Delete vacancy dialog and the refusal notice at ${name}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await mockVacancyList.ok(page, ALL());
+      await mockVacancyDelete.hasApplications(page);
+      await page.goto(LIST);
+      await rowActions(page, "QA Engineer").click();
+      await menuItems(page).filter({ hasText: "Delete vacancy" }).click();
+      await expect(page.getByTestId("delete-dialog")).toBeVisible();
+      await expectNoA11yViolations(page);
+      await page.getByTestId("confirm-delete").click();
+      await expect(page.getByTestId("vacancy-notice")).toContainText("Delete didn't apply");
+      await expectNoA11yViolations(page);
+    });
+  }
 
   test("390 px: the delete dialog fits", async ({ page }) => {
     await page.setViewportSize(PHONE);

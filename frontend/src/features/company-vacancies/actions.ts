@@ -3,10 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { vacancyKey } from "./api";
-import { useRestoreFocus } from "./focus";
+import { useRestoreFocus } from "@/lib/focus";
 import { DEADLINE_ERROR, ROUTES, incompleteFields, isApiError } from "./form";
 import { useDeleteVacancy, useVacancyStatusAction } from "./hooks";
-import { DRAFT_FIELD_LABEL, STATUS_META, TOASTS, type VacancyAction, type VacancyItem, type VacancyNotice, type VacancyStatus } from "./model";
+import { DRAFT_FIELD_LABEL, STATUS_META, TOASTS, deletedTitle, type VacancyAction, type VacancyItem, type VacancyNotice, type VacancyStatus } from "./model";
 import type { VacancyDialogState } from "./views/parts";
 
 /*
@@ -54,8 +54,20 @@ export function useVacancyActions({ onDeleted }: { onDeleted?: () => void } = {}
         tone: "warning",
         title: `${what.label} didn't apply`,
         text: isStatus(current)
-          ? `“${v.title}” is ${STATUS_META[current].label} now, so it can't be ${what.done}.${action === "delete" ? " Only drafts can be deleted." : ""}`
+          ? `“${v.title}” is ${STATUS_META[current].label} now, so it can't be ${what.done}.`
           : `“${v.title}” can't be ${what.done} in its current status.`,
+      });
+      refetch(v.id);
+      return true;
+    }
+    if (isApiError(error, "has_applications")) {
+      // 012: someone applied after the page loaded; the vacancy stays, the menu loses Delete on the refetch
+      // the way out is Close, so it is offered unless the vacancy is closed already
+      setNotice({
+        tone: "warning",
+        title: "Delete didn't apply",
+        text: "Students have applied to this vacancy. Close it instead.",
+        ...(v.status !== "closed" ? { action: { label: "Close vacancy", onClick: () => open("close", v) } } : {}),
       });
       refetch(v.id);
       return true;
@@ -111,7 +123,7 @@ export function useVacancyActions({ onDeleted }: { onDeleted?: () => void } = {}
     setNotice(undefined);
     try {
       await deleteDraft.mutateAsync({ id: v.id, version: v.version });
-      toast.success(TOASTS.delete.title);
+      toast.success(deletedTitle(v));
       onDeleted?.();
       return true;
     } catch (error) {

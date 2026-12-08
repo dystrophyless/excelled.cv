@@ -27,6 +27,13 @@ import {
   OnboardingPrototype as CandidatesOnboardingPrototype, PROFILE_STATES as VISIBILITY_PROFILE_STATES, ProfilePrototype as VisibilityProfilePrototype,
   NOTICE_STATES, NoticePrototype, VACANCY_STATES as CANDIDATES_VACANCY_STATES, VacancyPrototype as CandidatesVacancyPrototype,
 } from "./011-candidate-matching";
+import {
+  APPLICATIONS_STATES, ApplicationsPrototype, CATALOGUE_STATES as APPLY_CATALOGUE_STATES, CataloguePrototype as ApplyCataloguePrototype, DETAILS_STATES as APPLY_DETAILS_STATES,
+  DetailsPrototype as ApplyDetailsPrototype, MATCHES_STATES as APPLY_MATCHES_STATES, MatchesPrototype as ApplyMatchesPrototype,
+} from "./012-applications";
+import {
+  APPLICANT_STATES, ApplicantPrototype, VACANCIES_STATES, VACANCY_STATES as APPLICANTS_VACANCY_STATES, VacanciesPrototype, VacancyPrototype as ApplicantsVacancyPrototype,
+} from "./012-applicants";
 import { ANALYSIS_STATES, AnalysisProfilePrototype, AnalysisPrototype, PROFILE_STATES as ANALYSIS_PROFILE_STATES, REFINE_STATES, RefinePrototype } from "./008-profile-analysis";
 
 /*
@@ -136,6 +143,19 @@ export const PROTOTYPES: PrototypeEntry[] = [
       profile: { title: "My profile: Visible to employers", states: VISIBILITY_PROFILE_STATES, Component: VisibilityProfilePrototype },
       notice: { title: "One-time notice for existing students (revision 1a)", states: NOTICE_STATES, Component: NoticePrototype },
       onboarding: { title: "Onboarding, last step: one line about visibility", states: CANDIDATES_ONBOARDING_STATES, Component: CandidatesOnboardingPrototype },
+    },
+  },
+  {
+    id: "012-applications",
+    title: "Applications",
+    screens: {
+      catalogue: { title: "Student: catalogue with the status tag in the card footer", states: APPLY_CATALOGUE_STATES, Component: ApplyCataloguePrototype },
+      matches: { title: "Student: Matches with the status tag", states: APPLY_MATCHES_STATES, Component: ApplyMatchesPrototype },
+      details: { title: "Student: opportunity details, Apply dialog and status", states: APPLY_DETAILS_STATES, Component: ApplyDetailsPrototype },
+      applications: { title: "Student: Applications (Tracker)", states: APPLICATIONS_STATES, Component: ApplicationsPrototype },
+      vacancy: { title: "Employer: vacancy page, Applicants above Candidates", states: APPLICANTS_VACANCY_STATES, Component: ApplicantsVacancyPrototype },
+      applicant: { title: "Employer: applicant (Detail), stage actions and interview dialog", states: APPLICANT_STATES, Component: ApplicantPrototype },
+      vacancies: { title: "Employer: vacancies list with Delete", states: VACANCIES_STATES, Component: VacanciesPrototype },
     },
   },
 ];

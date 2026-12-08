@@ -35,6 +35,8 @@ export type VacancyItem = {
   closedBy: ClosedBy | null;
   applicants: number;
   newApplicants: number;
+  /** 012: the vacancy has (had) at least one application, withdrawn ones included. Only a vacancy without any can be deleted. */
+  hasApplications: boolean;
   version: number;
   /** ISO date of the last change */
   updatedOn: string;
@@ -96,18 +98,27 @@ export const ACTION_META: Record<MenuAction, { label: string; icon: IconName; da
   resume: { label: "Resume", icon: "show" },
   close: { label: "Close vacancy", icon: "lock", danger: true },
   reopen: { label: "Reopen", icon: "retry" },
-  delete: { label: "Delete draft", icon: "delete", danger: true },
+  delete: { label: "Delete vacancy", icon: "delete", danger: true },
 };
 
-/** Only the actions valid for the status (data-model.md state machine), in menu order. */
-export function actionsFor(status: VacancyStatus): MenuAction[] {
+/**
+ * Only the actions valid for the status (data-model.md state machine), in menu order.
+ * 012: Delete is offered in every status, but only while the vacancy has never received an application.
+ */
+export function actionsFor(status: VacancyStatus, hasApplications = false): MenuAction[] {
+  const remove: MenuAction[] = hasApplications ? [] : ["delete"];
   switch (status) {
-    case "draft": return ["edit", "publish", "delete"];
-    case "open": return ["edit", "pause", "close"];
-    case "paused": return ["edit", "resume", "close"];
-    case "closed": return ["edit", "reopen"];
+    case "draft": return ["edit", "publish", ...remove];
+    case "open": return ["edit", "pause", "close", ...remove];
+    case "paused": return ["edit", "resume", "close", ...remove];
+    case "closed": return ["edit", "reopen", ...remove];
   }
 }
+
+/** The menu label of Delete: a draft is "Delete draft", anything published is "Delete vacancy". */
+export const deleteLabel = (v: Pick<VacancyItem, "status">) => (v.status === "draft" ? "Delete draft" : "Delete vacancy");
+/** The toast after a delete. */
+export const deletedTitle = (v: Pick<VacancyItem, "status">) => (v.status === "draft" ? "Draft deleted" : "Vacancy deleted");
 
 /** Actions that open a dialog first; the rest act immediately and confirm with a toast. */
 export const DIALOG_ACTIONS: VacancyAction[] = ["close", "reopen", "delete"];

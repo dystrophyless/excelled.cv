@@ -17,6 +17,8 @@ import { LandingPage } from "@/features/landing/LandingPage";
 import { MatchesPage } from "@/features/matches/MatchesPage";
 import { OpportunitiesPage } from "@/features/opportunities/OpportunitiesPage";
 import { OpportunityPage } from "@/features/opportunities/OpportunityPage";
+import { ApplicantPage } from "@/features/applicants/ApplicantPage";
+import { ApplicationsPage } from "@/features/applications/ApplicationsPage";
 import { ProfileAnalysisPage } from "@/features/profile-analysis/ProfileAnalysisPage";
 import { CompanyOnboardingPage } from "@/features/profiles/CompanyOnboardingPage";
 import { CompanyProfilePage } from "@/features/profiles/CompanyProfilePage";
@@ -37,12 +39,13 @@ import { PrototypeRoute } from "@/prototypes/prototype-route";
  *   - company-vacancies (002): /company/vacancies, /new, /:id, /:id/edit;
  *   - cv skills (007): /app/profile/skills; profile analysis (008): /app/profile/analysis;
  *   - profiles (003): /onboarding, /app/profile, /app/profile/edit, /company/onboarding, /company/profile;
- *   - matching (010): /app/matches;
+ *   - matching (010): /app/matches; applications (012): /app/applications (the student's tracker);
  *   - student opportunities (004): /app/opportunities and /app/opportunities/:id. The student's old demo paths /app, /app/vacancies,
- *     /app/applications, /app/saved redirect there, /app/vacancies/:id to /app/opportunities/:id (research R10); their
+ *     /app/saved redirect there, /app/vacancies/:id to /app/opportunities/:id (research R10); their
  *     reference templates live on under /styleguide/templates/<id>.
  *   - landing (005): / (a signed-in account is sent to its home); the old public demos /employers, /vacancies and
  *     /vacancies/:id redirect to /; their reference templates live on under /styleguide/templates/<id>.
+ *   - applicants (012): /company/vacancies/:id/applicants/:applicationId (the list is a section of /company/vacancies/:id);
  *   - recommended candidates (011): /company/vacancies/:id/candidates and /:profileId; the old demo /company/candidates/:id is gone (its
  *     reference template lives on under /styleguide/templates/candidate).
  * Still demos (reference templates): /app/settings, /company/settings.
@@ -88,8 +91,9 @@ export const router = createBrowserRouter([
   // Student
   { path: "/app/matches", element: <RequireRole role="student"><MatchesPage /></RequireRole> },
   { path: "/app/opportunities", element: <RequireRole role="student"><OpportunitiesPage /></RequireRole> },
+  { path: "/app/applications", element: <RequireRole role="student"><ApplicationsPage /></RequireRole> },
   { path: "/app/opportunities/:id", element: <RequireRole role="student"><OpportunityPage /></RequireRole> },
-  ...["/app", "/app/vacancies", "/app/applications", "/app/saved"].map((path) => ({ path, element: <ToOpportunities /> })),
+  ...["/app", "/app/vacancies", "/app/saved"].map((path) => ({ path, element: <ToOpportunities /> })),
   { path: "/app/vacancies/:id", element: <ToOpportunities withId /> },
   // S2: the View renders StudentLayout itself
   { path: "/app/profile", element: <RequireRole role="student"><StudentProfilePage /></RequireRole> },
@@ -111,6 +115,7 @@ export const router = createBrowserRouter([
   { path: "/company/vacancies/:id", element: <RequireRole role="employer"><VacancyPage /></RequireRole> },
   { path: "/company/vacancies/:id/edit", element: <RequireRole role="employer"><EditVacancyPage /></RequireRole> },
   // 011 S1: recommended candidates of an open vacancy; the View renders EmployerLayout itself
+  { path: "/company/vacancies/:id/applicants/:applicationId", element: <RequireRole role="employer"><ApplicantPage /></RequireRole> },
   { path: "/company/vacancies/:id/candidates", element: <RequireRole role="employer"><CandidatesPage /></RequireRole> },
   // 011 S2: one candidate for one vacancy; the View renders EmployerLayout itself
   { path: "/company/vacancies/:id/candidates/:profileId", element: <RequireRole role="employer"><CandidatePage /></RequireRole> },

@@ -8,7 +8,7 @@ import {
   SKILL_SUGGESTIONS, VACANCIES, byId, routesFor, countsOf, filterItems, missingFields, missingOf, withApplicants,
 } from "@/features/company-vacancies/mocks";
 import {
-  DIALOG_ACTIONS, DRAFT_FIELD_LABEL, TOASTS, toDraft,
+  DIALOG_ACTIONS, DRAFT_FIELD_LABEL, TOASTS, deletedTitle, toDraft,
   type DraftErrors, type StatusFilter, type VacancyAction, type VacancyDraft, type VacancyItem, type VacancyNotice,
 } from "@/features/company-vacancies/model";
 import type { VacancyDialogState } from "@/features/company-vacancies/views/parts";
@@ -76,7 +76,7 @@ function useLifecycle(initial: VacancyItem[], opts: { initialDialog?: VacancyDia
     setNotice(undefined);
     if (action === "delete") {
       setItems((all) => all.filter((x) => x.id !== v.id));
-      toast.success(TOASTS.delete.title);
+      toast.success(deletedTitle(v));
       opts.onDeleted?.();
       return;
     }

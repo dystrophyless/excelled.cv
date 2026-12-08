@@ -5,7 +5,7 @@ import { useCompanyProfile } from "@/features/profiles/hooks";
 import { ApiError } from "@/lib/api";
 import { EMPTY_SALARY, salaryMessage } from "@/lib/money";
 import { DEADLINE_ERROR, EMPTY_CATALOG, ROUTES, TITLE_ERROR, errorsFor, incompleteFields, isApiError, salaryRefusal, titleOk } from "./form";
-import { focusHeading } from "./focus";
+import { focusHeading } from "@/lib/focus";
 import { todayKz, useCatalog, useCreateVacancy, useSkillSuggestions } from "./hooks";
 import { TOASTS, type DraftErrors, type VacancyDraft } from "./model";
 import { VacancyWizardView, type WizardAlert, type WizardStep } from "./views/VacancyWizardView";

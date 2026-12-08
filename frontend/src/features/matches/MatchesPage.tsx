@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
+import { StatusTag } from "@/components/domain";
+import { studentStatus } from "@/features/applications/model";
 import { todayKz } from "@/features/company-vacancies/hooks";
 import { LIST_PATH, toOpportunityCatalog } from "@/features/opportunities/OpportunitiesPage";
 import { EMPTY_CATALOG } from "@/features/opportunities/model";
@@ -68,6 +70,10 @@ export function MatchesPage() {
       detailHref={(id) => `${LIST_PATH}/${id}?from=matches`}
       browseHref={LIST_PATH}
       skillsHref={SKILLS_PATH}
+      applied={(id) => {
+        const stage = rows?.find((r) => r.opportunity.id === id)?.opportunity.application?.stage;
+        return stage ? <StatusTag status={studentStatus(stage)} /> : undefined;
+      }}
     />
   );
 }

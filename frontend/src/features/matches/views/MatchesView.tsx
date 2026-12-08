@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { StudentLayout } from "@/app/layouts";
 import { Stack } from "@/components/layout";
@@ -30,6 +30,8 @@ export type MatchesViewProps = {
   detailHref: (id: string) => string;
   browseHref: string;
   skillsHref: string;
+  /** 012: the status tag of an opportunity the student applied to (shown in the pane footer beside "Open opportunity"), else nothing */
+  applied?: (opportunityId: string) => ReactNode;
 };
 
 /** Rows are named by their visible text; this says what the number is (screen readers only). */
@@ -148,7 +150,7 @@ function Split({ p }: { p: MatchesViewProps }) {
             footer={
               <div className={styles.footerStack}>
                 <WhyBlock item={item} className={styles.whyStrip} />
-                <div className={styles.footerRow}><Deadline item={item} /><Button size="sm" onClick={openDetails} data-testid="open-match">Open opportunity</Button></div>
+                <div className={styles.footerRow}><Deadline item={item} /><span className={styles.footerActions}>{p.applied?.(item.opportunity.id)}<Button size="sm" onClick={openDetails} data-testid="open-match">Open opportunity</Button></span></div>
               </div>
             }
           >
@@ -159,7 +161,7 @@ function Split({ p }: { p: MatchesViewProps }) {
 
       {narrow && (
         <Modal open={open} onClose={() => setOpen(false)} title={item.opportunity.title} size="lg"
-          footer={<Button onClick={openDetails} data-testid="open-match">Open opportunity</Button>}
+          footer={<>{p.applied?.(item.opportunity.id)}<Button onClick={openDetails} data-testid="open-match">Open opportunity</Button></>}
         >
           <Stack gap={16}>
             <PaneHeader item={item} />

@@ -20,10 +20,13 @@ export const APPLICATION_STATUS: Record<ApplicationStatus, { label: string; tone
   withdrawn: { label: "Withdrawn", tone: "neutral" },
 };
 
-/** The one way to show an application status. Rejections stay neutral ("Not selected") — never red. */
-export function StatusTag({ status }: { status: ApplicationStatus }) {
+/**
+ * The one way to show an application status. Rejections stay neutral ("Not selected") — never red.
+ * `label` replaces the wording for the other side of the table: the employer reads the first stage ("applied") as "New".
+ */
+export function StatusTag({ status, label }: { status: ApplicationStatus; label?: string }) {
   const s = APPLICATION_STATUS[status];
-  return <Tag tone={s.tone} data-testid="status-tag" data-status={status}>{s.label}</Tag>;
+  return <Tag tone={s.tone} data-testid="status-tag" data-status={status}>{label ?? s.label}</Tag>;
 }
 
 /* ── Facts ──────────────────────────────────────────────── */

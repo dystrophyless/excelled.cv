@@ -10,7 +10,7 @@ import type {
  */
 
 export const MOCK_TODAY = "2026-10-30";
-export const MOCK_COMPANY = "Kaspi.kz";
+export const MOCK_COMPANY = "Altyn Pay";
 
 /** GET /api/catalog → currencies: tenge first (the default). */
 export const CURRENCIES: CurrencyOption[] = [
@@ -61,7 +61,7 @@ const DESCRIPTION =
 
 const base = (v: Partial<VacancyItem> & Pick<VacancyItem, "id" | "title" | "status">): VacancyItem => ({
   type: null, field: null, city: null, format: null, description: null, duration: null, salary: null, applyBy: null,
-  requiredSkills: [], niceSkills: [], closedOn: null, closedBy: null, applicants: 0, newApplicants: 0, version: 1, updatedOn: "2026-10-28",
+  requiredSkills: [], niceSkills: [], closedOn: null, closedBy: null, applicants: 0, newApplicants: 0, hasApplications: false, version: 1, updatedOn: "2026-10-28",
   ...v,
 });
 
@@ -76,7 +76,7 @@ export const VACANCIES: VacancyItem[] = [
   }),
   base({
     id: "v2", title: "iOS Developer Intern", status: "open", type: "internship", field: "mobile", city: "almaty", format: "on_site",
-    description: "Build and polish screens of the Kaspi mobile app with a senior iOS engineer.", duration: "3 months", salary: { min: 180000, max: 180000, currency: "KZT" },
+    description: "Build and polish screens of the Altyn Pay mobile app with a senior iOS engineer.", duration: "3 months", salary: { min: 180000, max: 180000, currency: "KZT" },
     applyBy: "2026-11-20", requiredSkills: ["Swift", "Git"], niceSkills: ["Figma"], version: 2, updatedOn: "2026-10-26",
   }),
   base({
@@ -110,7 +110,7 @@ export const VACANCIES: VacancyItem[] = [
 export const withApplicants = (items: VacancyItem[]): VacancyItem[] =>
   items.map((v) => {
     const f = FUTURE_APPLICANTS[v.id];
-    return f ? { ...v, applicants: f[0], newApplicants: f[1] } : v;
+    return f ? { ...v, applicants: f[0], newApplicants: f[1], hasApplications: true } : v;
   });
 
 export const byId = (id: string) => VACANCIES.find((v) => v.id === id) as VacancyItem;

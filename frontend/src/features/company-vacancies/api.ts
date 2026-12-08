@@ -24,6 +24,8 @@ export type ApiVacancy = {
   closed_by: ClosedBy | null;
   applicants: number;
   new_applicants: number;
+  /** 012; older servers omit it, then any applicant means "has applications" */
+  has_applications?: boolean;
   version: number;
   created_at: string;
   updated_at: string;
@@ -81,6 +83,7 @@ export function toVacancyItem(v: ApiVacancy): VacancyItem {
     closedBy: v.closed_by,
     applicants: v.applicants,
     newApplicants: v.new_applicants,
+    hasApplications: v.has_applications ?? v.applicants > 0,
     version: v.version,
     updatedOn: kzDate(v.updated_at),
   };

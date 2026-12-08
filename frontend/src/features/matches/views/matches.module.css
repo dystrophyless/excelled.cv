@@ -291,6 +291,12 @@
   gap: var(--space-8) var(--space-10);
 }
 
+.footerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
 /* a hairline keeps the explanation apart from the action row below it */
 .whyStrip {
   padding: var(--space-8) var(--space-8) var(--space-12) 0;

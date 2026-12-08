@@ -183,7 +183,7 @@ function VacancyInner({ state }: { state: VacancyStateName }) {
     id: def.id, title: def.title, status: def.status, type: "internship", field: def.field, city: "almaty", format: "hybrid",
     description: VACANCY_PAGE_TEXT, duration: "3 months", salary: { min: 200000, max: 300000, currency: "KZT" }, applyBy: "2026-12-30",
     requiredSkills: def.required, niceSkills: def.nice, closedOn: def.status === "closed" ? "2026-12-02" : null, closedBy: def.closedBy,
-    applicants: 0, newApplicants: 0, version: 2, updatedOn: "2026-12-01",
+    applicants: 0, newApplicants: 0, hasApplications: false, version: 2, updatedOn: "2026-12-01",
   };
   const all = useMemo(() => rankedCandidates(def), [def]);
   const entryState: CandidatesEntryProps["state"] =

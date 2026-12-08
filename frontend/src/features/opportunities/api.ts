@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
 import type { Salary } from "@/lib/money";
 import { kzDate } from "@/features/company-vacancies/api";
+import type { Stage, VacancyState } from "@/features/applications/model";
 import {
   toSearchParams, type OpportunityCompanyDetail, type OpportunityDetail, type OpportunityItem, type OpportunityMatch, type OpportunityPage, type OpportunityQuery,
 } from "./model";
@@ -35,9 +36,15 @@ export type ApiOpportunity = {
   company: { name: string };
   /** Sent by the server to students; absent in older answers */
   match?: ApiMatch;
+  /** 012: the caller's live application (specs/012-applications/contracts/applications-api.md) */
+  application?: { id: number; stage: Stage; applied_at: string } | null;
 };
 
-export type ApiOpportunityDetail = Omit<ApiOpportunity, "company"> & { description: string; company: OpportunityCompanyDetail };
+export type ApiOpportunityDetail = Omit<ApiOpportunity, "company"> & {
+  description: string;
+  company: OpportunityCompanyDetail;
+  state?: VacancyState;
+};
 export type ApiOpportunityPage = { items: ApiOpportunity[]; total: number; page: number; page_size: number };
 
 const PATH = "/api/student/opportunities";
@@ -79,6 +86,7 @@ function common(o: Omit<ApiOpportunity, "company">): Omit<OpportunityItem, "comp
     requiredSkills: o.required_skills,
     niceSkills: o.nice_skills,
     ...(o.match ? { match: toOpportunityMatch(o.match) } : {}),
+    ...(o.application !== undefined ? { application: o.application && { id: String(o.application.id), stage: o.application.stage, appliedAt: o.application.applied_at } } : {}),
   };
 }
 
@@ -98,5 +106,5 @@ export async function listOpportunities(query: OpportunityQuery, signal?: AbortS
 
 export async function getOpportunity(id: string, signal?: AbortSignal): Promise<OpportunityDetail> {
   const o = await api<ApiOpportunityDetail>(`${PATH}/${id}`, { signal });
-  return { ...common(o), description: o.description, company: o.company };
+  return { ...common(o), description: o.description, company: o.company, ...(o.state ? { state: o.state } : {}) };
 }

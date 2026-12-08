@@ -1,0 +1,175 @@
+/* 012 — the student's Applications page and the Apply dialog. Tokens only. */
+
+/* ── CV row (Apply dialog, application details) ──────────── */
+
+.cvRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--color-line-subtle);
+  border-radius: var(--radius-control);
+}
+
+.cvRow > svg {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.cvMain {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.cvName {
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cvMeta {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+/* ── Application details dialog ──────────────────────────── */
+
+.detailBlock {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.detailText {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.detailMuted {
+  margin: 0;
+  font-size: var(--text-body);
+  color: var(--color-muted);
+}
+
+/* ── Rows ────────────────────────────────────────────────── */
+
+.rows {
+  display: grid;
+}
+
+.rowItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-8);
+  border-top: 1px solid var(--color-line-subtle);
+}
+
+.rowItem:first-child {
+  border-top: 0;
+}
+
+.rowItem > :nth-child(3),
+.rowItem > :nth-child(4) {
+  align-self: center;
+}
+
+.rowMain {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rowTitle {
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+.rowTitle a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.rowTitle a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+}
+
+.rowMeta {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+/* the next step is the most important line of a row: warning icon + body text (patterns.md §5) */
+.rowNext {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+}
+
+.rowNext svg {
+  flex: none;
+  margin-top: var(--space-2);
+  color: var(--color-warning);
+}
+
+.rowNext span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rowSub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.rowSub svg {
+  flex: none;
+}
+
+.rowNote {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.rowsEmpty {
+  padding: var(--space-24) var(--space-12);
+}
+
+@media (max-width: 639.98px) {
+  .rowItem {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-8) var(--space-12);
+  }
+
+  /* the status tag moves under the text; the menu stays at the top right */
+  .rowItem > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .rowItem > :nth-child(4) {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+  }
+}
