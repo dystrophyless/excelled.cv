@@ -3,10 +3,10 @@ import {
   ArrowLeft, ArrowRight, ArrowUpDown, BadgeCheck, Banknote, Bell, Bookmark, Briefcase, Building2, CalendarClock,
   CalendarDays, ChartNoAxesColumn, ChartNoAxesColumnIncreasing, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleMinus,
   CircleX, Clapperboard, Clock, CodeXml, Copy, Download, Ellipsis, ExternalLink, Eye, EyeOff, Factory, FileText,
-  FolderGit2, Globe, GraduationCap, Handshake, History, House, Inbox, Info, Landmark, Languages, LayoutDashboard, Link,
+  FolderGit2, Globe, GraduationCap, Handshake, Heart, History, House, Inbox, Info, Landmark, Languages, LayoutDashboard, Link,
   Lock, LogOut, Mail, MapPin, Megaphone, Menu, MessageSquare, Pencil, Phone, Plus, Presentation, Puzzle, RotateCcw,
   School, Search, Send, Settings, Shapes, ShoppingBag, SlidersHorizontal, Sparkles, SquareKanban, Stethoscope, Target,
-  Trash2, TriangleAlert, Upload, UserRound, Users, Wallet, X, type LucideIcon,
+  Trash2, TriangleAlert, Upload, UserRound, Users, Wallet, X, createLucideIcon, type LucideIcon,
 } from "lucide-react";
 
 /*
@@ -19,6 +19,12 @@ import {
  * Use a semantic `name` from ICONS so the same concept always gets the same glyph.
  * Pass `icon={SomeLucideIcon}` only when no name fits — then add it to ICONS.
  */
+
+/**
+ * A small open circle: the muted "related" evidence marker (013). It draws its own 1px line (non-scaling, so the size's strokeWidth does not
+ * thicken it) and radius 6.75 of 24: at 16px the ring is 9px across the line centres, 10px outside, with its edges on whole pixels.
+ */
+const Ring = createLucideIcon("ring", [["circle", { cx: "12", cy: "12", r: "6.75", strokeWidth: "1", vectorEffect: "non-scaling-stroke", key: "ring" }]]);
 
 export const ICONS = {
   // ── Interface ────────────────────────────────────────
@@ -53,6 +59,8 @@ export const ICONS = {
   error: CircleAlert,
   warning: TriangleAlert,
   rejected: CircleX,
+  picked: Heart,               // "You picked" evidence marker and favourites; muted (013)
+  related: Ring,               // "Related" evidence marker, a muted open ring (013)
   verified: BadgeCheck,
   // ── Navigation ───────────────────────────────────────
   home: House,

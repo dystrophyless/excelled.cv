@@ -109,6 +109,7 @@ search, filters, sort or paging; Browse stays the place to look through everythi
   (size lg, titled with the role; the graphite "Open opportunity" on the tray footer). Resizing past 1024 closes the
   dialog and returns focus to its row.
 - No helper lines, captions or AI labels; what the percent means is one step away (details).
+- ≤ 3 short items, each complete: an equal tray row (Detail own-profile AI result), not a split.
 
 ### Detail — `/styleguide/templates/detail`
 States: `default` `applied` `loading` `not-found`

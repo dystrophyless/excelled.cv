@@ -206,6 +206,21 @@ An AI answer is turned into things to do, never shown as a report to read, and n
 - **Entries elsewhere are tiny.** On another page: a secondary header button (desktop) or a text link under the title
   (phone), plus at most a "Profile changed" tag. Never a block in a sticky aside.
 
+### Evidence and directions (013 Career recommendations)
+
+- **Three evidence markers, always in this order: picked, done, related.** `You picked` = `picked` icon (heart, muted); `done`
+  = `check` in success; `related` = `related` icon (an open ring, muted, `strokeWidth` 2.25). Markers are `aria-hidden`; the
+  lead-in is sr-only text ("You picked: ", "Done: ", "Related: ") before the visible label, and the quote is the student's own.
+- **"Worth exploring"**: a muted eyebrow above the name of a direction that has no done item (nothing it rests on was
+  built). Directions with a done item have no eyebrow and no reserved empty line, so names of trays do not align when only
+  one tray has it (owner decision). Its why says what the work is, never that the student is suited to it.
+- **Stale why**: a why is hidden together with its stale evidence; nothing replaces it and nothing is padded.
+- **Aligned tray row**: equal `Tray stretch` trays in one row line up their cards and footers with a grid subgrid: the tray is
+  `display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; height: auto`, and it resets the kit tray's
+  `container-type` to `normal` (a size container switches subgrid off), so nothing inside may use container queries.
+  The parent row defines two rows (card, footer). Used by the three direction trays and the own-profile AI result.
+- **Status tray**: one row that names what is old, with the single send button; it stays in every state.
+
 ## 18. A ranked set made for the user (approved, 010)
 
 - A set the system picked (matches, recommendations) is its own page, never a tab or a block that repeats the catalogue
