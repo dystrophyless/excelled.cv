@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.13.0-2f6bff)
+![Version](https://img.shields.io/badge/version-0.13.1-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.13.1** | Fix release: career recommendations enforce the response shape at the provider, preventing malformed JSON failures |
 | **0.13.0** | Career recommendations: students choose up to three kinds of work or “Not sure yet” and get up to three evidence-backed career directions with matching open opportunities |
 | **0.12.0** | Applications: students apply with a CV and track status; employers review applicants, change stages and send status emails |
 | **0.11.0** | Recommended candidates: employers see visible students matching an open vacancy at 25% or more, ranked by match percent; 20 per page with the top three on the vacancy page. Candidate profiles include the vacancy match split, contacts and CV download; students control employer visibility |
