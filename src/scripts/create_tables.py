@@ -15,6 +15,7 @@ from src.auth.models import (
     Session,
     SignInThrottle,
 )
+from src.career import models as career_models  # noqa: F401
 from src.cv import models as cv_models  # noqa: F401
 from src.database import Base, async_engine
 from src.matching.models import EVIDENCE_CHECK, EVIDENCE_CHECK_NAME

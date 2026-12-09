@@ -1,6 +1,6 @@
 # Novio — information architecture
 
-Status: **approved** · 2026-10-30 · amended 2026-11-24 (004: student section "Opportunities"; 005: one public landing). Page archetypes (right column) are defined in `templates/`.
+Status: **approved** · 2026-10-30 · amended 2026-12-09 (004: student section "Opportunities"; 005: one public landing; 013: Career). Page archetypes (right column) are defined in `templates/`.
 
 ## Roles
 
@@ -28,16 +28,17 @@ One account has one role, chosen at sign-up. Employers belong to a company (seve
 ### Student (`/app/…` after sign-in)
 | Route | Page | Archetype |
 |---|---|---|
-| `/onboarding` | University → skills → preferences (skippable steps; no CV step, the CV is added on `/app/profile`) | Wizard |
+| `/onboarding` | University → skills → preferences (skippable steps; no CV step, the CV is added on `/app/profile`); accepts `?next=/app/career` to return to Career after profile creation | Wizard |
 | `/app/matches` | 010: the student's ten best matches, ranked index + reading pane; `?selected=` keeps the row; nav "Matches" before "Opportunities"; details opened from here show "← Matches" | Split view |
 | `/app/opportunities` | Active internships, vacancies and research: search, type, Format / City / Field filters, Newest / Closing soon, 10 per page | Browse |
+| `/app/career` | Career recommendations: answer what kind of work you would enjoy; see up to three evidence-backed directions and matching openings; `?answers=edit` opens S3 Change answers | Detail (own profile) |
 | `/app/opportunities/:id` | Everything the employer published + company; Back keeps the list's search. Later: "your match" + Apply + Save | Detail |
 | `/app` | Home (hidden until real; redirects to `/app/opportunities`) | Dashboard |
 | `/app/applications` | My applications by status (hidden until real; redirects to Opportunities) | Tracker |
 | `/app/saved` | Saved opportunities (hidden until real; redirects to Opportunities) | Browse |
 | `/app/profile` | My profile as employers see it + “Visible to employers” block (hide / show), one-time notice for students from before 011, and owner-only CV block (upload, replace, download, remove); employers cannot see the CV except through a matching vacancy while visible | Detail |
-| `/app/profile/edit` | Edit profile: about, education, projects, experience, languages (the CV is managed on `/app/profile`, skills on `/app/profile/skills`; neither is edited here); accepts `?back=` only for `/app/profile/analysis` | Form |
-| `/app/profile/skills` | Skills: analyse the stored PDF CV, review and save suggestions, add and remove skills by hand; accepts `?back=` only for `/app/profile/analysis` and `?add=` to seed a skill | Detail (own profile) |
+| `/app/profile/edit` | Edit profile: about, education, projects, experience, languages (the CV is managed on `/app/profile`, skills on `/app/profile/skills`; neither is edited here); accepts `?back=` for `/app/profile/analysis` and `/app/career` | Form |
+| `/app/profile/skills` | Skills: analyse the stored PDF CV, review and save suggestions, add and remove skills by hand; accepts `?back=` for `/app/profile/analysis` and `/app/career`, and `?add=` to seed a skill | Detail (own profile) |
 | `/app/profile/analysis` | Profile analysis: AI feedback by field, "Start here" + next steps with deep links, what already works; started and updated by the student; reached from the "Profile analysis" header button on My profile (text link under the title on phones); guarded by the student profile; first entry uses `?start=1` with router state; the page uses `?step=&made=` for round trips | Detail (own profile), one column |
 | `/app/settings` | Account (sign-in email read-only, password), notifications, privacy, delete account | Settings |
 
@@ -82,7 +83,7 @@ Every vacancy has one status. HR changes it from the vacancy's "⋯" menu (in `/
 
 - **Signed-in app shell:** top header (logo · primary nav · search (student) · notifications · profile menu).
   Desktop ≥ 1024px: nav items inline in the header. Below: header shows logo + menu button → sheet with the nav.
-- **Student primary nav:** Matches · Opportunities · Saved · Applications (last). The demo notification bell is hidden for students. Profile, Settings, Log out live in the profile menu (affect profile-menu, with profile-setup progress).
+- **Student primary nav:** Matches · Opportunities · Career · Applications. The demo notification bell is hidden for students. Profile, Settings, Log out live in the profile menu (affect profile-menu, with profile-setup progress).
 - **Employer primary nav:** Home · Vacancies. Company profile, Settings, Log out in the profile menu.
   Applicants are reached through a vacancy (no cross-vacancy Candidates section in MVP).
 - **Public header:** logo · Log in · Create account (primary).

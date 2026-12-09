@@ -16,6 +16,7 @@ import { OpportunityDetailsView, type OpportunityDetailsState } from "./views/Op
 /*
  * S2 — one opportunity. A non-numeric id is "unavailable" without a request (R9); a 404 is an answer, not an error.
  * Back returns to the list as the student left it: the card link carries the list's query in router state, else the plain list.
+ * Opened from a Career direction (`?from=career&direction=<id>`) it goes back to "← Career" with that direction and this posting.
  * Opened from Matches (`?from=matches`) it goes back to "← Matches" with the row selected (`/app/matches?selected=<id>`).
  */
 
@@ -32,6 +33,9 @@ export function OpportunityPage() {
   const location = useLocation();
   const [params] = useSearchParams();
   const fromMatches = params.get("from") === "matches";
+  // opened from a Career direction (`?from=career&direction=<id>`): Back returns to that direction with this posting's row focused (013)
+  const direction = params.get("direction");
+  const fromCareer = params.get("from") === "career" && direction !== null && /^[a-z0-9-]{1,80}$/.test(direction);
   const focusHeading = Boolean((location.state as { focusHeading?: boolean } | null)?.focusHeading);
   const validId = /^\d{1,18}$/.test(id);
   const catalogQuery = useProfileCatalog();
@@ -78,9 +82,9 @@ export function OpportunityPage() {
       opportunity={data}
       catalog={catalog}
       today={today}
-      backTo={fromMatches ? `${MATCHES_PATH}?selected=${id}` : backPath(location.state)}
+      backTo={fromMatches ? `${MATCHES_PATH}?selected=${id}` : fromCareer ? `/app/career?direction=${direction}&posting=${id}` : backPath(location.state)}
       skillsHref={SKILLS_PATH}
-      backLabel={fromMatches ? "Matches" : undefined}
+      backLabel={fromMatches ? "Matches" : fromCareer ? "Career" : undefined}
       focusHeading={focusHeading}
       onCopyLink={copyLink}
       onRetry={retry}

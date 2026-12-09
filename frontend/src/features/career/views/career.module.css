@@ -1,0 +1,398 @@
+/* Career v2 (013): the equal tray row, the evidence markers, the openings footer. Tokens only. */
+
+/* ── The answer: three equal trays ─────────────────────── */
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-16);
+}
+
+@media (min-width: 1024px) {
+  .row[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .row[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .row[data-count="1"] {
+    max-width: var(--width-content);
+  }
+
+  /* One answer = one tray: the white cards and the grey openings footers line up across the row, whatever their length */
+  .row > .dirTray[data-stretch] {
+    container-type: normal; /* the kit tray's size container would switch subgrid off; nothing in a direction uses it */
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    height: auto;
+  }
+}
+
+.narrow {
+  max-width: var(--width-content);
+}
+
+.direction {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+.identity {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.eyebrow {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted-strong);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--text-h2);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted-strong);
+  overflow-wrap: anywhere;
+}
+
+.why {
+  margin: 0;
+  font-size: var(--text-reading);
+  line-height: var(--leading-reading);
+  color: var(--color-ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* ── Evidence: three markers ───────────────────────────── */
+
+.evidence {
+  display: grid;
+  gap: var(--space-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ev {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--icon-md);
+  height: var(--leading-sm);
+  color: var(--color-muted);
+}
+
+.ev[data-kind="done"] .mark {
+  color: var(--color-success);
+}
+
+.evText {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.evText[data-inline] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-6);
+}
+
+.evLead {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.evQuote {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* ── Openings: the grey tray footer, a section of its own ─ */
+
+.openings {
+  align-self: flex-start;
+  display: grid;
+  gap: var(--space-6);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-4);
+  font-size: var(--text-body);
+  color: var(--color-text);
+}
+
+.openHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+.openHead svg {
+  color: var(--color-muted-strong);
+}
+
+.openList {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 calc(var(--space-8) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.opening {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-control);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.opening:hover {
+  background: var(--color-surface);
+}
+
+.opening:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+}
+
+.openingMain {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.openingTitle {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.openingMeta {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--color-muted-strong);
+  overflow-wrap: anywhere;
+}
+
+.score {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.percent {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.percent[data-tier="high"] {
+  font-weight: var(--weight-semibold);
+  color: var(--color-ink);
+}
+
+.percent[data-tier="mid"] {
+  color: var(--color-text);
+}
+
+.none {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted-strong);
+}
+
+.seeAll {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+
+.glue {
+  white-space: nowrap;
+}
+
+.arrow {
+  display: inline-block;
+  margin-left: var(--space-4);
+  vertical-align: -2px;
+}
+
+/* ── Status tray, nudge, small pieces ──────────────────── */
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+}
+
+.statusLine svg {
+  flex: none;
+  color: var(--color-muted-strong);
+}
+
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.statusBody {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.statusTitle {
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+}
+
+.nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12) var(--space-16);
+}
+
+.nudgeText {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-ink);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+@media (max-width: 1023.98px) {
+  .buttons > * {
+    flex: 1 1 auto;
+  }
+}
+
+/* ── Ask ────────────────────────────────────────────────── */
+
+.notSure {
+  grid-column: 1 / -1;
+}
+
+.footLine {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}
+
+.footAlert {
+  flex: 1;
+  min-width: 0;
+}
+
+.stickyCount {
+  font-size: var(--text-sm);
+  color: var(--color-muted-strong);
+}
+
+.runText {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted-strong);
+}
+
+.runBody {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.stickyStack {
+  display: grid;
+  flex: 1;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.stickyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.disabledLink {
+  color: var(--color-muted);
+}
+
+/* dev only: the persona bar of the prototype */
+.personaBar {
+  position: fixed;
+  bottom: var(--space-64);
+  left: var(--space-16);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: calc(100vw - var(--space-32));
+  padding: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+}

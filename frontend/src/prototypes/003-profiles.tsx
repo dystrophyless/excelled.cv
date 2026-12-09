@@ -154,11 +154,17 @@ const STUDENT_START: Record<StudentOnboardingState, WizardStart<StudentValues, S
 
 export function StudentOnboardingInner({ state }: { state: StudentOnboardingState }) {
   const navigate = useNavigate();
+  // 013: a student who came from Career to save an interest returns there (`?return=`) once the profile is created, or leaves through
+  // the logo (`?cancel=`) without creating it. Only paths of the 013 prototype are accepted.
+  const [params] = useSearchParams();
+  const career = (v: string | null) => (v && (v.startsWith("/prototypes/013-career-recommendations/") || v.startsWith("/prototypes/013-career-v2/")) ? v : null);
+  const returnTo = career(params.get("return"));
+  const cancelTo = career(params.get("cancel"));
   const w = useWizard<StudentValues, StudentField>({
     steps: STUDENT_STEPS,
     start: STUDENT_START[state],
     validate: (v) => validateStudent(v) as Partial<Record<StudentField, string>>,
-    onSaved: () => { toast.success(PROFILE_TOASTS.studentCreated); navigate(ROUTES.profile); },
+    onSaved: () => { toast.success(PROFILE_TOASTS.studentCreated); navigate(returnTo ?? ROUTES.profile); },
   });
   return (
     <StudentOnboardingView
@@ -169,7 +175,7 @@ export function StudentOnboardingInner({ state }: { state: StudentOnboardingStat
       saveError={w.saveError}
       saving={w.saving}
       catalog={CATALOG}
-      home="/app"
+      home={cancelTo ?? "/app"}
       onChange={w.onChange}
       onBack={w.onBack}
       onContinue={w.onContinue}

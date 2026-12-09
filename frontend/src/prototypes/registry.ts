@@ -35,6 +35,7 @@ import {
   APPLICANT_STATES, ApplicantPrototype, VACANCIES_STATES, VACANCY_STATES as APPLICANTS_VACANCY_STATES, VacanciesPrototype, VacancyPrototype as ApplicantsVacancyPrototype,
 } from "./012-applicants";
 import { ANALYSIS_STATES, AnalysisProfilePrototype, AnalysisPrototype, PROFILE_STATES as ANALYSIS_PROFILE_STATES, REFINE_STATES, RefinePrototype } from "./008-profile-analysis";
+import { CAREER_DETAILS_STATES as CAREER_V2_DETAILS_STATES, CAREER_STATES as CAREER_V2_STATES, CareerV2DetailsPrototype, CareerV2Prototype } from "./013-career-v2";
 
 /*
  * Feature prototypes, added by the ui-designer during /speckit-design.
@@ -156,6 +157,14 @@ export const PROTOTYPES: PrototypeEntry[] = [
       vacancy: { title: "Employer: vacancy page, Applicants above Candidates", states: APPLICANTS_VACANCY_STATES, Component: ApplicantsVacancyPrototype },
       applicant: { title: "Employer: applicant (Detail), stage actions and interview dialog", states: APPLICANT_STATES, Component: ApplicantPrototype },
       vacancies: { title: "Employer: vacancies list with Delete", states: VACANCIES_STATES, Component: VacanciesPrototype },
+    },
+  },
+  {
+    id: "013-career-v2",
+    title: "Career recommendations, version 2 (one question, one answer)",
+    screens: {
+      career: { title: "Career: the question, the three directions, change answers", states: CAREER_V2_STATES, Component: CareerV2Prototype },
+      details: { title: "Opportunity details opened from Career (← Career)", states: CAREER_V2_DETAILS_STATES, Component: CareerV2DetailsPrototype },
     },
   },
 ];

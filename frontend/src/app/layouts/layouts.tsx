@@ -14,10 +14,11 @@ import styles from "./layouts.module.css";
  */
 
 // 004: Home and Saved stay hidden until their features are real (the templates keep them as references)
-// 010: Matches comes first; 012: Applications comes last
+// 010: Matches comes first; 013: Career follows Opportunities; 012: Applications comes last
 export const STUDENT_NAV: NavItem[] = [
   { to: "/app/matches", label: "Matches", icon: "match" },
   { to: "/app/opportunities", label: "Opportunities", icon: "vacancy" },
+  { to: "/app/career", label: "Career", icon: "analytics" },
   { to: "/app/applications", label: "Applications", icon: "application" },
 ];
 
@@ -26,6 +27,19 @@ export function studentNavFor(pathname: string, search: string): NavItem[] {
   // 012 prototype: the Applications screen keeps "Applications" current (its real route is /app/applications)
   if (pathname.startsWith("/prototypes/012-applications/applications")) {
     return STUDENT_NAV.map((item) => (item.to === "/app/applications" ? { ...item, also: [pathname] } : item));
+  }
+  // 013 prototype: the same "Career" item, pointing at the prototype's own page
+  if (pathname.startsWith("/prototypes/013-career-v2")) {
+    return STUDENT_NAV.map((item) => (item.to === "/app/career" ? { ...item, to: "/prototypes/013-career-v2/career", also: [pathname] } : item));
+  }
+  // 013: a posting opened from a Career direction keeps "Career" current
+  if (pathname.startsWith("/app/opportunities/") && new URLSearchParams(search).get("from") === "career") {
+    return [
+      STUDENT_NAV[0],
+      { ...STUDENT_NAV[1], end: true },
+      { ...STUDENT_NAV[2], also: [pathname] },
+      ...STUDENT_NAV.slice(3),
+    ];
   }
   if (!pathname.startsWith("/app/opportunities/") || new URLSearchParams(search).get("from") !== "matches") return STUDENT_NAV;
   return [

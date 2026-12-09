@@ -1,0 +1,1188 @@
+{
+  "version": 2,
+  "generic_skills": [
+    "Git",
+    "GitHub",
+    "SQL",
+    "English",
+    "Russian",
+    "Kazakh",
+    "Excel",
+    "Microsoft Office",
+    "Jira",
+    "  Linux",
+    "Docker",
+    "HTML",
+    "CSS",
+    "JavaScript",
+    "TypeScript",
+    "REST API",
+    "OOP",
+    "Algorithms",
+    "Communication",
+    "Teamwork"
+  ],
+  "directions": [
+    {
+      "id": "backend-python",
+      "name": "Backend developer · Python",
+      "family": "IT",
+      "summary": "Build server logic and APIs in Python",
+      "field": "backend",
+      "markers": [
+        {
+          "name": "Python",
+          "aliases": []
+        },
+        {
+          "name": "Django",
+          "aliases": []
+        },
+        {
+          "name": "FastAPI",
+          "aliases": []
+        },
+        {
+          "name": "Flask",
+          "aliases": []
+        }
+      ],
+      "group": "backend",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Python",
+        "Django",
+        "FastAPI",
+        "PostgreSQL",
+        "REST API",
+        "Docker",
+        "Git",
+        "Linux"
+      ]
+    },
+    {
+      "id": "backend-java",
+      "name": "Backend developer · Java",
+      "family": "IT",
+      "summary": "Build server applications in Java for banks, telecom and large companies",
+      "field": "backend",
+      "markers": [
+        {
+          "name": "Java",
+          "aliases": []
+        },
+        {
+          "name": "Spring",
+          "aliases": []
+        },
+        {
+          "name": "Spring Boot",
+          "aliases": []
+        }
+      ],
+      "group": "backend",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Java",
+        "Spring Boot",
+        "PostgreSQL",
+        "REST API",
+        "Maven",
+        "Docker",
+        "Git"
+      ]
+    },
+    {
+      "id": "backend-php",
+      "name": "Backend developer · PHP",
+      "family": "IT",
+      "summary": "Build web back ends and online shops in PHP",
+      "field": "backend",
+      "markers": [
+        {
+          "name": "PHP",
+          "aliases": []
+        },
+        {
+          "name": "Laravel",
+          "aliases": []
+        },
+        {
+          "name": "Symfony",
+          "aliases": []
+        },
+        {
+          "name": "Yii",
+          "aliases": []
+        }
+      ],
+      "group": "backend",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "PHP",
+        "Laravel",
+        "MySQL",
+        "REST API",
+        "Composer",
+        "Git"
+      ]
+    },
+    {
+      "id": "backend-node",
+      "name": "Backend developer · Node.js",
+      "family": "IT",
+      "summary": "Build APIs and real-time services in JavaScript",
+      "field": "backend",
+      "markers": [
+        {
+          "name": "Node.js",
+          "aliases": [
+            "NodeJS",
+            "Node"
+          ]
+        },
+        {
+          "name": "Express",
+          "aliases": []
+        },
+        {
+          "name": "NestJS",
+          "aliases": []
+        }
+      ],
+      "group": "backend",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Node.js",
+        "Express",
+        "NestJS",
+        "TypeScript",
+        "PostgreSQL",
+        "MongoDB",
+        "REST API"
+      ]
+    },
+    {
+      "id": "backend-dotnet",
+      "name": "Backend developer · .NET",
+      "family": "IT",
+      "summary": "Build business systems in C# and .NET",
+      "field": "backend",
+      "markers": [
+        {
+          "name": "C#",
+          "aliases": []
+        },
+        {
+          "name": ".NET",
+          "aliases": []
+        },
+        {
+          "name": "ASP.NET",
+          "aliases": [
+            "ASP.NET Core"
+          ]
+        }
+      ],
+      "group": "backend",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "C#",
+        "ASP.NET Core",
+        "Entity Framework",
+        "MS SQL Server",
+        "REST API",
+        "Git"
+      ]
+    },
+    {
+      "id": "backend-go",
+      "name": "Backend developer · Go",
+      "family": "IT",
+      "summary": "Build fast network services and microservices in Go",
+      "field": "backend",
+      "markers": [
+        {
+          "name": "Go",
+          "aliases": [
+            "Golang"
+          ]
+        }
+      ],
+      "group": "backend",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Go",
+        "PostgreSQL",
+        "gRPC",
+        "REST API",
+        "Docker",
+        "Git"
+      ]
+    },
+    {
+      "id": "frontend-react",
+      "name": "Frontend developer · React",
+      "family": "IT",
+      "summary": "Build web interfaces with React",
+      "field": "frontend",
+      "markers": [
+        {
+          "name": "React",
+          "aliases": [
+            "React.js",
+            "ReactJS"
+          ]
+        },
+        {
+          "name": "Next.js",
+          "aliases": []
+        },
+        {
+          "name": "Redux",
+          "aliases": []
+        }
+      ],
+      "group": "frontend",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "React",
+        "TypeScript",
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "Redux",
+        "REST API"
+      ]
+    },
+    {
+      "id": "frontend-vue",
+      "name": "Frontend developer · Vue",
+      "family": "IT",
+      "summary": "Build web interfaces with Vue",
+      "field": "frontend",
+      "markers": [
+        {
+          "name": "Vue",
+          "aliases": [
+            "Vue.js",
+            "Vue 3",
+            "VueJS"
+          ]
+        },
+        {
+          "name": "Nuxt",
+          "aliases": []
+        },
+        {
+          "name": "Pinia",
+          "aliases": []
+        }
+      ],
+      "group": "frontend",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Vue",
+        "TypeScript",
+        "JavaScript",
+        "HTML",
+        "CSS",
+        "Pinia",
+        "REST API"
+      ]
+    },
+    {
+      "id": "mobile-flutter",
+      "name": "Mobile developer · Flutter",
+      "family": "IT",
+      "summary": "Build one app for iPhone and Android with Flutter",
+      "field": "mobile",
+      "markers": [
+        {
+          "name": "Flutter",
+          "aliases": []
+        },
+        {
+          "name": "Dart",
+          "aliases": []
+        }
+      ],
+      "group": "mobile",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Flutter",
+        "Dart",
+        "REST API",
+        "Firebase",
+        "Git"
+      ]
+    },
+    {
+      "id": "mobile-android",
+      "name": "Mobile developer · Android",
+      "family": "IT",
+      "summary": "Build native Android apps",
+      "field": "mobile",
+      "markers": [
+        {
+          "name": "Kotlin",
+          "aliases": []
+        },
+        {
+          "name": "Android",
+          "aliases": [
+            "Android SDK"
+          ]
+        },
+        {
+          "name": "Jetpack Compose",
+          "aliases": []
+        }
+      ],
+      "group": "mobile",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Kotlin",
+        "Android SDK",
+        "Jetpack Compose",
+        "REST API",
+        "Git"
+      ]
+    },
+    {
+      "id": "mobile-ios",
+      "name": "Mobile developer · iOS",
+      "family": "IT",
+      "summary": "Build native iPhone apps",
+      "field": "mobile",
+      "markers": [
+        {
+          "name": "Swift",
+          "aliases": []
+        },
+        {
+          "name": "SwiftUI",
+          "aliases": []
+        },
+        {
+          "name": "iOS",
+          "aliases": []
+        },
+        {
+          "name": "UIKit",
+          "aliases": []
+        }
+      ],
+      "group": "mobile",
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Swift",
+        "SwiftUI",
+        "UIKit",
+        "REST API",
+        "Xcode",
+        "Git"
+      ]
+    },
+    {
+      "id": "data-analyst",
+      "name": "Data analyst",
+      "family": "IT",
+      "summary": "Turn data into reports and dashboards that answer business questions",
+      "field": "data_analytics",
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "SQL",
+        "Excel",
+        "Python",
+        "Power BI",
+        "Tableau",
+        "Statistics"
+      ]
+    },
+    {
+      "id": "data-scientist",
+      "name": "Data scientist / ML engineer",
+      "family": "IT",
+      "summary": "Build models that predict, classify and recommend",
+      "field": "data_science",
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Python",
+        "Pandas",
+        "NumPy",
+        "scikit-learn",
+        "Statistics",
+        "Machine Learning",
+        "PyTorch"
+      ]
+    },
+    {
+      "id": "data-engineer",
+      "name": "Data engineer",
+      "family": "IT",
+      "summary": "Build pipelines that collect, clean and store data",
+      "field": "data_engineering",
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Python",
+        "SQL",
+        "Airflow",
+        "Spark",
+        "ETL",
+        "PostgreSQL",
+        "Docker"
+      ]
+    },
+    {
+      "id": "qa-manual",
+      "name": "QA engineer · manual",
+      "family": "IT",
+      "summary": "Test software by hand and report bugs before users find them",
+      "field": "qa",
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": true,
+      "junior_skills": [
+        "Manual Testing",
+        "Test Cases",
+        "Bug Reports",
+        "Postman",
+        "SQL",
+        "Jira"
+      ]
+    },
+    {
+      "id": "qa-automation",
+      "name": "QA engineer · automation",
+      "family": "IT",
+      "summary": "Write automated tests that check software on every change",
+      "field": "qa",
+      "markers": [
+        {
+          "name": "Selenium",
+          "aliases": []
+        },
+        {
+          "name": "Playwright",
+          "aliases": []
+        },
+        {
+          "name": "Cypress",
+          "aliases": []
+        },
+        {
+          "name": "Appium",
+          "aliases": []
+        },
+        {
+          "name": "Pytest",
+          "aliases": []
+        },
+        {
+          "name": "JUnit",
+          "aliases": []
+        },
+        {
+          "name": "TestNG",
+          "aliases": []
+        }
+      ],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Python",
+        "Java",
+        "Selenium",
+        "Playwright",
+        "Pytest",
+        "Postman",
+        "CI/CD"
+      ]
+    },
+    {
+      "id": "devops",
+      "name": "DevOps engineer",
+      "family": "IT",
+      "summary": "Keep apps running: servers, cloud, releases, monitoring",
+      "field": "devops",
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Linux",
+        "Docker",
+        "Kubernetes",
+        "CI/CD",
+        "Bash",
+        "AWS",
+        "Terraform",
+        "Nginx"
+      ]
+    },
+    {
+      "id": "security-analyst",
+      "name": "Security analyst",
+      "family": "IT",
+      "summary": "Find and stop attacks; protect systems and data",
+      "field": "security",
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Networking",
+        "Linux",
+        "Wireshark",
+        "SIEM",
+        "OWASP",
+        "Python"
+      ]
+    },
+    {
+      "id": "ui-ux-designer",
+      "name": "UI/UX designer",
+      "family": "IT",
+      "summary": "Design screens and flows that are clear and easy to use",
+      "field": "design",
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Figma",
+        "Prototyping",
+        "User Research",
+        "Wireframing",
+        "Design Systems"
+      ]
+    },
+    {
+      "id": "product-manager",
+      "name": "Product manager",
+      "family": "IT",
+      "summary": "Decide what to build and why, with users and the team",
+      "field": "product",
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Product Discovery",
+        "User Research",
+        "Analytics",
+        "Jira",
+        "Roadmapping",
+        "A/B Testing"
+      ]
+    },
+    {
+      "id": "business-analyst",
+      "name": "Business analyst",
+      "family": "IT",
+      "summary": "Turn business needs into clear requirements for developers",
+      "field": "other",
+      "markers": [
+        {
+          "name": "Business Analysis",
+          "aliases": []
+        },
+        {
+          "name": "BPMN",
+          "aliases": []
+        },
+        {
+          "name": "UML",
+          "aliases": []
+        },
+        {
+          "name": "Requirements Gathering",
+          "aliases": []
+        }
+      ],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Business Analysis",
+        "BPMN",
+        "UML",
+        "Requirements Gathering",
+        "SQL",
+        "Confluence"
+      ]
+    },
+    {
+      "id": "it-support",
+      "name": "IT support / system administrator",
+      "family": "IT",
+      "summary": "Keep computers, accounts and networks working for a company",
+      "field": "other",
+      "markers": [
+        {
+          "name": "Help Desk",
+          "aliases": []
+        },
+        {
+          "name": "Active Directory",
+          "aliases": []
+        },
+        {
+          "name": "Windows Server",
+          "aliases": []
+        },
+        {
+          "name": "Networking",
+          "aliases": []
+        },
+        {
+          "name": "System Administration",
+          "aliases": []
+        }
+      ],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Windows Server",
+        "Active Directory",
+        "Networking",
+        "Help Desk",
+        "Linux"
+      ]
+    },
+    {
+      "id": "accountant-auditor",
+      "name": "Accountant / auditor",
+      "family": "Finance",
+      "summary": "Keep a company's books and check that reports are correct",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Accounting",
+        "IFRS",
+        "1C",
+        "Excel",
+        "Tax Accounting",
+        "Financial Reporting"
+      ]
+    },
+    {
+      "id": "financial-analyst",
+      "name": "Financial analyst",
+      "family": "Finance",
+      "summary": "Analyse money: budgets, forecasts and investment decisions",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Financial Modeling",
+        "Excel",
+        "Corporate Finance",
+        "Valuation",
+        "Power BI"
+      ]
+    },
+    {
+      "id": "economist",
+      "name": "Economist",
+      "family": "Finance",
+      "summary": "Study markets and prices to advise companies and the state",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Econometrics",
+        "Statistics",
+        "Excel",
+        "Macroeconomics",
+        "Stata"
+      ]
+    },
+    {
+      "id": "digital-marketer",
+      "name": "Digital marketer",
+      "family": "Marketing and sales",
+      "summary": "Bring customers online through ads, social media and search",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "SMM",
+        "Google Ads",
+        "Meta Ads",
+        "SEO",
+        "Google Analytics",
+        "Copywriting"
+      ]
+    },
+    {
+      "id": "sales-bizdev",
+      "name": "Sales / business development",
+      "family": "Marketing and sales",
+      "summary": "Find clients and close deals",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "B2B Sales",
+        "CRM",
+        "Negotiation",
+        "Presentations",
+        "Cold Calling"
+      ]
+    },
+    {
+      "id": "hr-recruiter",
+      "name": "HR specialist / recruiter",
+      "family": "People",
+      "summary": "Hire people and take care of them at work",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Recruiting",
+        "Interviewing",
+        "HR Administration",
+        "Labor Law",
+        "Onboarding"
+      ]
+    },
+    {
+      "id": "logistics",
+      "name": "Logistics / supply chain specialist",
+      "family": "Operations",
+      "summary": "Plan how goods are bought, stored and delivered",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Logistics",
+        "Supply Chain Management",
+        "1C",
+        "Excel",
+        "Procurement",
+        "Incoterms"
+      ]
+    },
+    {
+      "id": "project-manager",
+      "name": "Project manager",
+      "family": "Operations",
+      "summary": "Lead a project to finish on time and within budget",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Project Management",
+        "Scrum",
+        "Agile",
+        "Risk Management",
+        "Jira",
+        "MS Project"
+      ]
+    },
+    {
+      "id": "mechanical",
+      "name": "Mechanical / industrial engineer",
+      "family": "Engineering",
+      "summary": "Design machines and improve how factories work",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "AutoCAD",
+        "SolidWorks",
+        "Technical Drawing",
+        "Manufacturing Processes"
+      ]
+    },
+    {
+      "id": "civil",
+      "name": "Civil engineer",
+      "family": "Engineering",
+      "summary": "Design and supervise buildings, roads and bridges",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "AutoCAD",
+        "Revit",
+        "Structural Analysis",
+        "Construction Estimating"
+      ]
+    },
+    {
+      "id": "oil-gas",
+      "name": "Oil and gas engineer",
+      "family": "Engineering",
+      "summary": "Find and produce oil and gas safely",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Petroleum Engineering",
+        "Reservoir Engineering",
+        "Drilling",
+        "Petrel"
+      ]
+    },
+    {
+      "id": "electrical",
+      "name": "Electrical / power engineer",
+      "family": "Engineering",
+      "summary": "Design and maintain electrical and power systems",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Electrical Engineering",
+        "AutoCAD Electrical",
+        "Power Systems",
+        "PLC"
+      ]
+    },
+    {
+      "id": "teacher",
+      "name": "Teacher",
+      "family": "Education",
+      "summary": "Teach and help students learn",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Lesson Planning",
+        "Classroom Management",
+        "Pedagogy",
+        "Assessment"
+      ]
+    },
+    {
+      "id": "physician",
+      "name": "Physician / medical resident",
+      "family": "Healthcare",
+      "summary": "Diagnose and treat patients",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Clinical Skills",
+        "Diagnostics",
+        "Patient Care",
+        "Medical Documentation"
+      ]
+    },
+    {
+      "id": "lawyer",
+      "name": "Lawyer / legal counsel",
+      "family": "Law",
+      "summary": "Advise on the law, draft contracts, protect a client's interests",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Contract Law",
+        "Legal Research",
+        "Legal Writing",
+        "Corporate Law"
+      ]
+    },
+    {
+      "id": "journalist-editor",
+      "name": "Journalist / content editor",
+      "family": "Media",
+      "summary": "Find stories and write or edit texts for media and brands",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Writing",
+        "Editing",
+        "Interviewing",
+        "Content Strategy",
+        "SEO"
+      ]
+    },
+    {
+      "id": "graphic-designer",
+      "name": "Graphic designer",
+      "family": "Creative",
+      "summary": "Create visual identities, posters and illustrations",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Adobe Photoshop",
+        "Adobe Illustrator",
+        "Branding",
+        "Typography",
+        "Figma"
+      ]
+    },
+    {
+      "id": "translator",
+      "name": "Translator / interpreter",
+      "family": "Languages",
+      "summary": "Translate texts and speech between languages",
+      "field": null,
+      "markers": [],
+      "group": null,
+      "is_group": false,
+      "catch_all": false,
+      "junior_skills": [
+        "Translation",
+        "Interpreting",
+        "CAT Tools",
+        "Editing"
+      ]
+    },
+    {
+      "id": "backend",
+      "name": "Backend developer",
+      "family": "IT",
+      "summary": "Build the server side of apps and websites in any language",
+      "field": "backend",
+      "markers": [],
+      "group": null,
+      "is_group": true,
+      "catch_all": false,
+      "junior_skills": []
+    },
+    {
+      "id": "frontend",
+      "name": "Frontend developer",
+      "family": "IT",
+      "summary": "Builds the web pages and apps people see and click",
+      "field": "frontend",
+      "markers": [],
+      "group": null,
+      "is_group": true,
+      "catch_all": false,
+      "junior_skills": []
+    },
+    {
+      "id": "mobile",
+      "name": "Mobile developer",
+      "family": "IT",
+      "summary": "Builds apps for iPhone and Android",
+      "field": "mobile",
+      "markers": [],
+      "group": null,
+      "is_group": true,
+      "catch_all": false,
+      "junior_skills": []
+    }
+  ],
+  "kinds": [
+    {
+      "id": "build-software",
+      "label": "Write code",
+      "description": "Websites, apps and the services behind them",
+      "icon": "industryIt",
+      "directions": [
+        "backend-python",
+        "backend-java",
+        "backend-php",
+        "backend-node",
+        "backend-dotnet",
+        "backend-go",
+        "frontend-react",
+        "frontend-vue",
+        "mobile-flutter",
+        "mobile-android",
+        "mobile-ios",
+        "backend",
+        "frontend",
+        "mobile"
+      ]
+    },
+    {
+      "id": "design",
+      "label": "Design screens and visuals",
+      "description": "App screens, logos, posters",
+      "icon": "industryOther",
+      "directions": [
+        "ui-ux-designer",
+        "graphic-designer"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Work with data",
+      "description": "Tables, charts, finding patterns in numbers",
+      "icon": "analytics",
+      "directions": [
+        "data-analyst",
+        "data-scientist",
+        "data-engineer"
+      ]
+    },
+    {
+      "id": "quality",
+      "label": "Test software",
+      "description": "Try apps and catch bugs before users do",
+      "icon": "success",
+      "directions": [
+        "qa-manual",
+        "qa-automation"
+      ]
+    },
+    {
+      "id": "systems",
+      "label": "Run computers and networks",
+      "description": "Servers, cloud, office IT, security",
+      "icon": "settings",
+      "directions": [
+        "devops",
+        "security-analyst",
+        "it-support"
+      ]
+    },
+    {
+      "id": "product",
+      "label": "Plan products and projects",
+      "description": "Talk to users, write requirements, keep a team on schedule",
+      "icon": "pipeline",
+      "directions": [
+        "product-manager",
+        "business-analyst",
+        "project-manager"
+      ]
+    },
+    {
+      "id": "money",
+      "label": "Count and manage money",
+      "description": "Accounting, budgets, investments, prices and markets",
+      "icon": "salary",
+      "directions": [
+        "accountant-auditor",
+        "financial-analyst",
+        "economist"
+      ]
+    },
+    {
+      "id": "customers",
+      "label": "Sell and promote",
+      "description": "Ads, social media, finding clients",
+      "icon": "postVacancy",
+      "directions": [
+        "digital-marketer",
+        "sales-bizdev"
+      ]
+    },
+    {
+      "id": "people",
+      "label": "Hire and teach people",
+      "description": "Recruiting, teaching, helping newcomers",
+      "icon": "candidates",
+      "directions": [
+        "hr-recruiter",
+        "teacher"
+      ]
+    },
+    {
+      "id": "engineering",
+      "label": "Build and move real things",
+      "description": "Machines, buildings, power, oil and gas, deliveries",
+      "icon": "industryManufacturing",
+      "directions": [
+        "logistics",
+        "mechanical",
+        "civil",
+        "oil-gas",
+        "electrical"
+      ]
+    },
+    {
+      "id": "words",
+      "label": "Write, translate, draft contracts",
+      "description": "Articles, translation, legal documents",
+      "icon": "language",
+      "directions": [
+        "lawyer",
+        "journalist-editor",
+        "translator"
+      ]
+    },
+    {
+      "id": "health",
+      "label": "Treat patients",
+      "description": "Diagnose, treat and look after people",
+      "icon": "industryHealthcare",
+      "directions": [
+        "physician"
+      ]
+    }
+  ],
+  "looking_for_map": {
+    "backend": "build-software",
+    "frontend": "build-software",
+    "mobile": "build-software",
+    "data_analytics": "data",
+    "data_science": "data",
+    "data_engineering": "data",
+    "qa": "quality",
+    "devops": "systems",
+    "security": "systems",
+    "design": "design",
+    "product": "product"
+  }
+}

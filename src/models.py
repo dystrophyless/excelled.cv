@@ -4,6 +4,7 @@ from src.auth.models import (
     Session,
     SignInThrottle,
 )
+from src.career.models import CareerAnswers, CareerResult, CareerRun
 from src.cv.models import StudentCv
 from src.database import Base
 from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun

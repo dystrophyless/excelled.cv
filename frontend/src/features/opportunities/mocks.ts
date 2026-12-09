@@ -178,6 +178,14 @@ const ROWS: Row[] = [
     duration: "4 months", applyBy: "2026-12-04", publishedOn: "2026-11-02",
     requiredSkills: ["Python", "Machine learning"], nice: ["Kazakh", "Russian"],
     description: "Work with a lecturer on text classification for Kazakh and Russian news.\nYou will build a labelled dataset, train baseline models and write up the comparison." },
+  { id: "o25", title: "IT Support Intern", company: "kazakhtelecom", type: "internship", field: "other", city: "astana", format: "on_site",
+    duration: "3 months", applyBy: "2026-12-22", publishedOn: "2026-11-01",
+    requiredSkills: ["Help Desk", "Windows Server", "Networking"], nice: ["Active Directory", "Linux"],
+    description: "Join the service desk of the infrastructure team: answer employee requests, set up accounts and computers, and write down every fix.\nA senior administrator reviews your tickets in the first month." },
+  { id: "o26", title: "Business Analyst Intern", company: "halyk", type: "internship", field: "other", city: "almaty", format: "hybrid",
+    duration: "4 months", applyBy: "2026-12-19", publishedOn: "2026-10-30",
+    requiredSkills: ["Business Analysis", "Requirements Gathering"], nice: ["BPMN", "SQL"],
+    description: "Work with the lending team to describe how a loan request moves through the bank today and what developers need to change.\nYou will draw process diagrams and write requirements for two small features." },
 ];
 
 const toItem = (r: Row): OpportunityItem => ({

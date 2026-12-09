@@ -5,6 +5,7 @@ import { SECTION_TARGET, type AnalysisSection } from "./model";
 export const ANALYSIS_PATH = "/app/profile/analysis";
 export const EDIT_PATH = "/app/profile/edit";
 export const SKILLS_PATH = "/app/profile/skills";
+export const CAREER_PATH = "/app/career";
 export const ANALYSIS_SIGN_IN = "/sign-in?next=%2Fapp%2Fprofile%2Fanalysis";
 
 const ORIGIN = () => window.location.origin;
@@ -41,8 +42,8 @@ export function skillsUrl(back: string, add?: string): string {
 }
 
 /**
- * `back` is used only when, parsed against the app origin, it is same-origin with the exact path of the analysis page.
- * Anything else is ignored (the page's normal back link is used). Returns the path with its query, never a hash.
+ * `back` is used only when, parsed against the app origin, it is same-origin with the exact path of the analysis page or of
+ * Career (013, which Add a project / Add skills return to). Anything else is ignored (the page's normal back link is used). Returns the path with its query, never a hash.
  */
 export function validBack(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -52,9 +53,12 @@ export function validBack(raw: string | null | undefined): string | null {
   } catch {
     return null;
   }
-  if (url.origin !== ORIGIN() || url.pathname !== ANALYSIS_PATH) return null;
+  if (url.origin !== ORIGIN() || url.pathname !== ANALYSIS_PATH && url.pathname !== CAREER_PATH) return null;
   return url.pathname + url.search;
 }
+
+/** The back link's label for a valid `back`: "Career" or "Profile analysis". */
+export const backLabelOf = (back: string): string => (new URL(back, ORIGIN()).pathname === CAREER_PATH ? "Career" : "Profile analysis");
 
 /** The section an Edit profile anchor stands for (`looking-for` → `looking_for`), or null for any other hash. */
 export function sectionOfHash(hash: string): AnalysisSection | null {
@@ -69,7 +73,7 @@ export const isSection = (value: string | null): value is AnalysisSection =>
 /** Where a successful Save returns to: the return path, plus `edited=<section>` when the section is known. */
 export function savedReturn(back: string, section: AnalysisSection | null): string {
   const url = new URL(back, ORIGIN());
-  if (section) url.searchParams.set("edited", section);
+  if (section && url.pathname === ANALYSIS_PATH) url.searchParams.set("edited", section);
   return url.pathname + url.search;
 }
 

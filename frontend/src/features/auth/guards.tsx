@@ -6,15 +6,16 @@ import { homeFor, profileHomeFor, profilePageFor, safeNext, useMe } from "./hook
 /**
  * Renders children only for a signed-in account with `role` that has its profile; otherwise redirects
  * (signed out → sign-in, other role → its home, no profile → its onboarding, research R3). Loading renders nothing.
+ * `allowNoProfile` lets an account without a profile in (the page shows its own prompt; used only by Career, 013 P0).
  */
-export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+export function RequireRole({ role, allowNoProfile = false, children }: { role: Role; allowNoProfile?: boolean; children: ReactNode }) {
   const { data: account, isPending } = useMe();
   const location = useLocation();
   if (isPending) return null;
   const next = encodeURIComponent(location.pathname + location.search);
   if (!account) return <Navigate to={`/sign-in?next=${next}`} replace />;
   if (account.role !== role) return <Navigate to={homeFor(account.role)} replace />;
-  if (!account.has_profile) return <Navigate to={`${profileHomeFor(role)}?next=${next}`} replace />;
+  if (!account.has_profile && !allowNoProfile) return <Navigate to={`${profileHomeFor(role)}?next=${next}`} replace />;
   return <>{children}</>;
 }
 

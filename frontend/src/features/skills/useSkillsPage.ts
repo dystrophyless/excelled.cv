@@ -7,7 +7,7 @@ import { useMe } from "@/features/auth/hooks";
 import { handleSessionError } from "@/features/cv/hooks";
 import { dropAnalysis } from "@/features/profile-analysis/api";
 import { dropOpportunities } from "@/features/opportunities/api";
-import { validBack } from "@/features/profile-analysis/returnTo";
+import { backLabelOf, validBack } from "@/features/profile-analysis/returnTo";
 import { ApiError } from "@/lib/api";
 import { dismissSuggestions, saveSkills, skillsKey, startAnalysis, stateOf, type SkillsState } from "./api";
 import { useSkillOptions, useSkills } from "./hooks";
@@ -366,7 +366,7 @@ export function useSkillsPage(): SkillsViewProps {
     error,
     notice,
     confirm: blocker.state === "blocked" ? "leave" : confirm,
-    backLabel: opened.back ? "Profile analysis" : undefined,
+    backLabel: opened.back ? backLabelOf(opened.back) : undefined,
     routes: { profile: home, cv: SKILLS_ROUTES.cv, signIn: SKILLS_ROUTES.signIn },
     onFind,
     onAdd,

@@ -59,6 +59,7 @@ and get a section on `/styleguide`.
 | Component | Origin | Use |
 |---|---|---|
 | `Tray` | N | tray + card (`header`, `footer`, `size`, `padding`) — the signature container |
+| `Tray` `stretch` in a row | N | equal trays whose cards and footers line up across the row: see patterns §17 "Aligned tray row" |
 | `Card` | N | standalone white card (`padding`, `interactive`) |
 | `Container` | N | page width + gutters (`page` · `content` · `form`) |
 | `PageHeader` | N | the page's h1 + eyebrow + description + actions. One per page |

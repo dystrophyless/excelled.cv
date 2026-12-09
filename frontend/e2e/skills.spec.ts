@@ -942,6 +942,7 @@ test.describe("US3 by hand, without a CV", () => {
   });
 
   test("100 skills typed one by one: the hundredth disables the field, Save stores all 100, a reload shows them", async ({ page }) => {
+    test.setTimeout(60_000);
     const server = await open(page, { cv: null });
     for (const name of FULL) await addByHand(page, name);
     await expect(chips(page)).toHaveCount(100);

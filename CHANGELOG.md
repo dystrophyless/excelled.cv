@@ -5,6 +5,14 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-09
+
+### Added
+- Students can choose up to three kinds of work they would enjoy, or “Not sure yet”, and get up to three career directions from a catalogue of 43. Each direction shows checked profile evidence, a short reason and up to three open matching opportunities; answers or profile changes mark the result out of date. Limited to five successful runs per 24 hours.
+- Career recommendations page at `/app/career`, after Opportunities in student navigation, with `GET`, `PUT /api/student/career/answers` and `POST /api/student/career/runs`.
+- Career answers, results and runs are stored in three tables created idempotently by `create_tables`. The live AI release gate passed all 8 cases.
+- Phone masking also catches numbers written with dots or mixed separators in profile analysis and matching.
+
 ## [0.12.0] - 2026-12-08
 
 ### Added
@@ -287,7 +295,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.9.4...v0.10.0

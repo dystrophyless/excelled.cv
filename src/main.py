@@ -19,6 +19,8 @@ from src.applications.employer_router import router as employer_applications_rou
 from src.applications.student_router import router as student_applications_router
 from src.auth.router import router as auth_router
 from src.candidates.router import router as candidates_router
+from src.career.router import router as career_router
+from src.career.service import CareerService
 from src.catalog.router import router as catalog_router
 from src.config import settings
 from src.cv.router import router as cv_router
@@ -43,6 +45,7 @@ PRIVATE_BASES = (
 
 VACANCY_PROJECTION_PATH = re.compile(r"/api/company/vacancies(?:/[^/]+(?:/status)?)?/?")
 APPLICATIONS_BASE = "/api/student/applications"
+CAREER_BASE = "/api/student/career"
 APPLY_PATH = re.compile(r"/api/student/opportunities/[^/]+/application(?:/|$)")
 APPLICANTS_PATH = re.compile(r"/api/company/vacancies/[^/]+/applicants(?:/|$)")
 PIPELINE_PATH = re.compile(r"/api/company/vacancies/[^/]+/(?:candidates|applicants)(?:/|$)")
@@ -55,8 +58,10 @@ class _PipelineAccessLogFilter(logging.Filter):
         args = record.args
         if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
             path, separator, _ = args[2].partition("?")
-            if separator and PIPELINE_PATH.match(unquote(path)):
-                record.args = (*args[:2], path, *args[3:])
+            if separator:
+                decoded = unquote(path)
+                if PIPELINE_PATH.match(decoded) or _is_career_path(decoded):
+                    record.args = (*args[:2], path, *args[3:])
         return True
 
 
@@ -84,6 +89,7 @@ async def lifespan(application: FastAPI):
         await asyncio.gather(
             application.state.skill_analysis.shutdown(),
             application.state.profile_analysis.shutdown(),
+            application.state.career.shutdown(),
             application.state.match_reasons.shutdown(),
         )
         await async_engine.dispose()
@@ -94,6 +100,7 @@ app = FastAPI(lifespan=lifespan)
 app.state.skill_analysis = AnalysisService()
 app.state.match_reasons = ReasonService()
 app.state.profile_analysis = ProfileAnalysisService()
+app.state.career = CareerService()
 
 
 def _is_application_path(path: str) -> bool:
@@ -103,19 +110,30 @@ def _is_application_path(path: str) -> bool:
     )
 
 
+def _is_career_path(path: str) -> bool:
+    return path == CAREER_BASE or path.startswith(CAREER_BASE + "/")
+
+
 def _is_private(path: str) -> bool:
     return (
-        _is_application_path(path) or bool(VACANCY_PROJECTION_PATH.fullmatch(path) or PIPELINE_PATH.match(path))
+        _is_application_path(path) or _is_career_path(path)
+        or bool(VACANCY_PROJECTION_PATH.fullmatch(path) or PIPELINE_PATH.match(path))
         or any(path == base or path.startswith(base + "/") for base in PRIVATE_BASES)
     )
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    if not _is_application_path(request.url.path):
+    career = _is_career_path(request.url.path)
+    if not (_is_application_path(request.url.path) or career):
         return await request_validation_exception_handler(request, exc)
     # Context and input can carry personal data, including from a nested interview body.
     detail = [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]
+    if career:
+        for error in detail:
+            if error["type"] == "extra_forbidden":
+                # Unknown field names are user input, too.
+                error["loc"] = error["loc"][:-1]
     return JSONResponse(status_code=422, content={"detail": detail})
 
 
@@ -163,11 +181,12 @@ async def check_origin(request: Request, call_next):
         try:
             response = await call_next(request)
         except Exception:
-            if not _is_application_path(request.url.path):
+            career = _is_career_path(request.url.path)
+            if not (_is_application_path(request.url.path) or career):
                 raise
             # Starlette's catch-all handler still re-raises exceptions to Uvicorn. Handle these
-            # here so an exception containing an application note or a DB row is not logged verbatim.
-            logger.error("application_request_failed")
+            # here so an exception containing private data is not logged verbatim.
+            logger.error("career_request_failed" if career else "application_request_failed")
             response = PlainTextResponse("Internal Server Error", status_code=500)
 
     # Private data: no response on private feature routes may be stored, whatever produced it (007 contract).
@@ -201,6 +220,7 @@ app.include_router(matching_router, prefix="/api", tags=["matching"])
 app.include_router(cv_router, prefix="/api", tags=["cv"])
 app.include_router(student_skills_router, prefix="/api", tags=["student skills"])
 app.include_router(profile_analysis_router, prefix="/api", tags=["profile analysis"])
+app.include_router(career_router, prefix="/api", tags=["career"])
 
 
 @app.get("/")

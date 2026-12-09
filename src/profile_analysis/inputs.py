@@ -35,7 +35,9 @@ _BARE_URL = (
 # as domain-shaped tokens. URLs with a scheme, path, port or query are still masked, as are
 # subdomains of these names.
 _DOTTED_TECH_NAMES = frozenset({'node.js', 'next.js', 'vue.js', 'asp.net', 'socket.io'})
-_PHONE_SEPARATORS = r"[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000()\[\]-]"
+_PHONE_SPACE = r" \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000"
+_PHONE_SEPARATORS = rf"[{_PHONE_SPACE}()\[\]-]"
+_PHONE_GROUP_GAP = rf"[{_PHONE_SPACE}()\[\].-]"
 # Dates, date ranges and year-months are not phones, even though they are digits and separators.
 _NOT_A_DATE = (
     r"(?!(?:19|20)\d\d\s*[-–—]\s*(?:19|20)\d\d(?!\d))(?!(?:19|20)\d\d-\d{2}(?!\d))"
@@ -49,10 +51,13 @@ _PHONE_SEPARATED = (
     rf"(?=(?:\d{_PHONE_SEPARATORS}*){{6}}\d)\d(?:\d|{_PHONE_SEPARATORS})*\d[\])]?(?![\d+-]|\.\d)"
 )
 _PHONE_SOLID = r"(?<![\w.+-])\+?\d{7,}(?![\w+-]|\.\d)"
-# Dots separate phone groups only in phone-shaped groupings, so dd.mm.yyyy, decimals and versions stay intact.
+# Require at least three groups and seven digits for dotted/mixed formats, not a decimal.
+# Exclude common dotted dates; known numbers below are matched even in ambiguous shapes.
 _PHONE_DOTTED = (
-    r"(?<![\d+])(?<!\d\.)(?:\+\d{1,3}(?:\.\d{2,4}){2,4}|\d{3}\.\d{3}\.\d{4}|\d{3}\.\d{3}\.\d{2}\.\d{2})"
-    r"(?![\d+-]|\.\d)"
+    rf"(?<![\d+-])(?<!\d\.)(?!\d{{1,2}}\.\d{{1,2}}\.\d{{4}}(?!\d|\.\d))"
+    rf"(?!(?:19|20)\d{{2}}\.\d{{1,2}}\.\d{{1,2}}(?!\d|\.\d))"
+    rf"\+?[\[(]?(?=(?:\d{_PHONE_GROUP_GAP}*){{6}}\d)(?=(?:\d|{_PHONE_GROUP_GAP})*\.{_PHONE_GROUP_GAP}*\d)"
+    rf"\d{{1,4}}(?:{_PHONE_GROUP_GAP}+\d{{1,4}}){{2,}}[\])]?(?![\d+-]|\.\d)"
 )
 _PHONE = f"(?:{_PHONE_DOTTED}|{_PHONE_SEPARATED}|{_PHONE_SOLID})"
 _HANDLE = r"(?<![\w@])@\w+(?:[.-]\w+)*"
@@ -202,13 +207,18 @@ def _mask_pattern(private: Mapping[str, Sequence[str | None]], full_name: str | 
     for kind, values in private.items():
         if kind == 'handle':
             values = [v for v in values if v and _looks_like_handle(v)]
+        if kind == 'phone':
+            digits = {re.sub(r'\D', '', value) for value in values if value} - {''}
+            spellings = '|'.join(f'{_PHONE_GROUP_GAP}*'.join(number)
+                                 for number in sorted(digits, key=lambda number: (-len(number), number)))
+            if spellings:
+                parts.append(rf'(?P<known_phone>(?<!\d)(?<!\d\.)\+?[\[(]?(?:{spellings})[\])]?(?!\d|\.\d))')
+            continue
         literals = '|'.join(re.escape(value) for value in sorted({v for v in values if v}, key=lambda v: (-len(v), v)))
         if not literals:
             continue
         if kind == 'handle':  # as written: "Python" is not the handle "python"
             parts.append(rf'(?P<known_handle>(?-i:(?<!\w)(?:{literals})(?!\w)))')
-        elif kind == 'phone':  # a stored number is masked even when letters touch it
-            parts.append(rf'(?P<known_phone>(?<!\d)(?:{literals})(?!\d))')
         else:
             parts.append(rf'(?P<known_{kind}>(?<!\w)(?:{literals})(?!\w))')
     if standalone:
