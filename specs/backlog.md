@@ -29,7 +29,7 @@ acceptance criteria). The QA sheets are the acceptance tests for each story. Las
 | 7 | US-21 Match Score | ✅ percent on every opportunity, in Matches and in the details | 010-opportunity-matching (0.10.0) |
 | 7 | US-23 Recommended Candidates | ✅ recommended candidates for employers | 011-candidate-matching (0.11.0) |
 | 7 | Applications (owner, not in the sheet) | ✅ students apply and track applications; employers review applicants and update stages | 012-applications |
-| 7 | US-22 Career Recommendations | — | next: 013 |
+| 7 | US-22 Career Recommendations | ✅ career directions with checked evidence, reasons and matching opportunities (0.13.0) | 013-career-recommendations |
 
 Not in the sheet, added by the owner on 2026-11-29: a Work experience section in the student profile, and an AI writing
 coach that rates project, About and experience texts, asks the student questions and suggests a stronger text (009).
@@ -49,6 +49,8 @@ Added by the owner on 2026-12-01: edit the student profile by section. "Edit pro
 next to the fields; Projects edits one project at a time; analysis steps open their section directly. Replaces scrolling a
 long form to leave it (four exit-bar designs were rejected). Company profile and vacancy edit stay as they are. A section
 save must send only that section's changes and keep the profile version check.
+
+Added by the owner on 2026-12-09 (013): Novio is not only for IT students. Opportunity fields and the profile's "looking for" fields are IT-only today (plus Other); add non-IT fields (finance, marketing, HR, logistics, engineering, education, healthcare, law, …) as a later feature. Until then 013's non-IT career directions say Novio has no opportunities in that direction yet.
 
 Client cache edge cases (011 review, deferred): data already shown in a tab can stay on screen briefly in rare cross-tab / in-flight races; the server re-checks access on every request.
 
