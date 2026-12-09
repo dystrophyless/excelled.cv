@@ -7,6 +7,7 @@ import { ResetVerifyPage } from "@/features/auth/ResetVerifyPage";
 import { SignInPage } from "@/features/auth/SignInPage";
 import { SignUpPage } from "@/features/auth/SignUpPage";
 import { VerifyEmailPage } from "@/features/auth/VerifyEmailPage";
+import { CareerPage } from "@/features/career/CareerPage";
 import { CandidatePage } from "@/features/candidates/CandidatePage";
 import { CandidatesPage } from "@/features/candidates/CandidatesPage";
 import { EditVacancyPage } from "@/features/company-vacancies/EditVacancyPage";
@@ -39,7 +40,7 @@ import { PrototypeRoute } from "@/prototypes/prototype-route";
  *   - company-vacancies (002): /company/vacancies, /new, /:id, /:id/edit;
  *   - cv skills (007): /app/profile/skills; profile analysis (008): /app/profile/analysis;
  *   - profiles (003): /onboarding, /app/profile, /app/profile/edit, /company/onboarding, /company/profile;
- *   - matching (010): /app/matches; applications (012): /app/applications (the student's tracker);
+ *   - matching (010): /app/matches; career directions (013): /app/career; applications (012): /app/applications (the student's tracker);
  *   - student opportunities (004): /app/opportunities and /app/opportunities/:id. The student's old demo paths /app, /app/vacancies,
  *     /app/saved redirect there, /app/vacancies/:id to /app/opportunities/:id (research R10); their
  *     reference templates live on under /styleguide/templates/<id>.
@@ -91,6 +92,7 @@ export const router = createBrowserRouter([
   // Student
   { path: "/app/matches", element: <RequireRole role="student"><MatchesPage /></RequireRole> },
   { path: "/app/opportunities", element: <RequireRole role="student"><OpportunitiesPage /></RequireRole> },
+  { path: "/app/career", element: <RequireRole role="student" allowNoProfile><CareerPage /></RequireRole> },
   { path: "/app/applications", element: <RequireRole role="student"><ApplicationsPage /></RequireRole> },
   { path: "/app/opportunities/:id", element: <RequireRole role="student"><OpportunityPage /></RequireRole> },
   ...["/app", "/app/vacancies", "/app/saved"].map((path) => ({ path, element: <ToOpportunities /> })),

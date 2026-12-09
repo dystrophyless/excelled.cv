@@ -4,7 +4,7 @@ import { toast } from "@/components/ui";
 import { useAccountId } from "@/features/auth/hooks";
 import { dropAnalysis } from "@/features/profile-analysis/api";
 import { dropOpportunities } from "@/features/opportunities/api";
-import { savedReturn, sectionOfHash, validBack } from "@/features/profile-analysis/returnTo";
+import { backLabelOf, savedReturn, sectionOfHash, validBack } from "@/features/profile-analysis/returnTo";
 import { EMPTY_PROFILE_CATALOG, studentProfileKey, toStudentProfile, updateStudent, type ApiStudentProfile } from "./api";
 import { useEditForm, useSectionFromHash } from "./edit";
 import { ROUTES, isApiError, studentErrorsFrom } from "./form";
@@ -24,7 +24,7 @@ const noop = () => {};
 function useAnalysisReturn() {
   const { search, hash } = useLocation();
   const back = validBack(new URLSearchParams(search).get("back"));
-  return { back, section: sectionOfHash(hash), backLabel: back ? "Profile analysis" : undefined, profileRoute: back ?? ROUTES.studentProfile };
+  return { back, section: sectionOfHash(hash), backLabel: back ? backLabelOf(back) : undefined, profileRoute: back ?? ROUTES.studentProfile };
 }
 
 /** S3 — /app/profile/edit. Loads the profile and the catalog, then hands over to `EditForm`, which owns the form. */

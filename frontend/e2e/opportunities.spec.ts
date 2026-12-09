@@ -278,8 +278,8 @@ test.describe("US1 list (S1)", () => {
       await expect(page.getByText(/^(Home|Saved)$/)).toHaveCount(0);
       if (info.project.name === "desktop") {
         const nav = page.getByRole("navigation", { name: "Main" });
-        // 010: Matches, then Opportunities; 012: Applications comes last
-        await expect(nav.getByRole("link")).toHaveText(["Matches", "Opportunities", "Applications"]);
+        // 010: Matches, then Opportunities; 013: Career; 012: Applications comes last
+        await expect(nav.getByRole("link")).toHaveText(["Matches", "Opportunities", "Career", "Applications"]);
         await expect(nav.getByRole("link", { name: "Opportunities" })).toHaveAttribute("aria-current", "page");
       }
     }
