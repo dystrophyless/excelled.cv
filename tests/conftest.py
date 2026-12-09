@@ -24,6 +24,7 @@ from src.applications import models as application_models  # noqa: F401, E402
 from src.auth import emailer, sessions  # noqa: E402
 from src.auth import models as auth_models  # noqa: F401, E402
 from src.auth.utils import hash_password  # noqa: E402
+from src.career import models as career_models  # noqa: F401, E402
 from src.config import settings  # noqa: E402
 from src.database import Base, SessionMaker, async_engine  # noqa: E402
 from src.main import app  # noqa: E402
