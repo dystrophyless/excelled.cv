@@ -152,9 +152,11 @@ class CompletionAssets:
 
     def build_request(self, payload: dict[str, Any]) -> dict[str, Any]:
         prompt = self.prompt + '\n\nReturn only JSON matching this schema:\n' + self.schema
-        return {**json.loads(self.route), 'messages': [{'role': 'system', 'content': prompt},
-                                                      {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}],
-                'response_format': {'type': 'json_object'}}
+        body = json.loads(self.route)
+        body['messages'] = [{'role': 'system', 'content': prompt},
+                            {'role': 'user', 'content': json.dumps(payload, ensure_ascii=False)}]
+        body.setdefault('response_format', {'type': 'json_object'})
+        return body
 
 
 class OpenRouterClient:

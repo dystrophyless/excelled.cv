@@ -1,9 +1,17 @@
 import json
+from pathlib import Path
 
+import httpx
 import pytest
 
 from src.career.assets import load_assets
-from src.matching.openrouter import CompletionAssets, _Failure, _parse_response
+from src.matching.openrouter import CompletionAssets, OpenRouterClient, _Failure, _parse_response
+
+
+@pytest.fixture
+def strict_schema():
+    path = Path(__file__).resolve().parents[2] / "src/career/assets/response-schema.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def _parse(answer, schema, info=None):
@@ -34,16 +42,49 @@ def schema():
     return json.loads(load_assets().schema)
 
 
-def test_career_assets_build_010_request():
+@pytest.mark.asyncio
+async def test_career_sends_strict_schema(strict_schema, answer):
     assets = load_assets()
-    request = assets.build_request({"student": {"records": []}})
-    route = json.loads(CompletionAssets.load().route)
-    assert {key: request[key] for key in route} == route
-    assert request["response_format"] == {"type": "json_object"}
-    system = request["messages"][0]
-    assert system["role"] == "system"
-    assert assets.prompt.strip() and assets.prompt != CompletionAssets.load().prompt
-    assert system["content"].endswith(assets.schema)
+    matching_assets = CompletionAssets.load()
+
+    def handler(request):
+        body = json.loads(request.content)
+        route = json.loads(matching_assets.route)
+        assert {key: body[key] for key in route} == route
+        assert body["provider"]["require_parameters"] is True
+        assert body["response_format"] == {
+            "type": "json_schema",
+            "json_schema": {"name": "career_directions", "strict": True, "schema": strict_schema},
+        }
+        system = body["messages"][0]
+        assert system["role"] == "system"
+        assert assets.prompt.strip() and assets.prompt != matching_assets.prompt
+        assert system["content"].endswith(assets.schema)
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
+
+    client = OpenRouterClient(api_key="test-key", transport=httpx.MockTransport(handler), assets=assets)
+    assert await client.complete("test-run", {"student": {"records": []}}) == answer
+
+
+def test_career_provider_schema_uses_portable_strict_subset(strict_schema):
+    def check(node):
+        match node["type"]:
+            case "object":
+                assert node.keys() == {"type", "additionalProperties", "required", "properties"}
+                assert node["additionalProperties"] is False
+                assert sorted(node["required"]) == sorted(node["properties"])
+                for prop in node["properties"].values():
+                    check(prop)
+            case "array":
+                assert node.keys() == {"type", "items"}
+                check(node["items"])
+            case "string":
+                assert node.keys() <= {"type", "enum"}
+            case other:
+                pytest.fail(f"Unsupported schema type: {other}")
+
+    assert strict_schema["type"] == "object"
+    check(strict_schema)
 
 
 def test_parse_scripted_direction(schema, answer):
@@ -60,6 +101,20 @@ def test_parse_empty_result(schema):
 ])
 def test_direction_requires_evidence_and_a_why(schema, answer, key, value, path):
     answer["directions"][0][key] = value
+    info = {}
+    with pytest.raises(_Failure, match="schema:invalid array"):
+        _parse(answer, schema, info)
+    assert info["failure_path"] == path
+
+
+@pytest.mark.parametrize(("key", "path"), [
+    ("directions", "directions"),
+    ("evidence", "directions[0].evidence"),
+    ("why_clauses", "directions[0].why_clauses"),
+])
+def test_local_validation_still_enforces_array_maxima(schema, answer, key, path):
+    parent = answer if key == "directions" else answer["directions"][0]
+    parent[key] = parent[key][:1] * (3 if key == "why_clauses" else 4)
     info = {}
     with pytest.raises(_Failure, match="schema:invalid array"):
         _parse(answer, schema, info)

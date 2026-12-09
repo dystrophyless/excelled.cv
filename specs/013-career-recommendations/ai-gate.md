@@ -27,5 +27,37 @@ The server also dedupes identical evidence within a direction.
 
 ## Open
 
-- SC-001 timing was not measured: the owner stopped further AI checks after the gate passed. `career_round --timing` exists for a later run.
 - A formatting defect that does not block: one raw answer repeated a JSON key (`source_id`, `kind_id`) with the same value.
+
+## SC-001 timing (2026-12-09)
+
+**7/8** produced valid results within 60 s in the pre-fix `json_object` run. Successful runs took **2.2–30.9 s**:
+
+| Case | Time (s) |
+|---|---:|
+| gate-07 | 2.2 |
+| gate-04 | 7.8 |
+| gate-08 | 16.5 |
+| gate-03 | 21.6 |
+| gate-06 | 22.3 |
+| gate-02 | 24.5 |
+| gate-05 | 30.9 |
+
+The one miss, gate-01, returned broken JSON after 14.4 s despite `finish_reason: stop`. That failure prompted the
+0.13.1 change to strict `json_schema`; these timings do not measure strict mode.
+
+## SC-001 timing after strict schema (2026-12-10)
+
+**8/8** gate profiles finished within 60 s and matched their pre-written expected directions, evidence and openings.
+Two runs took **44–48 s**, close to the limit.
+
+| Case | Time (s) |
+|---|---:|
+| gate-01 | 2.5 |
+| gate-02 | 8.1 |
+| gate-03 | 8.4 |
+| gate-04 | 11.5 |
+| gate-05 | 16.4 |
+| gate-06 | 23.3 |
+| gate-07 | 44.3 |
+| gate-08 | 47.9 |
