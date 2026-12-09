@@ -74,10 +74,15 @@ R2–R4 and R13.
 
 ## R4 — The AI answer and its checks
 
-- **Decision**: a JSON object (json_object mode, schema in the prompt, as in 008/010):
+- **Decision**: a JSON object. Since 0.13.1, career sends `response-schema.json` as strict `json_schema`
+  (`career_directions`); 008 analysis and 010 matching retain `json_object`:
   `{"directions": [{"id", "evidence": [{"id", "kind": "picked|done|related", "kind_id", "source_id", "field",
   "quote"}], "why_clauses": [{"text", "claim": "did|picked|studies|role", "support": [evidence id]}]}]}`.
   `directions` holds 0–3 items, `evidence` 1–3 and `why_clauses` 1–2.
+  - **Strict schema**: every object declares all properties required and disallows additional properties. The wire
+    schema omits array bounds for compatibility across strict-schema providers; the prompt still specifies them,
+    and local `_validate` still enforces them with no change to `_parse_response`. The route keeps
+    `require_parameters: true`: an endpoint unable to honor `json_schema` is ineligible, not silently downgraded.
   - **One item shape**: every evidence field is a required string, and unused fields are `""`. A picked item fills
     `kind_id`; a done or related item fills `source_id`, `field` and `quote`. The 010 validator
     (`matching/openrouter.py` `_validate`) supports no `oneOf` and no nullable strings, so the schema avoids both. Every
@@ -112,8 +117,8 @@ R2–R4 and R13.
   done/related/picked split and the clause claim types put the semantic call into explicit, reviewable fields.
   SC-002 checks them on invented holdouts (prompt-critic rounds before the live check). The AI never sees opportunity
   data, so it cannot cite it.
-- **Alternatives**: letting the server compute "done/related" (impossible from text); strict `json_schema` mode
-  (008/010 found the route does not honour it reliably).
+- **Alternatives**: letting the server compute "done/related" (impossible from text); keeping `json_object`, which
+  let a malformed completion through with `finish_reason: stop` in the SC-001 timing run (see R9).
 
 ## R5 — Run lifecycle: 008's service, smaller
 
@@ -185,6 +190,9 @@ R2–R4 and R13.
   in a project, an attribution trap beside the student’s own work, and two independently supported directions from
   one pick). Before the first live run and each round, `prompt-critic` reviews prompt, schema and outputs. Every live run needs the owner's
   consent with call count and cost (estimate ≈ $0.001 a call, 10 calls ≈ $0.01).
+- **0.13.1 follow-up**: the 2026-12-09 SC-001 timing run produced seven valid results within 60 s; gate-01 returned
+  broken JSON after 14.4 s with `finish_reason: stop` (see `ai-gate.md`). Career now requests strict `json_schema`
+  (R4). The fix is covered by offline HTTP and schema tests; strict mode has not been timed live.
 - **Rationale**: owner rules (fix AI at the source, judge outputs first, paid consent).
 
 ## R10 — Frontend

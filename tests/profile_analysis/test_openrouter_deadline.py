@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sys
 from datetime import UTC, datetime, timedelta
 from threading import Event
@@ -17,6 +18,11 @@ from tests.profile_analysis.conftest import reply
 def loop_runner(request):
     with asyncio.Runner(loop_factory=request.param) as runner:
         yield runner
+
+
+def test_analysis_request_keeps_json_object():
+    request = openrouter._request({}, 'Test analysis prompt', SecretStr('invented-test-key'))
+    assert json.loads(request.content)['response_format'] == {'type': 'json_object'}
 
 
 def now():

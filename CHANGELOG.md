@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-10
+
+### Fixed
+- Career recommendations no longer fail when the AI returns malformed JSON, because the response shape is enforced by the provider.
+
 ## [0.13.0] - 2026-12-09
 
 ### Added
@@ -295,7 +300,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.10.0...v0.11.0
