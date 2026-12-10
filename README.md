@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.13.1-2f6bff)
+![Version](https://img.shields.io/badge/version-0.14.0-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.14.0** | Non-IT fields for vacancies, student preferences, opportunity filters and career directions; matching works across fields, with an idempotent demo seed |
 | **0.13.1** | Fix release: career recommendations enforce the response shape at the provider, preventing malformed JSON failures |
 | **0.13.0** | Career recommendations: students choose up to three kinds of work or “Not sure yet” and get up to three evidence-backed career directions with matching open opportunities |
 | **0.12.0** | Applications: students apply with a CV and track status; employers review applicants, change stages and send status emails |
@@ -44,7 +45,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 | **0.2.0** | Sign up, sign in and password reset for students and employers |
 | **0.1.0** | Design system, reference page templates and the design workflow |
 
-Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): career recommendations. See [CHANGELOG.md](CHANGELOG.md).
+Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): see the backlog for upcoming work. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -89,9 +90,9 @@ Next on the roadmap (see [specs/backlog.md](specs/backlog.md)): career recommend
 
 **Student opportunities** (`specs/004-student-opportunities`)
 - One list of active internships, vacancies and research opportunities, with a details page for each.
-- Keyword search; filters by type, work format, city and field; sort by newest or closing soonest; 10 per page.
+- Keyword search; filters by type, work format, city and field; field filters are grouped into IT and non-IT fields; sort by newest or closing soonest; 10 per page.
 - Search, filters, sort and page live in the address, so Back returns to the same list.
-- Match, Apply and Save are not built yet (prototype only).
+- Students can apply with a CV and optional note and track applications; employers review applicants and update stages.
 
 **Employer vacancies** (`specs/002-employer-vacancies`)
 - Posting wizard (Basics → Skills → Details → Preview), drafts, edit form, "My vacancies" with status groups and search.

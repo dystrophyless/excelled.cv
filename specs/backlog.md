@@ -50,7 +50,7 @@ next to the fields; Projects edits one project at a time; analysis steps open th
 long form to leave it (four exit-bar designs were rejected). Company profile and vacancy edit stay as they are. A section
 save must send only that section's changes and keep the profile version check.
 
-Added by the owner on 2026-12-09 (013): Novio is not only for IT students. Opportunity fields and the profile's "looking for" fields are IT-only today (plus Other); add non-IT fields (finance, marketing, HR, logistics, engineering, education, healthcare, law, …) as a later feature. Until then 013's non-IT career directions say Novio has no opportunities in that direction yet.
+Added by the owner on 2026-12-09 (done in 014, 0.14.0): Novio is not only for IT students. Opportunity fields and the profile's "looking for" fields now include non-IT fields, and non-IT career directions show matching opportunities.
 
 Client cache edge cases (011 review, deferred): data already shown in a tab can stay on screen briefly in rare cross-tab / in-flight races; the server re-checks access on every request.
 
