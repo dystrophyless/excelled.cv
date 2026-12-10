@@ -6,10 +6,14 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.catalog.enums import ACCEPTED_FIELDS, LABELS
+from src.catalog.enums import ACCEPTED_FIELDS, FIELD_LABELS
 from src.database import SessionMaker
 from src.profile_analysis.inputs import read_inputs
-from src.profile_analysis.models import ProfileAnalysis, ProfileAnalysisRun, ProfileRefinementCall
+from src.profile_analysis.models import (
+    ProfileAnalysis,
+    ProfileAnalysisRun,
+    ProfileRefinementCall,
+)
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
 from src.profiles.models import StudentProfile, StudentProject
 from src.student_skills.models import StudentSkill
@@ -95,7 +99,7 @@ async def read_state(profile_id: int, *, account_id: int, available: bool, clock
         return dict(
             account_id=account_id, complete=complete, skills_count=skills_count, projects_count=projects_count,
             has_saved=saved is not None,
-            fields=[field for field in ACCEPTED_FIELDS if LABELS[field] in inputs.payload['fields']], analysis=analysis,
+            fields=[field for field in ACCEPTED_FIELDS if FIELD_LABELS[field] in inputs.payload['fields']], analysis=analysis,
             run=dict(available=available, running=running, last=last, remaining=remaining, resets_at=resets_at),
             refinements=dict(remaining=refinements, resets_at=refinement_reset),
             limits=dict(min_skills=MIN_SKILLS, min_projects=MIN_PROJECTS, daily_analyses=DAILY_ANALYSES,

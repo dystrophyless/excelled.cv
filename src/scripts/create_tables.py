@@ -5,7 +5,7 @@ import selectors
 import sys
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from src.applications import models as application_models  # noqa: F401
 from src.auth import models as auth_models  # noqa: F401
@@ -16,6 +16,7 @@ from src.auth.models import (
     SignInThrottle,
 )
 from src.career import models as career_models  # noqa: F401
+from src.catalog.enums import FIELD_GROUPS
 from src.cv import models as cv_models  # noqa: F401
 from src.database import Base, async_engine
 from src.matching.models import EVIDENCE_CHECK, EVIDENCE_CHECK_NAME
@@ -56,6 +57,7 @@ async def create_tables(*, reset_auth: bool = False) -> None:
     deleted_docx = await upgrade_cv_pdf_only()
     print(f"CV PDF upgrade: deleted {deleted_docx} DOCX rows")
     await refine_vacancy_fields()
+    await add_non_it_fields()
     await add_research_type()
     for vacancy_id, old_text in await upgrade_salary():
         print(f"vacancy {vacancy_id}: salary text {old_text!a} was not converted and stays in the old column")
@@ -189,6 +191,17 @@ async def refine_vacancy_fields() -> None:
         for label in NEW_FIELD_LABELS:
             await connection.execute(text(f"ALTER TYPE vacancy_field ADD VALUE IF NOT EXISTS '{label}'"))
         await connection.execute(text("UPDATE vacancies SET field = 'data_analytics' WHERE field = 'data'"))
+
+
+async def add_non_it_fields(*, engine: AsyncEngine | None = None) -> None:
+    """014: add the non-IT vacancy field labels without changing existing rows."""
+    if engine is None:
+        engine = async_engine
+    async with engine.connect() as connection:
+        connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
+        for field, group in FIELD_GROUPS.items():
+            if group == "non_it":
+                await connection.execute(text(f"ALTER TYPE vacancy_field ADD VALUE IF NOT EXISTS '{field.value}'"))
 
 
 async def add_research_type() -> None:

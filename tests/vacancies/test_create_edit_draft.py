@@ -239,3 +239,18 @@ async def test_publishing_keeps_the_first_publication_time(client, employer, db)
     assert row.status == VacancyStatus.open
     assert row.published_at is not None
     assert datetime.fromisoformat(published["published_at"]) == row.published_at  # the same instant
+
+
+async def test_non_it_field_create_publish_and_edit(client, employer):
+    created = await create(client, employer, **complete(field="logistics", publish=True))
+    assert created.status_code == 201
+    assert created.json()["status"] == "open" and created.json()["field"] == "logistics"
+
+    other = await create(client, employer, **complete(field="other"))
+    assert other.status_code == 201 and other.json()["field"] == "other"
+    edited = await client.put(
+        f"{URL}/{other.json()['id']}",
+        json=complete(field="hr", version=other.json()["version"]), headers=employer.headers,
+    )
+    assert edited.status_code == 200 and edited.json()["field"] == "hr"
+    assert (await create(client, employer, **complete(field="accounting"))).status_code == 422

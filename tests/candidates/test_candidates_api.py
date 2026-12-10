@@ -161,3 +161,15 @@ async def test_same_pair_scores_identically_on_all_student_surfaces(
     for item in [catalogue.json()['items'][0], detail.json(), matches.json()['items'][0]]:
         assert item['id'] == vacancy.id
         assert item['match']['percent'] == candidate['match']['percent']
+
+
+async def test_finance_candidate_has_field_match(client, db, employer, student, make_student_profile, opportunity_factory):
+    vacancy = await opportunity_factory(field=VacancyField.finance, required=['Excel'], nice=[])
+    profile = await make_student_profile(student.user, looking_for_fields=[VacancyField.finance], visibility_told_at=NOW)
+    db.add(StudentSkill(profile_id=profile.id, key='excel', name='Excel', position=0))
+    await db.commit()
+    response = await client.get(url(vacancy.id), headers=employer.headers)
+    assert response.status_code == 200
+    items = response.json()['items']
+    assert len(items) == 1 and items[0]['profile_id'] == profile.id
+    assert items[0]['match']['field_match'] is True

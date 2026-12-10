@@ -8,9 +8,16 @@ from typing import Annotated, Literal
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as SchemaError
-from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+)
 
-from src.catalog.enums import LABELS, VacancyField
+from src.catalog.enums import FIELD_LABELS, VacancyField
 from src.profile_analysis.assets import ANALYSIS_SCHEMA, _parse_object
 from src.profile_analysis.inputs import compact_json
 from src.profile_analysis.matching import match_text
@@ -337,7 +344,7 @@ def normalize(content: str, snapshot: dict, fields: Sequence[VacancyField]) -> d
         by_field.setdefault(note.field.strip().casefold(), note)
     notes = []
     for field in fields:
-        note = by_field.get(LABELS[field].casefold())
+        note = by_field.get(FIELD_LABELS[field].casefold())
         notes.append({'field': field, 'assessment': _line(
             note.assessment, ANALYSIS_SCHEMA['$defs']['field_note']['properties']['assessment']['maxLength'],
         ) if note else None})

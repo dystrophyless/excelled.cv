@@ -191,3 +191,22 @@ async def test_the_number_of_queries_does_not_grow_with_the_items(
         assert await count(10) == one
     finally:
         event.remove(async_engine.sync_engine, "before_cursor_execute", record)
+
+
+async def test_non_it_fields_combined_with_city(client, student_with_profile, employer, make_vacancy):
+    from src.catalog.enums import City, VacancyField
+
+    for title, field, city in [
+        ("Marketing Almaty", VacancyField.marketing, City.almaty),
+        ("Sales Almaty", VacancyField.sales, City.almaty),
+        ("Marketing Astana", VacancyField.marketing, City.astana),
+        ("Finance Almaty", VacancyField.finance, City.almaty),
+    ]:
+        await make_vacancy(employer, title=title, field=field, city=city, status=S.open)
+    response = await client.get(
+        LIST, headers=student_with_profile.headers,
+        params=[("field", "marketing"), ("field", "sales"), ("city", "almaty")],
+    )
+    assert response.status_code == 200
+    assert response.json()["total"] == 2
+    assert set(titles(response.json())) == {"Marketing Almaty", "Sales Almaty"}
