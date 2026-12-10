@@ -7,12 +7,13 @@ from src.career.catalogue import CATALOGUE
 from src.career.inputs import answers_fp, profile_fp, read_inputs
 from src.career.models import CareerResult
 from src.career.schemas import Answers
-from src.catalog.enums import VacancyField
+from src.catalog.enums import Degree, VacancyField
+from src.profiles.models import StudentProfile, StudentProject
 from src.matching.repository import read_matches
 from src.student_skills.models import StudentSkill
 from src.users.models import UserRole
 from src.vacancies.models import Vacancy, VacancyStatus
-from tests.career.test_runs import api, check, make_api  # noqa: F401
+from tests.career.test_runs import api, check, make_api, runner  # noqa: F401
 
 
 @pytest.fixture
@@ -68,9 +69,10 @@ async def test_react_uses_skill_aliases_and_not_nice_to_have_or_other_fields(api
     await post('Backend with React', ['React'])
     await post('Frontend with Vue', ['Vue'], field=VacancyField.frontend, nice=['React'])
     rows = await openings(api)
-    assert rows['frontend-react'] == dict(state='none_now', items=[], all_link=True,
-                                         field=dict(value='frontend', label='Frontend'))
-    assert rows['accountant-auditor'] == dict(state='no_field', items=[], all_link=False, field=None)
+    assert rows['frontend-react'] == dict(state='none_now', items=[], all_link=True, shared=True,
+                                         field=dict(value='frontend', label='Frontend', group='it'))
+    assert rows['accountant-auditor'] == dict(state='none_now', items=[], all_link=True, shared=True,
+                                             field=dict(value='finance', label='Finance and Accounting', group='non_it'))
     alias = await post('Frontend with React.js', ['React.js'], field=VacancyField.frontend)
     assert ids((await openings(api))['frontend-react']) == [alias.id]
 
@@ -85,6 +87,54 @@ async def test_other_requires_direction_specific_markers_and_manual_qa_is_catch_
     assert ids(rows['business-analyst']) == [analyst.id] and not rows['business-analyst']['all_link']
     assert ids(rows['it-support']) == [support.id] and not rows['it-support']['all_link']
     assert ids(rows['qa-manual']) == [qa.id] and rows['qa-manual']['all_link']
+    assert rows['qa-manual']['shared'] is False
+
+
+@pytest.mark.parametrize(('field', 'kind'), [(VacancyField.finance, 'money'), (VacancyField.law, 'words')])
+async def test_non_it_prefill(api, db, field, kind):
+    await db.execute(update(StudentProfile).where(StudentProfile.id == api.profile_id).values(looking_for_fields=[field]))
+    await db.commit()
+    assert kind in (await api.get())['prefill']
+
+
+async def test_old_saved_result_remains_fresh_and_lists_finance(api, db, post, runner):
+    await db.execute(update(StudentProfile).where(StudentProfile.id == api.profile_id).values(
+        university='Example University', degree=Degree.bachelor, major='Accounting', study_year=3,
+        graduated=False, looking_for_fields=[VacancyField.other], position_types=[], about='I study accounting.'))
+    db.add(StudentProject(profile_id=api.profile_id, position=0, title='Budget', description='Prepared a budget'))
+    db.add_all([StudentSkill(profile_id=api.profile_id, position=i, key=key, name=name)
+                for i, (key, name) in enumerate([('ifrs', 'IFRS'), ('1c', '1C')])])
+    await db.commit()
+    check(await api.put(kinds=('money',)), 200)
+    db.add(CareerResult(profile_id=api.profile_id, made_at=datetime(2026, 12, 9, tzinfo=UTC),
+                        catalogue_version=2,
+                        profile_fp='99cd17ca79611a7105679af32f1b8472ed1f070f443558a99815b00171f81101',
+                        answers_fp='d8090e468259b4580437e63ede94a429ece97e52bd1921ff2c79c5a6fdaa5e16',
+                        not_sure=False, directions=[dict(id=id_, evidence=[], why_clauses=[])
+                                                    for id_ in ('accountant-auditor', 'financial-analyst')]))
+    await db.commit()
+    accountant = await post('Accounting', ['IFRS'], field=VacancyField.finance)
+    analyst = await post('Analysis', ['Financial Modeling'], field=VacancyField.finance)
+    result = (await api.get())['result']
+    assert result['stale'] == []
+    rows = {direction['id']: direction['openings'] for direction in result['directions']}
+    assert ids(rows['accountant-auditor']) == [accountant.id]
+    assert ids(rows['financial-analyst']) == [analyst.id]
+    assert runner.calls == []
+
+
+async def test_finance_markers_and_unshared_direction(api, db, post):
+    await seed_result(api, db, 'accountant-auditor', 'financial-analyst', 'digital-marketer')
+    one = await post('Bookkeeper', ['1C'], field=VacancyField.finance)
+    two = await post('Reporting', ['IFRS'], field=VacancyField.finance)
+    analyst = await post('Analyst', ['Financial Modeling'], field=VacancyField.finance)
+    await post('Unclaimed', ['Excel'], field=VacancyField.finance)
+    rows = await openings(api)
+    assert set(ids(rows['accountant-auditor'])) == {one.id, two.id}
+    assert ids(rows['financial-analyst']) == [analyst.id]
+    assert rows['accountant-auditor']['shared'] is True
+    assert rows['accountant-auditor']['field']['group'] == 'non_it'
+    assert rows['digital-marketer']['shared'] is False
 
 
 async def test_openings_rank_with_010_and_keep_postings_below_threshold(api, db, post):

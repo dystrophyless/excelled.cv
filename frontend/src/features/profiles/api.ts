@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { FieldGroup } from "@/lib/field-groups";
 import { currenciesOrKnown, type CurrencyOption } from "@/lib/money";
 import type { CompanyProfile, CompanyValues, Option, ProfileCatalog, StudentProfile, StudentValues } from "./model";
 import { toStudentIn } from "./model";
@@ -70,7 +71,7 @@ export type ApiProfileCatalog = {
   industries: ApiOption[];
   company_sizes: ApiOption[];
   degrees: (ApiOption & { max_year: number })[];
-  fields: (ApiOption & { description: string })[];
+  fields: (ApiOption & { description: string; group?: FieldGroup })[];
   types: ApiOption[];
   language_levels: ApiOption[];
   formats?: ApiOption[];
@@ -142,7 +143,7 @@ export const toProfileCatalog = (c: ApiProfileCatalog): ProfileCatalog => ({
   industries: c.industries,
   companySizes: c.company_sizes,
   degrees: c.degrees.map((d) => ({ value: d.value, label: d.label, maxYear: d.max_year })),
-  fields: c.fields.map((f) => ({ value: f.value, label: f.label, description: f.description })),
+  fields: c.fields.map((f) => ({ value: f.value, label: f.label, description: f.description, group: f.group })),
   types: c.types,
   languageLevels: c.language_levels,
   formats: c.formats ?? [],

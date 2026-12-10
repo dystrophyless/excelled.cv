@@ -679,8 +679,38 @@
       "name": "Accountant / auditor",
       "family": "Finance",
       "summary": "Keep a company's books and check that reports are correct",
-      "field": null,
-      "markers": [],
+      "field": "finance",
+      "markers": [
+        {
+          "name": "Accounting",
+          "aliases": [
+            "Bookkeeping"
+          ]
+        },
+        {
+          "name": "IFRS",
+          "aliases": []
+        },
+        {
+          "name": "1C",
+          "aliases": [
+            "1С",
+            "1C:Enterprise"
+          ]
+        },
+        {
+          "name": "Tax Accounting",
+          "aliases": []
+        },
+        {
+          "name": "Financial Reporting",
+          "aliases": []
+        },
+        {
+          "name": "Audit",
+          "aliases": []
+        }
+      ],
       "group": null,
       "is_group": false,
       "catch_all": false,
@@ -698,8 +728,29 @@
       "name": "Financial analyst",
       "family": "Finance",
       "summary": "Analyse money: budgets, forecasts and investment decisions",
-      "field": null,
-      "markers": [],
+      "field": "finance",
+      "markers": [
+        {
+          "name": "Financial Modeling",
+          "aliases": []
+        },
+        {
+          "name": "Financial Analysis",
+          "aliases": []
+        },
+        {
+          "name": "Corporate Finance",
+          "aliases": []
+        },
+        {
+          "name": "Valuation",
+          "aliases": []
+        },
+        {
+          "name": "Budgeting",
+          "aliases": []
+        }
+      ],
       "group": null,
       "is_group": false,
       "catch_all": false,
@@ -716,8 +767,29 @@
       "name": "Economist",
       "family": "Finance",
       "summary": "Study markets and prices to advise companies and the state",
-      "field": null,
-      "markers": [],
+      "field": "finance",
+      "markers": [
+        {
+          "name": "Econometrics",
+          "aliases": []
+        },
+        {
+          "name": "Macroeconomics",
+          "aliases": []
+        },
+        {
+          "name": "Microeconomics",
+          "aliases": []
+        },
+        {
+          "name": "Stata",
+          "aliases": []
+        },
+        {
+          "name": "EViews",
+          "aliases": []
+        }
+      ],
       "group": null,
       "is_group": false,
       "catch_all": false,
@@ -734,7 +806,7 @@
       "name": "Digital marketer",
       "family": "Marketing and sales",
       "summary": "Bring customers online through ads, social media and search",
-      "field": null,
+      "field": "marketing",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -753,7 +825,7 @@
       "name": "Sales / business development",
       "family": "Marketing and sales",
       "summary": "Find clients and close deals",
-      "field": null,
+      "field": "sales",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -771,7 +843,7 @@
       "name": "HR specialist / recruiter",
       "family": "People",
       "summary": "Hire people and take care of them at work",
-      "field": null,
+      "field": "hr",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -789,7 +861,7 @@
       "name": "Logistics / supply chain specialist",
       "family": "Operations",
       "summary": "Plan how goods are bought, stored and delivered",
-      "field": null,
+      "field": "logistics",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -808,7 +880,7 @@
       "name": "Project manager",
       "family": "Operations",
       "summary": "Lead a project to finish on time and within budget",
-      "field": null,
+      "field": "project_management",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -827,8 +899,33 @@
       "name": "Mechanical / industrial engineer",
       "family": "Engineering",
       "summary": "Design machines and improve how factories work",
-      "field": null,
-      "markers": [],
+      "field": "engineering",
+      "markers": [
+        {
+          "name": "SolidWorks",
+          "aliases": []
+        },
+        {
+          "name": "Autodesk Inventor",
+          "aliases": []
+        },
+        {
+          "name": "CATIA",
+          "aliases": []
+        },
+        {
+          "name": "Technical Drawing",
+          "aliases": []
+        },
+        {
+          "name": "Manufacturing Processes",
+          "aliases": []
+        },
+        {
+          "name": "AutoCAD",
+          "aliases": []
+        }
+      ],
       "group": null,
       "is_group": false,
       "catch_all": false,
@@ -844,8 +941,33 @@
       "name": "Civil engineer",
       "family": "Engineering",
       "summary": "Design and supervise buildings, roads and bridges",
-      "field": null,
-      "markers": [],
+      "field": "engineering",
+      "markers": [
+        {
+          "name": "Revit",
+          "aliases": []
+        },
+        {
+          "name": "ArchiCAD",
+          "aliases": []
+        },
+        {
+          "name": "Civil 3D",
+          "aliases": []
+        },
+        {
+          "name": "Structural Analysis",
+          "aliases": []
+        },
+        {
+          "name": "Construction Estimating",
+          "aliases": []
+        },
+        {
+          "name": "AutoCAD",
+          "aliases": []
+        }
+      ],
       "group": null,
       "is_group": false,
       "catch_all": false,
@@ -861,8 +983,25 @@
       "name": "Oil and gas engineer",
       "family": "Engineering",
       "summary": "Find and produce oil and gas safely",
-      "field": null,
-      "markers": [],
+      "field": "engineering",
+      "markers": [
+        {
+          "name": "Petroleum Engineering",
+          "aliases": []
+        },
+        {
+          "name": "Reservoir Engineering",
+          "aliases": []
+        },
+        {
+          "name": "Drilling",
+          "aliases": []
+        },
+        {
+          "name": "Petrel",
+          "aliases": []
+        }
+      ],
       "group": null,
       "is_group": false,
       "catch_all": false,
@@ -878,8 +1017,25 @@
       "name": "Electrical / power engineer",
       "family": "Engineering",
       "summary": "Design and maintain electrical and power systems",
-      "field": null,
-      "markers": [],
+      "field": "engineering",
+      "markers": [
+        {
+          "name": "Electrical Engineering",
+          "aliases": []
+        },
+        {
+          "name": "AutoCAD Electrical",
+          "aliases": []
+        },
+        {
+          "name": "Power Systems",
+          "aliases": []
+        },
+        {
+          "name": "PLC",
+          "aliases": []
+        }
+      ],
       "group": null,
       "is_group": false,
       "catch_all": false,
@@ -895,7 +1051,7 @@
       "name": "Teacher",
       "family": "Education",
       "summary": "Teach and help students learn",
-      "field": null,
+      "field": "education",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -912,7 +1068,7 @@
       "name": "Physician / medical resident",
       "family": "Healthcare",
       "summary": "Diagnose and treat patients",
-      "field": null,
+      "field": "healthcare",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -929,7 +1085,7 @@
       "name": "Lawyer / legal counsel",
       "family": "Law",
       "summary": "Advise on the law, draft contracts, protect a client's interests",
-      "field": null,
+      "field": "law",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -946,7 +1102,7 @@
       "name": "Journalist / content editor",
       "family": "Media",
       "summary": "Find stories and write or edit texts for media and brands",
-      "field": null,
+      "field": "media",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -964,7 +1120,7 @@
       "name": "Graphic designer",
       "family": "Creative",
       "summary": "Create visual identities, posters and illustrations",
-      "field": null,
+      "field": "graphic_design",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -982,7 +1138,7 @@
       "name": "Translator / interpreter",
       "family": "Languages",
       "summary": "Translate texts and speech between languages",
-      "field": null,
+      "field": "translation",
       "markers": [],
       "group": null,
       "is_group": false,
@@ -1183,6 +1339,19 @@
     "devops": "systems",
     "security": "systems",
     "design": "design",
-    "product": "product"
+    "product": "product",
+    "finance": "money",
+    "marketing": "customers",
+    "sales": "customers",
+    "hr": "people",
+    "education": "people",
+    "logistics": "engineering",
+    "engineering": "engineering",
+    "project_management": "product",
+    "healthcare": "health",
+    "law": "words",
+    "media": "words",
+    "translation": "words",
+    "graphic_design": "design"
   }
 }

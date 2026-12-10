@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { MatchBars } from "@/components/domain";
 import { Icon } from "@/components/icons";
 import { Button, TextLink, ThinkingLoader, Tray } from "@/components/ui";
-import { hasFieldLink, resetText, staleTitle, tier, type CareerData, type Direction, type Evidence, type OpeningItem, type Stale } from "../model";
+import { hasFieldLink, resetText, staleTitle, tier, type CareerData, type Direction, type Openings as OpeningsData, type Evidence, type OpeningItem, type Stale } from "../model";
 import styles from "./career.module.css";
 
 export const PERCENT_HELP = "career-percent-help";
@@ -69,12 +69,13 @@ function OpeningRow({ item, href }: { item: OpeningItem; href: string }) {
   );
 }
 
-export function Openings({ d, routes }: { d: Direction; routes: DirectionRoutes }) {
-  const o = d.openings;
+const LINK_TAIL = { "any-stack": "any stack", "any-specialty": "any specialty", "see-all": "" } as const;
+
+export function Openings({ d, o, routes }: { d: Direction; o: OpeningsData; routes: DirectionRoutes }) {
   const link = hasFieldLink(o) ? (
     <TextLink to={routes.field(o.field.value)} tone="muted" className={styles.seeAll} data-testid="see-all">
-      {d.splitByStack ? `All ${o.field.label} opportunities, ` : `See all ${o.field.label} opportunities`}
-      <span className={styles.glue}>{d.splitByStack ? "any stack" : ""}<Icon name="arrowRight" size={14} className={styles.arrow} /></span>
+      {d.link === "see-all" ? `See all ${o.field.label} opportunities` : `All ${o.field.label} opportunities, `}
+      <span className={styles.glue}>{LINK_TAIL[d.link]}<Icon name="arrowRight" size={14} className={styles.arrow} /></span>
     </TextLink>
   ) : null;
   return (
@@ -82,7 +83,6 @@ export function Openings({ d, routes }: { d: Direction; routes: DirectionRoutes 
       <h3 className={styles.openHead} id={`open-${d.id}`}><Icon name="vacancy" size={14} />Open on Novio</h3>
       {o.state === "listed" && <ul className={styles.openList}>{o.items.map((x) => <OpeningRow key={x.id} item={x} href={routes.opening(x.id, d.id)} />)}</ul>}
       {o.state === "none_now" && <p className={styles.none}>No open opportunities in this direction right now.</p>}
-      {o.state === "no_field" && <p className={styles.none}>Novio has no opportunities in this direction yet.</p>}
       {link}
     </section>
   );
@@ -96,7 +96,7 @@ export function DirectionTray({ d, routes }: { d: Direction; routes: DirectionRo
       stretch
       className={styles.dirTray}
       padding="lg"
-      footer={<Openings d={d} routes={routes} />}
+      footer={d.openings ? <Openings d={d} o={d.openings} routes={routes} /> : undefined}
       id={`direction-${d.id}`}
       aria-labelledby={`name-${d.id}`}
       data-testid="direction"

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Field } from "../field";
 import styles from "./combobox.module.css";
@@ -33,6 +33,8 @@ export type ComboboxOption = {
   description?: string;
   /** Extra search terms that are not shown unless they matched: aliases, abbreviations, former names */
   keywords?: string[];
+  /** Section heading (014): consecutive options with the same group sit under one heading while the list is not filtered */
+  group?: string;
 };
 
 type BaseProps = {
@@ -55,6 +57,8 @@ type BaseProps = {
   /** At most this many options are listed (default: all) */
   limit?: number;
   disabled?: boolean;
+  /** The in-flow list shows ~6 options with descriptions instead of ~3 (a long grouped list the user browses: 014 fields) */
+  tall?: boolean;
   className?: string;
   "data-testid"?: string;
 };
@@ -308,7 +312,7 @@ export function Combobox(props: ComboboxProps) {
   return (
     <Field label={label} hint={hint} error={error} optional={optional} required={required} className={className}>
       {(control) => (
-        <div className={styles.wrap} data-testid={props["data-testid"]} data-flow={flow || undefined}>
+        <div className={styles.wrap} data-testid={props["data-testid"]} data-flow={flow || undefined} data-tall={props.tall || undefined}>
           <div
             className={styles.box}
             data-filled={filled || undefined}
@@ -388,9 +392,19 @@ export function Combobox(props: ComboboxProps) {
               {items.length === 0 && !loading && <li className={styles.empty}>{emptyText}</li>}
               {items.map((item, i) => {
                 const on = item.kind === "option" && !multiple && item.option.value === single && single !== "";
+                // headings only for the full list: a typed search ranks across sections
+                const heading =
+                  (showAll || !q) && item.kind === "option" && item.option.group &&
+                  (() => {
+                    const prev = items[i - 1];
+                    return !(prev?.kind === "option" && prev.option.group === item.option.group);
+                  })()
+                    ? item.option.group
+                    : undefined;
                 return (
+                  <Fragment key={item.kind === "option" ? `o-${item.option.value}` : `c-${item.text}`}>
+                  {heading && <li role="presentation" className={styles.groupLabel}>{heading}</li>}
                   <li
-                    key={item.kind === "option" ? `o-${item.option.value}` : `c-${item.text}`}
                     id={optionId(i)}
                     data-index={i}
                     role="option"
@@ -417,6 +431,7 @@ export function Combobox(props: ComboboxProps) {
                     )}
                     {on && <Icon name="check" size={16} />}
                   </li>
+                  </Fragment>
                 );
               })}
             </ul>

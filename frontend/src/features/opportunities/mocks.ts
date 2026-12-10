@@ -19,7 +19,7 @@ export const DETAILS_PATH = `${BASE}/details`;
 
 export const CATALOG: OpportunityCatalog = {
   types: [...VACANCY_CATALOG.types],
-  fields: PROFILE_CATALOG.fields.map(({ value, label }) => ({ value, label })),
+  fields: PROFILE_CATALOG.fields.map(({ value, label, group }) => ({ value, label, group })),
   cities: VACANCY_CATALOG.cities,
   formats: VACANCY_CATALOG.formats,
   currencies: VACANCY_CATALOG.currencies,

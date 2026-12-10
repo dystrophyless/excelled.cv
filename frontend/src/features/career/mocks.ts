@@ -1,7 +1,7 @@
 import { matchOf } from "@/features/opportunities/matchMocks";
 import { CATALOG, detailOf } from "@/features/opportunities/mocks";
 import type {
-  Answers, CareerData, CareerResult, Direction, Evidence, EvidenceSource, Kind, OpeningItem, Openings, RunInfo, Stale,
+  Answers, CareerData, CareerResult, Direction, Evidence, EvidenceSource, Kind, OpeningItem, Openings, OpeningsField, RunInfo, Stale,
 } from "./model";
 
 /*
@@ -52,7 +52,18 @@ const kindLabel = (id: string) => KINDS.find((x) => x.id === id)!.label;
 
 const label = (list: { value: string; label: string }[], v: string | null) => list.find((x) => x.value === v)?.label ?? "";
 
+/** 014: invented non-IT postings (the 004 mocks are all IT); the percent is fixed, as the 010 formula needs their skills too */
+const NON_IT_OPENINGS: Record<string, OpeningItem> = {
+  f1: { id: "f1", title: "Junior accountant", company: "Tengri Audit", typeLabel: "Full-time", percent: 62 },
+  f2: { id: "f2", title: "Audit assistant", company: "Tengri Audit", typeLabel: "Internship", percent: 48 },
+  f3: { id: "f3", title: "Accounts payable trainee", company: "Steppe Retail", typeLabel: "Internship", percent: null },
+  m1: { id: "m1", title: "Social media and content intern", company: "Sanat Media Group", typeLabel: "Internship", percent: 55 },
+  e1: { id: "e1", title: "Junior design engineer", company: "Qazaq Machinery", typeLabel: "Full-time", percent: 41 },
+  e2: { id: "e2", title: "Production engineer trainee", company: "Qazaq Machinery", typeLabel: "Internship", percent: null },
+};
+
 function opening(id: string, skills: string[]): OpeningItem {
+  if (NON_IT_OPENINGS[id]) return NON_IT_OPENINGS[id];
   const d = detailOf(id)!;
   return { id, title: d.title, company: d.company.name, typeLabel: label(CATALOG.types, d.type), percent: matchOf(d, { skills, reason: false }).percent };
 }
@@ -62,13 +73,15 @@ const top3 = (ids: string[], skills: string[]) =>
   ids.map((i) => opening(i, skills)).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0)).slice(0, 3)
     .map((o) => (o.percent !== null && o.percent < MIN_PERCENT ? { ...o, percent: null } : o));
 
-/** [] = the field has nothing open right now; null = non-IT, no listings on Novio */
-const openings = (field: [string, string] | null, ids: string[] | null, skills: string[]): Openings =>
-  field === null || ids === null
-    ? { state: "no_field" }
-    : ids.length === 0
-      ? { state: "none_now", field: { value: field[0], label: field[1] } }
-      : { state: "listed", field: { value: field[0], label: field[1] }, items: top3(ids, skills) };
+const NON_IT_FIELDS = new Set(["finance", "marketing", "sales", "hr", "logistics", "project_management", "engineering", "education", "healthcare", "law", "media", "graphic_design", "translation"]);
+const fieldOf = (field: [string, string]): OpeningsField => ({
+  value: field[0], label: field[1], group: field[0] === "other" ? "other" : NON_IT_FIELDS.has(field[0]) ? "non_it" : "it",
+});
+/** [] = the field has nothing open right now. 014: every direction has a field, so there is no "no listings" state */
+const openings = (field: [string, string], ids: string[], skills: string[]): Openings =>
+  ids.length === 0
+    ? { state: "none_now", field: fieldOf(field) }
+    : { state: "listed", field: fieldOf(field), items: top3(ids, skills) };
 
 /* ── Directions ─────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -77,9 +90,9 @@ type Why = { text: string; uses: EvidenceSource[] };
 const why = (text: string, ...uses: EvidenceSource[]): Why => ({ text, uses });
 
 type Item = {
-  id: string; name: string; summary: string; kind: string; field: [string, string] | null; split?: boolean;
-  /** posting ids; [] = none open now; null = no listings */
-  open: string[] | null;
+  id: string; name: string; summary: string; kind: string; field: [string, string]; split?: boolean;
+  /** posting ids; [] = none open now */
+  open: string[];
   /** profile evidence, without the picked line (that one is made from the answers) */
   evidence: Evidence[];
   /** the sentence when the kind is picked / when it is not (null = none) */
@@ -108,17 +121,17 @@ const BY_KIND: Record<string, Item> = {
     picked: why("You picked running computers and networks. Security analysts watch systems for attacks and help to protect data.", "answers"), plain: null },
   product: { id: "product-manager", name: "Product manager", summary: "Decide what to build and why, with users and the team", kind: "product", field: ["product", "Product"], open: ["o23"], evidence: [],
     picked: why("You picked planning products. Product managers decide what to build and why, together with users and the team.", "answers"), plain: null },
-  money: { id: "accountant-auditor", name: "Accountant / auditor", summary: "Keep a company's books and check that reports are correct", kind: "money", field: null, open: null, evidence: [],
+  money: { id: "accountant-auditor", name: "Accountant / auditor", summary: "Keep a company's books and check that reports are correct", kind: "money", field: ["finance", "Finance and Accounting"], split: true, open: ["f1", "f2", "f3"], evidence: [],
     picked: why("You picked counting and managing money. Accountants keep a company's books and check that its reports are correct.", "answers"), plain: null },
-  customers: { id: "digital-marketer", name: "Digital marketer", summary: "Bring customers online through ads, social media and search", kind: "customers", field: null, open: null, evidence: [],
+  customers: { id: "digital-marketer", name: "Digital marketer", summary: "Bring customers online through ads, social media and search", kind: "customers", field: ["marketing", "Marketing"], open: ["m1"], evidence: [],
     picked: why("You picked selling and promoting. Digital marketers bring customers to a company through ads, social media and search.", "answers"), plain: null },
-  people: { id: "hr-recruiter", name: "HR specialist / recruiter", summary: "Hire people and take care of them at work", kind: "people", field: null, open: null, evidence: [],
+  people: { id: "hr-recruiter", name: "HR specialist / recruiter", summary: "Hire people and take care of them at work", kind: "people", field: ["hr", "HR and Recruiting"], open: [], evidence: [],
     picked: why("You picked hiring and teaching people. HR specialists find new employees and help them settle in at work.", "answers"), plain: null },
-  engineering: { id: "logistics", name: "Logistics / supply chain specialist", summary: "Plan how goods are bought, stored and delivered", kind: "engineering", field: null, open: null, evidence: [],
+  engineering: { id: "logistics", name: "Logistics / supply chain specialist", summary: "Plan how goods are bought, stored and delivered", kind: "engineering", field: ["logistics", "Logistics and Supply Chain"], open: [], evidence: [],
     picked: why("You picked building and moving real things. Logistics specialists plan how goods are bought, stored and delivered.", "answers"), plain: null },
-  words: { id: "journalist-editor", name: "Journalist / content editor", summary: "Find stories and write or edit texts for media and brands", kind: "words", field: null, open: null, evidence: [],
+  words: { id: "journalist-editor", name: "Journalist / content editor", summary: "Find stories and write or edit texts for media and brands", kind: "words", field: ["media", "Media and Journalism"], open: [], evidence: [],
     picked: why("You picked writing and translating. Journalists find stories and write or edit texts for media and brands.", "answers"), plain: null },
-  health: { id: "physician", name: "Physician / medical resident", summary: "Diagnose and treat patients", kind: "health", field: null, open: null, evidence: [],
+  health: { id: "physician", name: "Physician / medical resident", summary: "Diagnose and treat patients", kind: "health", field: ["healthcare", "Medicine and Healthcare"], open: [], evidence: [],
     picked: why("You picked treating patients. Physicians diagnose illnesses and treat patients, and residents work under senior doctors.", "answers"), plain: null },
 };
 
@@ -182,7 +195,7 @@ const PERSONAS: Record<PersonaId, Persona> = {
       { ...BY_KIND.money, evidence: [project("Debate club budget", "Kept the income and expense book of the debate club in Excel"), skill("1C")],
         picked: why("You picked counting and managing money, and you kept the income and expense book of your debate club in Excel.", "answers", "project"),
         plain: why("You kept the income and expense book of your debate club in Excel.", "project") },
-      { id: "financial-analyst", name: "Financial analyst", summary: "Analyze money: budgets, forecasts and investment decisions", kind: "money", field: null, open: null, evidence: [skill("Excel"), about("I like finding patterns in numbers")],
+      { id: "financial-analyst", name: "Financial analyst", summary: "Analyze money: budgets, forecasts and investment decisions", kind: "money", field: ["finance", "Finance and Accounting"], split: true, open: [], evidence: [skill("Excel"), about("I like finding patterns in numbers")],
         picked: why("You picked counting and managing money; financial analysts study budgets and forecasts.", "answers"),
         plain: why("Financial analysts study budgets and forecasts.") },
       { ...BY_KIND.data, evidence: [skill("Excel"), about("I like finding patterns in numbers")],
@@ -203,14 +216,14 @@ const PERSONAS: Record<PersonaId, Persona> = {
     name: "Zarina", line: "Philology, 3rd year, translation and editing", skills: ["Kazakh", "English", "Russian"],
     picks: { kinds: ["words"], notSure: false }, prefill: [],
     pool: [
-      { id: "translator", name: "Translator / interpreter", summary: "Translate texts and speech between languages", kind: "words", field: null, open: null,
+      { id: "translator", name: "Translator / interpreter", summary: "Translate texts and speech between languages", kind: "words", field: ["translation", "Translation and Languages"], open: [],
         evidence: [project("Student film subtitles", "Translated the subtitles of a student film from Kazakh to English"), skill("English")],
         picked: why("You picked writing and translating, and you translated the subtitles of a student film.", "answers", "project"),
         plain: why("You translated the subtitles of a student film from Kazakh to English.", "project") },
       { ...BY_KIND.words, evidence: [project("Faculty newspaper", "Edited the faculty newspaper for two terms")],
         picked: why("You picked writing and translating, and you edited your faculty newspaper for two terms.", "answers", "project"),
         plain: why("You edited your faculty newspaper for two terms.", "project") },
-      { id: "teacher", name: "Teacher", summary: "Teach and help students learn", kind: "people", field: null, open: null, evidence: [studies("Philology, 3rd year")],
+      { id: "teacher", name: "Teacher", summary: "Teach and help students learn", kind: "people", field: ["education", "Education and Teaching"], open: [], evidence: [studies("Philology, 3rd year")],
         picked: why("You picked hiring and teaching people, and you study Philology; teachers prepare lessons and help students who fall behind.", "answers", "studies"),
         plain: why("You study Philology; teachers prepare lessons and help students who fall behind.", "studies") },
     ],
@@ -262,7 +275,7 @@ export function buildResult(who: PersonaId, answers: Answers, stale: Stale = { a
       const evidence = all.filter((e) => !hidden.has(e.source));
       const sentence = text && !text.uses.some((u) => hidden.has(u)) ? text.text : null;
       const d: Direction = {
-        id: it.id, name: it.name, summary: it.summary, why: sentence, evidence, backed, splitByStack: Boolean(it.split),
+        id: it.id, name: it.name, summary: it.summary, why: sentence, evidence, backed, link: !it.split ? "see-all" : fieldOf(it.field).group === "non_it" ? "any-specialty" : "any-stack",
         openings: openings(it.field, it.open, skills),
       };
       return d;
@@ -278,7 +291,7 @@ export const LONG_RESULT: CareerResult = {
   madeAt: MADE_AT, stale: { answers: false, profile: false },
   directions: [
     {
-      id: "logistics", name: "Logistics / supply chain specialist", backed: true, splitByStack: false,
+      id: "logistics", name: "Logistics / supply chain specialist", backed: true, link: "see-all",
       summary: "Plan how goods are bought, stored and delivered, from the first quote to the last signed delivery note",
       why: "You picked building and moving real things, and your university project planned the weekly deliveries of three student cafés.",
       evidence: [
@@ -286,20 +299,20 @@ export const LONG_RESULT: CareerResult = {
         project("Delivery routes for the faculty cafés", "Planned the weekly delivery routes of three cafés and kept their stock records in one table"),
         studies("Logistics and Supply Chain Management, 3rd year"),
       ],
-      openings: { state: "none_now", field: { value: "logistics", label: "Logistics" } },
+      openings: { state: "none_now", field: { value: "logistics", label: "Logistics and Supply Chain", group: "non_it" } },
     },
     {
-      id: "mechanical-engineer", name: "Mechanical / industrial engineer", backed: false, splitByStack: false,
+      id: "mechanical-engineer", name: "Mechanical / industrial engineer", backed: false, link: "any-specialty",
       summary: "Design machines and improve how factories work, from the first sketch of a part to the last quality check",
       why: "You picked building and moving real things; mechanical engineers design machines and improve how factories work.",
       evidence: [
         { kind: "picked", source: "answers", label: "You picked", quote: "Build and move real things" },
         about("I like taking apart machines to see how a production line fits together"),
       ],
-      openings: { state: "no_field" },
+      openings: { state: "listed", field: { value: "engineering", label: "Engineering", group: "non_it" }, items: top3(["e1", "e2"], []) },
     },
     {
-      id: "data-scientist", name: "Data scientist / ML engineer", backed: true, splitByStack: false,
+      id: "data-scientist", name: "Data scientist / ML engineer", backed: true, link: "see-all",
       summary: "Build models that predict, classify and recommend",
       why: "Your thesis project compared three forecasting methods for the demand for city bicycles, using Python.",
       evidence: [

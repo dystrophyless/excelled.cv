@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { expectNoA11yViolations } from "./support/a11y";
 import { mockSignOut, signedInAs, signedOut } from "./support/auth-api";
 import {
-  ACCOUNTANT, ACCOUNT_ID, FRONTEND, MADE_AT, PM, RESETS_AT, UIUX, answers, careerServer, resultOf, stateFixture, withResult,
+  ACCOUNTANT, ACCOUNTANT_NONE, OLD_NO_FIELD, QA, ACCOUNT_ID, FRONTEND, MADE_AT, PM, RESETS_AT, UIUX, answers, careerServer, resultOf, stateFixture, withResult,
   type ApiCareerState,
 } from "./support/career-api";
 import { detailFixture, mockOpportunity, signedInStudent } from "./support/opportunities-api";
@@ -269,13 +269,43 @@ test.describe("S2 Result", () => {
     await expect(page).toHaveURL(/\/app\/profile\/skills/);
   });
 
-  test("a direction without a field says Novio has no opportunities there, and no link", async ({ page }) => {
-    await open(page, withResult([ACCOUNTANT, UIUX]));
+  test("a non-IT direction lists its rows with an any-specialty link; QA says See all; the old no-field line is gone", async ({ page }) => {
+    await open(page, withResult([ACCOUNTANT, QA, { ...FRONTEND, group: "frontend" }]));
     const tray = trays(page).first();
-    await expect(tray.getByTestId("direction-openings")).toHaveAttribute("data-state", "no_field");
-    await expect(tray.getByText("Novio has no opportunities in this direction yet.")).toBeVisible();
-    await expect(tray.getByTestId("see-all")).toHaveCount(0);
+    await expect(tray.getByTestId("direction-openings")).toHaveAttribute("data-state", "listed");
+    await expect(tray.getByTestId("opening-row")).toHaveCount(1);
+    await expect(tray.getByTestId("opening-row")).toContainText("Junior accountant");
+    await expect(tray.getByTestId("see-all")).toContainText("All Finance and Accounting opportunities, any specialty");
+    await expect(tray.getByTestId("see-all")).toHaveAttribute("href", "/app/opportunities?field=finance");
     await expect(tray.getByTestId("direction-why")).toHaveCount(0); // no clause survived: no why
+    await expect(trays(page).nth(1).getByTestId("see-all")).toHaveText(/See all QA opportunities/);
+    await expect(trays(page).nth(1).getByTestId("see-all")).toHaveText("See all QA opportunities"); // shared: true, still not "any specialty"
+    await expect(trays(page).nth(1).getByTestId("see-all")).not.toContainText("any specialty");
+    await expect(trays(page).nth(1).getByTestId("see-all")).not.toContainText("any stack");
+    await expect(trays(page).nth(2).getByTestId("see-all")).toContainText("All Frontend opportunities, any stack");
+    await expect(page.getByText("Novio has no opportunities in this direction yet")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("a non-IT direction with nothing open now: the none-now copy and the any-specialty link", async ({ page }) => {
+    await open(page, withResult([ACCOUNTANT_NONE, UIUX]));
+    const tray = trays(page).first();
+    await expect(tray.getByTestId("direction-openings")).toHaveAttribute("data-state", "none_now");
+    await expect(tray).toContainText("No open opportunities in this direction right now.");
+    await expect(tray.getByTestId("see-all")).toContainText("All Finance and Accounting opportunities, any specialty");
+    await expect(page.getByText("Novio has no opportunities in this direction yet")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+  });
+
+  test("an old (0.13.1) response with no field: that direction has no openings section and nothing crashes", async ({ page }) => {
+    await open(page, withResult([UIUX, OLD_NO_FIELD]));
+    await expect(trays(page)).toHaveCount(2);
+    const old = trays(page).nth(1);
+    await expect(old.getByRole("heading", { level: 2, name: "Product manager" })).toBeVisible();
+    await expect(old.getByTestId("direction-openings")).toHaveCount(0);
+    await expect(old.getByTestId("see-all")).toHaveCount(0);
+    await expect(page.getByText("Novio has no opportunities in this direction yet")).toHaveCount(0);
+    await expect(trays(page).first().getByTestId("direction-openings")).toHaveCount(1);
   });
 
   test("an empty result: No direction fits clearly yet, with Change answers and Add a project", async ({ page }) => {
@@ -430,8 +460,8 @@ const main = (page: Page) => page.getByRole("main");
 test.describe("S2 openings footer and the round trip", () => {
   test.skip(({ isMobile }) => isMobile, "wide-screen behaviour");
 
-  test("listed rows: title, Company · Type, the percent or nothing, the field link; none_now and no_field have their copy", async ({ page }) => {
-    await open(page, withResult([UIUX, PM, ACCOUNTANT]));
+  test("listed rows: title, Company · Type, the percent or nothing, the field link; none_now has its copy", async ({ page }) => {
+    await open(page, withResult([UIUX, PM]));
     const ui = trays(page).nth(0);
     await expect(ui.getByTestId("opening-row").first()).toContainText("UI designer intern");
     await expect(ui.getByTestId("opening-row").first()).toContainText("Northwind Labs · Internship");
@@ -441,9 +471,6 @@ test.describe("S2 openings footer and the round trip", () => {
     await expect(trays(page).nth(1).getByTestId("direction-openings")).toHaveAttribute("data-state", "none_now");
     await expect(trays(page).nth(1)).toContainText("No open opportunities in this direction right now.");
     await expect(trays(page).nth(1).getByTestId("see-all")).toHaveAttribute("href", "/app/opportunities?field=product");
-    await expect(trays(page).nth(2).getByTestId("direction-openings")).toHaveAttribute("data-state", "no_field");
-    await expect(trays(page).nth(2)).toContainText("Novio has no opportunities in this direction yet.");
-    await expect(trays(page).nth(2).getByTestId("see-all")).toHaveCount(0);
     await expectNoA11yViolations(page);
   });
 

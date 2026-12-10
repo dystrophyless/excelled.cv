@@ -1,3 +1,4 @@
+import type { FieldGroup } from "@/lib/field-groups";
 import type { CurrencyOption } from "@/lib/money";
 /*
  * 003-profiles: shared types, labels, limits and the client-side validation that mirrors the API (research R6).
@@ -11,7 +12,7 @@ export type Option = { value: string; label: string };
 export type DegreeOption = Option & { maxYear: number };
 
 /** A field of work from GET /api/catalog → `fields` (shared with vacancies): one plain line on what the role does. */
-export type FieldOption = Option & { description: string };
+export type FieldOption = Option & { description: string; /** 014: it · non_it · other; pickers show IT and non-IT sections */ group?: FieldGroup };
 
 /**
  * What the forms need from GET /api/catalog. `fields` and `types` are 002's vacancy lists, reused for "Looking for"

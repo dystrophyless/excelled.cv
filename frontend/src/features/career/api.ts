@@ -8,9 +8,13 @@ export type ApiOpeningItem = {
   id: number; title: string; company: string; type: string; work_format: string; city: string | null; percent: number | null;
 };
 export type ApiOpenings = {
+  /** 014 never sends "no_field"; the 0.13.1 API did (field null): an open tab may still receive it after a rollback */
   state: "listed" | "none_now" | "no_field";
-  field: { value: string; label: string } | null;
+  /** 014: never null; `group` is the one new attribute the screen needs (it · non_it · other) */
+  field: { value: string; label: string; group?: "it" | "non_it" | "other" } | null;
   all_link: boolean;
+  /** 014 (proposed): the direction shares its field with other directions, so the field is wider than the list above it */
+  shared?: boolean;
   items: ApiOpeningItem[];
 };
 export type ApiDirection = {

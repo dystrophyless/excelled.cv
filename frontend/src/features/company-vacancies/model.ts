@@ -1,5 +1,6 @@
 import type { IconName } from "@/components/icons";
 import type { TagTone } from "@/components/ui";
+import type { FieldGroup } from "@/lib/field-groups";
 import { draftToSalary, salaryToDraft, type CurrencyOption, type Salary, type SalaryDraft } from "@/lib/money";
 
 /*
@@ -42,7 +43,7 @@ export type VacancyItem = {
   updatedOn: string;
 };
 
-export type CatalogOption = { value: string; label: string };
+export type CatalogOption = { value: string; label: string; /** fields only (014) */ description?: string; group?: FieldGroup };
 export type Catalog = {
   types: CatalogOption[]; fields: CatalogOption[]; cities: CatalogOption[]; formats: CatalogOption[];
   /** tenge first (the default), then USD, EUR, RUB */

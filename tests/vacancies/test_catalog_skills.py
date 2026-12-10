@@ -23,16 +23,30 @@ async def test_the_catalog_is_public_and_complete(client):
 
 
 async def test_fields_are_refined_and_explained(client):
-    fields = (await client.get("/api/catalog")).json()["fields"]
-
+    body = (await client.get("/api/catalog")).json()
+    fields = body["fields"]
     values = [field["value"] for field in fields]
     assert values == [
         "backend", "frontend", "mobile", "data_analytics", "data_science", "data_engineering",
-        "qa", "design", "devops", "security", "product", "other",
+        "qa", "design", "devops", "security", "product", "finance", "marketing", "sales", "hr",
+        "logistics", "project_management", "engineering", "education", "healthcare", "law", "media",
+        "graphic_design", "translation", "other",
     ]
-    assert "data" not in values  # migrated to data_analytics; no longer offered
-    assert all(field["description"] for field in fields)
-    assert {"value": "qa", "label": "QA", "description": "Tests software and finds bugs before users do"} in fields
+    assert len(fields) == 25
+    assert "data" not in values
+    assert all(set(field) == {"value", "label", "description", "group"} and field["description"] for field in fields)
+    assert [field["group"] for field in fields] == ["it"] * 11 + ["non_it"] * 13 + ["other"]
+    assert len({field["label"] for field in fields}) == 25
+    labels = {field["value"]: field["label"] for field in fields}
+    assert {key: labels[key] for key in ("finance", "education", "healthcare", "media")} == {
+        "finance": "Finance and Accounting", "education": "Education and Teaching",
+        "healthcare": "Medicine and Healthcare", "media": "Media and Journalism",
+    }
+    industries = {industry["value"]: industry["label"] for industry in body["industries"]}
+    assert {key: industries[key] for key in ("finance", "education", "healthcare", "media")} == {
+        "finance": "Finance & banking", "education": "Education", "healthcare": "Healthcare", "media": "Media & marketing",
+    }
+    assert {"value": "qa", "label": "QA", "description": "Tests software and finds bugs before users do", "group": "it"} in fields
 
 
 async def test_skill_suggestions_need_a_session(client):

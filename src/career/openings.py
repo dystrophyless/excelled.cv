@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.career.catalogue import Direction, marker_keys
 from src.career.inputs import CareerInputs
 from src.career.schemas import Opening, OpeningField, Openings
-from src.catalog.enums import LABELS, VacancyField
+from src.catalog.enums import FIELD_GROUPS, FIELD_LABELS, VacancyField
 from src.matching.score import MIN_PERCENT, match_rank_key, score
 from src.opportunities.read_model import active
 from src.profiles.models import CompanyProfile
@@ -41,12 +41,9 @@ async def read_openings(db: AsyncSession, directions: Sequence[Direction], input
     result = {}
     for direction in directions:
         field = direction.field
-        if field is None:
-            result[direction.id] = Openings(state='no_field', field=None, all_link=False, items=[])
-            continue
         markers = marker_keys(direction)
         items = [item for _, required, item in ranked[field] if not markers or markers & required][:3]
         result[direction.id] = Openings(state='listed' if items else 'none_now',
-                                        field=OpeningField(value=field, label=LABELS[field]),
-                                        all_link=field != VacancyField.other, items=items)
+                                        field=OpeningField(value=field, label=FIELD_LABELS[field], group=FIELD_GROUPS[field]),
+                                        shared=bool(direction.markers), all_link=field != VacancyField.other, items=items)
     return result

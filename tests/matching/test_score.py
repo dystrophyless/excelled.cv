@@ -46,3 +46,10 @@ def test_duplicate_keys_and_normalization():
     assert result.percent == 45
     assert result.required.have == ["Python"]
     assert result.required.lack == ["SQL"]
+
+
+@pytest.mark.parametrize("field", ["backend", "finance"])
+def test_field_bonus_is_equal_for_it_and_non_it(field):
+    result = score(["Excel"], [field], skills(required=["Excel", "Analysis"]), field)
+    assert result.percent == 55
+    assert result.field_match is True

@@ -4,8 +4,26 @@ from pathlib import Path
 import httpx
 import pytest
 
+from datetime import UTC, datetime
+
 from src.career.assets import load_assets
+from src.career.inputs import CareerInputs
+from src.career.schemas import Answers
+from src.career.service import Claim
+from src.catalog.enums import Degree, VacancyField
 from src.matching.openrouter import CompletionAssets, OpenRouterClient, _Failure, _parse_response
+
+
+def test_pre014_payload_and_fingerprints_are_unchanged():
+    inputs = CareerInputs(university='Example University', degree=Degree.bachelor, major='Accounting', study_year=3,
+                          graduated=False, fields=(VacancyField.other,), position_types=(), skills=('IFRS', '1C'),
+                          projects=(('Budget', 'Prepared a budget'),), languages=(), about='I study accounting.')
+    answers = Answers(kinds=['money'], not_sure=False, saved_at=datetime(2026, 1, 1, tzinfo=UTC), revision=1)
+    claim = Claim.from_inputs(inputs, answers)
+    snapshot = (Path(__file__).parent / 'fixtures/pre014_payload.json').read_bytes()
+    assert json.dumps(claim.payload(), ensure_ascii=False, separators=(',', ':')).encode('utf-8') == snapshot
+    assert claim.profile_fp == '99cd17ca79611a7105679af32f1b8472ed1f070f443558a99815b00171f81101'
+    assert claim.answers_fp == 'd8090e468259b4580437e63ede94a429ece97e52bd1921ff2c79c5a6fdaa5e16'
 
 
 @pytest.fixture

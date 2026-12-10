@@ -13,7 +13,14 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.catalog.enums import ACCEPTED_FIELDS, LABELS, Degree, LanguageLevel, VacancyField
+from src.catalog.enums import (
+    ACCEPTED_FIELDS,
+    FIELD_LABELS,
+    LABELS,
+    Degree,
+    LanguageLevel,
+    VacancyField,
+)
 from src.cv.models import StudentCv
 from src.profiles.models import StudentLanguage, StudentProfile, StudentProject
 from src.student_skills.models import StudentSkill
@@ -243,7 +250,7 @@ def build_inputs(
     payload: AnalysisPayload = {
         'university': _mask(university, pattern), 'degree': LABELS[degree], 'major': _mask(major, pattern),
         'study_year': study_year, 'graduated': graduated, 'gpa': f'{gpa:.2f}' if gpa is not None else None,
-        'fields': [LABELS[field] for field in ACCEPTED_FIELDS if field in fields],
+        'fields': [FIELD_LABELS[field] for field in ACCEPTED_FIELDS if field in fields],
         'skills': sorted(_mask(skill, pattern) for skill in skills),
         'languages': sorted(f'{_mask(name, pattern)} {LABELS[level]}' for name, level in languages),
         'about': _mask(about, pattern) if about is not None else None,

@@ -25,7 +25,7 @@ export const LIST_STATES = [
   "default", "with-applicants", "loading", "empty", "no-results", "error", "close-confirm", "reopen", "reopen-error", "delete-confirm", "refused",
 ] as const;
 export const NEW_STATES = [
-  "basics", "basics-error", "skills", "details", "details-filled", "details-error", "salary-range-error", "salary-amount-error", "preview", "preview-incomplete", "publishing", "save-error", "loading", "error",
+  "basics", "basics-error", "basics-non-it", "skills", "details", "details-filled", "details-error", "salary-range-error", "salary-amount-error", "preview", "preview-incomplete", "publishing", "save-error", "loading", "error",
 ] as const;
 export const EDIT_STATES = [
   "default", "draft", "closed", "dirty", "incomplete", "deadline-error", "salary-error", "saving", "conflict", "save-error", "leave-confirm", "loading", "not-found", "load-error",
@@ -330,7 +330,7 @@ const salaryDraftOf = (state: string): SalaryDraft =>
   state === "salary-range-error" ? { min: "500000", max: "300000", currency: "KZT" } : { min: "200000", max: "1000000000", currency: "USD" };
 
 const START_STEP: Record<(typeof NEW_STATES)[number], WizardStep> = {
-  basics: 0, "basics-error": 0, skills: 1, details: 2, "details-filled": 2, "details-error": 2, "salary-range-error": 2, "salary-amount-error": 2, preview: 3, "preview-incomplete": 3, publishing: 3, "save-error": 1, loading: 0, error: 0,
+  basics: 0, "basics-error": 0, "basics-non-it": 0, skills: 1, details: 2, "details-filled": 2, "details-error": 2, "salary-range-error": 2, "salary-amount-error": 2, preview: 3, "preview-incomplete": 3, publishing: 3, "save-error": 1, loading: 0, error: 0,
 };
 
 function NewInner({ state }: { state: (typeof NEW_STATES)[number] }) {
@@ -339,6 +339,8 @@ function NewInner({ state }: { state: (typeof NEW_STATES)[number] }) {
   const [values, setValues] = useState<VacancyDraft>(() => {
     switch (state) {
       case "basics": case "basics-error": case "loading": case "error": return EMPTY_DRAFT;
+      // 014: a non-IT opening, so the Field control shows a non-IT value (and a long label)
+      case "basics-non-it": return { ...EMPTY_DRAFT, title: "Junior accountant", type: "internship", field: "sales" };
       case "skills": case "save-error": return { ...PARTIAL_DRAFT, requiredSkills: ["Python", "SQL"], niceSkills: [] };
       case "details": return { ...PARTIAL_DRAFT, format: "hybrid", requiredSkills: ["Python", "SQL", "FastAPI"], niceSkills: ["Docker"] };
       case "details-filled": return { ...COMPLETE_DRAFT, salary: { min: "1000000", max: "1500000", currency: "KZT" } };

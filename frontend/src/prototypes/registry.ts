@@ -167,4 +167,17 @@ export const PROTOTYPES: PrototypeEntry[] = [
       details: { title: "Opportunity details opened from Career (← Career)", states: CAREER_V2_DETAILS_STATES, Component: CareerV2DetailsPrototype },
     },
   },
+  {
+    id: "014-non-it-fields",
+    title: "Non-IT fields: the grouped field pickers and Career openings",
+    screens: {
+      onboarding: { title: "Student onboarding, Looking for step", states: STUDENT_ONBOARDING_STATES, Component: StudentOnboardingPrototype },
+      profile: { title: "Student profile: Looking for shows non-IT fields (state non-it)", states: PROFILE_STATES, Component: StudentProfilePrototype },
+      edit: { title: "Student profile edit: Looking for section, grouped Combobox", states: PROFILE_EDIT_STATES, Component: StudentEditPrototype },
+      "vacancy-new": { title: "Employer: post a vacancy, grouped Field (state basics-non-it)", states: NEW_STATES, Component: VacancyNewPrototype },
+      "vacancy-edit": { title: "Employer: edit a vacancy, grouped Field", states: EDIT_STATES, Component: VacancyEditPrototype },
+      opportunities: { title: "Student: Opportunities, Field filter in two groups (state filters-open; ?field=finance&field=sales)", states: OPPORTUNITIES_LIST_STATES, Component: OpportunitiesListPrototype },
+      career: { title: "Student: Career, non-IT openings listed / none now (state non-it)", states: CAREER_V2_STATES, Component: CareerV2Prototype },
+    },
+  },
 ];

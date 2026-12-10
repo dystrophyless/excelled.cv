@@ -4,10 +4,10 @@ import asyncio
 import json
 import logging
 import zlib
-from math import isfinite
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from math import isfinite
 from time import monotonic
 from uuid import UUID
 
@@ -15,13 +15,19 @@ import httpx
 from jsonschema import Draft202012Validator
 from pydantic import SecretStr
 
-from src.catalog.enums import ACCEPTED_FIELDS, LABELS, VacancyField
+from src.catalog.enums import ACCEPTED_FIELDS, FIELD_LABELS, VacancyField
 from src.profile_analysis import advisor
-from src.profile_analysis.assets import OPENROUTER_ROUTE, REFINEMENT_SCHEMA, analysis_system, refinement_system
+from src.profile_analysis.assets import (
+    OPENROUTER_ROUTE,
+    REFINEMENT_SCHEMA,
+    analysis_system,
+    refinement_system,
+)
 from src.profile_analysis.inputs import AnalysisPayload, analysis_request, compact_json
 from src.profile_analysis.matching import match_text
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
-from src.scaledown_http import client as http_client, read
+from src.scaledown_http import client as http_client
+from src.scaledown_http import read
 
 ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions'
 _REQUEST_LIMIT = 256 * 1024  # Includes the full system prompt and twice-escaped profile text.
@@ -64,7 +70,7 @@ def prepare_request(
     payload: AnalysisPayload, key: SecretStr, *, route: dict | None = None,
 ) -> PreparedAnalysis:
     snapshot = analysis_request(payload)
-    fields = tuple(field for field in ACCEPTED_FIELDS if LABELS[field] in snapshot['target_fields'])
+    fields = tuple(field for field in ACCEPTED_FIELDS if FIELD_LABELS[field] in snapshot['target_fields'])
     return PreparedAnalysis(_request(snapshot, analysis_system(), key, route=route), snapshot, fields)
 
 

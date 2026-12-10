@@ -107,6 +107,8 @@ async def test_not_sure_yet_means_no_field_and_graduates_have_no_year(client, st
         ({"gpa": "-0.1"}, ("gpa",)),
         ({"gpa": "3.456"}, ("gpa",)),
         ({"looking_for_fields": ["backend", "frontend", "mobile", "qa"]}, ("looking_for_fields",)),
+        ({"looking_for_fields": ["finance", "law", "backend", "marketing"]}, ("looking_for_fields",)),
+        ({"looking_for_fields": ["finance", "backend", "finance"]}, ("looking_for_fields",)),
         ({"looking_for_fields": ["backend", "backend"]}, ("looking_for_fields",)),
         ({"looking_for_fields": ["data"]}, ("looking_for_fields",)),
         ({"position_types": []}, ("position_types",)),
@@ -130,3 +132,17 @@ async def test_invalid_data_is_refused_on_its_field(client, student, overrides, 
     assert response.status_code == 422
     assert loc in error_locs(response)
     assert (await client.get(STUDENT_URL, headers=student.headers)).status_code == 404  # nothing saved
+
+
+async def test_non_it_fields_round_trip_and_update_looking_for(client, student):
+    body = student_body(looking_for_fields=["finance", "law", "backend"])
+    created = await client.post(STUDENT_URL, json=body, headers=student.headers)
+    assert created.status_code == 201
+    assert created.json()["looking_for_fields"] == ["finance", "law", "backend"]
+    updated = await client.put(
+        STUDENT_URL, json=body | {"looking_for_fields": ["marketing"], "version": created.json()["version"]},
+        headers=student.headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["looking_for_fields"] == ["marketing"]
+    assert (await client.get(STUDENT_URL, headers=student.headers)).json()["looking_for_fields"] == ["marketing"]

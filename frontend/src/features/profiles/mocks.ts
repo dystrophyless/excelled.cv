@@ -1,4 +1,5 @@
 import type { CompanyProfile, ProfileCatalog, StudentProfile } from "./model";
+import { FIELDS_25 } from "@/features/non-it-fields/mocks";
 
 /*
  * Mock data for the 003-profiles prototypes (fictional people and companies).
@@ -27,21 +28,8 @@ export const CATALOG: ProfileCatalog = {
     { value: "master", label: "Master's", maxYear: 2 }, { value: "doctoral", label: "Doctoral (PhD)", maxYear: 3 },
     { value: "residency", label: "Residency", maxYear: 4 },
   ],
-  /** Refined vacancy fields (round 14, owner): the backend copies labels and descriptions into the catalog. */
-  fields: [
-    { value: "backend", label: "Backend", description: "Builds the server side: APIs, databases, business logic" },
-    { value: "frontend", label: "Frontend", description: "Builds the web pages and apps people see and click" },
-    { value: "mobile", label: "Mobile", description: "Builds apps for iPhone and Android" },
-    { value: "data_analytics", label: "Data Analytics", description: "Turns data into reports and dashboards that answer business questions" },
-    { value: "data_science", label: "Data Science (incl. ML)", description: "Builds models that predict and recommend, including machine learning" },
-    { value: "data_engineering", label: "Data Engineering", description: "Builds the pipelines and storage that collect and clean data" },
-    { value: "qa", label: "QA", description: "Tests software and finds bugs before users do" },
-    { value: "design", label: "UI/UX Design", description: "Designs screens and flows that are clear and easy to use" },
-    { value: "devops", label: "DevOps", description: "Keeps apps running: servers, cloud, releases, monitoring" },
-    { value: "security", label: "Cybersecurity", description: "Protects systems and data from attacks and leaks" },
-    { value: "product", label: "Product", description: "Decides what to build and why, with users and the team" },
-    { value: "other", label: "Other", description: "Support, IT, business analysis and other roles" },
-  ],
+  /** 014: 11 IT + 13 non-IT + Other last, each with its group (see features/non-it-fields/mocks.ts) */
+  fields: FIELDS_25,
   types: [
     { value: "internship", label: "Internship" }, { value: "full_time", label: "Full-time" }, { value: "part_time", label: "Part-time" },
     { value: "research", label: "Research" },

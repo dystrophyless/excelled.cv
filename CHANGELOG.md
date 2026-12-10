@@ -5,6 +5,37 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-10
+
+### Upgrade order
+1. Back up the database.
+2. Run `uv run python -m src.scripts.create_tables` with the new image before it takes traffic. This adds 13 `vacancy_field` enum labels; 014 changes no rows.
+3. Switch traffic to the new API and SPA. No new secret is needed.
+
+### Rollback
+0.13.1 cannot read the new field values, and they are stored in three places: `vacancies.field`,
+`student_profiles.looking_for_fields`, and the `field` of each note in `profile_analyses.notes`. Check whether any
+exist:
+
+```sql
+SELECT (SELECT count(*) FROM vacancies WHERE field::text IN ('finance','marketing','sales','hr','logistics','project_management','engineering','education','healthcare','law','media','graphic_design','translation'))
+     + (SELECT count(*) FROM student_profiles WHERE looking_for_fields::text[] && ARRAY['finance','marketing','sales','hr','logistics','project_management','engineering','education','healthcare','law','media','graphic_design','translation'])
+     + (SELECT count(*) FROM profile_analyses p, jsonb_array_elements(p.notes) n WHERE n->>'field' IN ('finance','marketing','sales','hr','logistics','project_management','engineering','education','healthcare','law','media','graphic_design','translation'));
+```
+
+- **Result 0** (nothing written yet): deploy the older image. The unused enum labels are harmless, because PostgreSQL
+  cannot drop them.
+- **Result above 0**: stop writes and restore the backup from step 1, then deploy the older image. Do not edit the
+  rows by hand.
+
+`deploy/pull-release.sh` rolls back to the previous image by itself when the smoke check fails. After such an
+automatic rollback, run the same query and restore the backup if it is above 0.
+
+### Added
+- Students and employers can use 13 non-IT fields as well as the 11 IT fields and Other. Field pickers are grouped; students can choose up to three fields, and opportunities can be filtered by field.
+- Career directions now have fields and show matching current opportunities, or say there are none right now. Saved recommendations remain current; the catalogue version stays 2 and no new AI run is needed.
+- An idempotent demo seed is available with `ENVIRONMENT=development uv run python -m src.scripts.non_it_seed` (local `novio_qs*`, `novio_dev*` or `novio_test` databases only).
+
 ## [0.13.1] - 2026-12-10
 
 ### Fixed
@@ -300,7 +331,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.11.0...v0.12.0

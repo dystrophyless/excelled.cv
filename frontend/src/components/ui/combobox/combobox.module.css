@@ -140,6 +140,20 @@
   cursor: pointer;
 }
 
+.groupLabel {
+  padding: var(--space-8) var(--space-10) var(--space-4);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  font-weight: var(--weight-medium);
+  color: var(--color-muted);
+}
+
+.groupLabel:not(:first-child) {
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--color-line-subtle);
+  padding-top: var(--space-10);
+}
+
 .optionText {
   display: grid;
   gap: 1px;
@@ -207,4 +221,8 @@
   margin-top: var(--space-6);
   max-height: 200px;
   animation: none;
+}
+
+.wrap[data-flow][data-tall] .list {
+  max-height: 360px;
 }

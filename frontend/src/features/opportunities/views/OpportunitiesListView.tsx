@@ -11,6 +11,7 @@ import {
   KIND_OPTIONS, SORT_OPTIONS, deadlineInfo, filterCount, hasFilters, pluralOpportunities, postedAgo,
   type OpportunityCatalog, type OpportunityItem, type OpportunityKind, type OpportunityPage, type OpportunityQuery, type OpportunitySort,
 } from "../model";
+import { FIELD_SECTIONS, splitSections } from "@/lib/field-groups";
 import { formatSalary } from "@/lib/money";
 import { optionLabel } from "@/features/company-vacancies/model";
 import { matchSummary, percentOf } from "./matchParts";
@@ -130,17 +131,41 @@ export function OpportunitiesListView(p: OpportunitiesListViewProps) {
   const total = p.data?.total ?? 0;
   const narrowed = hasFilters(query);
 
+  // 014: the 25 fields are two collapsible groups (IT / Non-IT, Other last in the second); a catalog without groups stays one "Field" group
+  const sections = splitSections(catalog.fields);
+  const asOptions = (list: typeof catalog.fields) => list.map((o) => ({ id: o.value, label: o.label }));
+  const fieldGroups: FilterGroup[] = sections.grouped
+    ? [
+        { id: "field_it", label: FIELD_SECTIONS.it, options: asOptions(sections.it) },
+        { id: "field_non_it", label: FIELD_SECTIONS.nonIt, options: asOptions(sections.nonIt) },
+      ]
+    : [{ id: "field", label: "Field", options: asOptions(catalog.fields) }];
+  // FilterMenu reads defaultOpen once on mount, so it is mounted only when the catalog is here: a group holding a picked field
+  // (?field=finance) starts open, and nothing remounts later (no reset of collapsed groups or focus)
+  const menuReady = catalog.fields.length > 0 || p.state !== "loading";
   const groups: FilterGroup[] = [
     { id: "format", label: "Format", options: catalog.formats.map((o) => ({ id: o.value, label: o.label })) },
     { id: "city", label: "City", options: catalog.cities.map((o) => ({ id: o.value, label: o.label })) },
-    { id: "field", label: "Field", options: catalog.fields.map((o) => ({ id: o.value, label: o.label })) },
+    ...fieldGroups,
   ];
-  const value: FilterValue = { format: query.format, city: query.city, field: query.field };
-  const setFilters = (next: FilterValue) => p.onQueryChange({ format: next.format ?? [], city: next.city ?? [], field: next.field ?? [], page: 1 });
+  const inGroup = (g: FilterGroup) => query.field.filter((v) => g.options.some((o) => o.id === v));
+  const value: FilterValue = { format: query.format, city: query.city, ...Object.fromEntries(fieldGroups.map((g) => [g.id, inGroup(g)])) };
+  const setFilters = (next: FilterValue) =>
+    p.onQueryChange({ format: next.format ?? [], city: next.city ?? [], field: fieldGroups.flatMap((g) => next[g.id] ?? []), page: 1 });
   const chips = groups.flatMap((g) => (value[g.id] ?? []).map((id) => ({ group: g.id, id, label: g.options.find((o) => o.id === id)?.label ?? id })));
   const picked = filterCount(query);
   // the sheet's own title says "Filters"; the menu's header reports the choice instead of repeating it
-  const menu = (title?: string) => <FilterMenu groups={groups} value={value} onChange={setFilters} defaultOpen={["format", "city"]} hints={false} title={title} />;
+  const menu = (title?: string) =>
+    menuReady ? (
+      <FilterMenu groups={groups} value={value} onChange={setFilters} defaultOpen={["format", "city", ...fieldGroups.filter((g) => inGroup(g).length > 0).map((g) => g.id)]} hints={false} title={title} />
+    ) : (
+      <Stack gap={12} data-testid="filters-loading" aria-hidden>
+        <Skeleton width="60%" height={14} />
+        <Skeleton width="100%" height={12} />
+        <Skeleton width="80%" height={12} />
+        <Skeleton width="90%" height={12} />
+      </Stack>
+    );
 
   const sortOptions = SORT_OPTIONS;
   const sortValue = sortOptions.some((o) => o.value === query.sort) ? query.sort : "newest";

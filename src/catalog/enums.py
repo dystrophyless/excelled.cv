@@ -37,6 +37,19 @@ class VacancyField(enum.StrEnum):
     devops = "devops"
     security = "security"
     product = "product"
+    finance = "finance"
+    marketing = "marketing"
+    sales = "sales"
+    hr = "hr"
+    logistics = "logistics"
+    project_management = "project_management"
+    engineering = "engineering"
+    education = "education"
+    healthcare = "healthcare"
+    law = "law"
+    media = "media"
+    graphic_design = "graphic_design"
+    translation = "translation"
     other = "other"
 
 
@@ -53,6 +66,19 @@ ACCEPTED_FIELDS: tuple[VacancyField, ...] = (
     VacancyField.devops,
     VacancyField.security,
     VacancyField.product,
+    VacancyField.finance,
+    VacancyField.marketing,
+    VacancyField.sales,
+    VacancyField.hr,
+    VacancyField.logistics,
+    VacancyField.project_management,
+    VacancyField.engineering,
+    VacancyField.education,
+    VacancyField.healthcare,
+    VacancyField.law,
+    VacancyField.media,
+    VacancyField.graphic_design,
+    VacancyField.translation,
     VacancyField.other,
 )
 
@@ -69,7 +95,27 @@ FIELD_DESCRIPTIONS: dict[VacancyField, str] = {
     VacancyField.devops: "Keeps apps running: servers, cloud, releases, monitoring",
     VacancyField.security: "Protects systems and data from attacks and leaks",
     VacancyField.product: "Decides what to build and why, with users and the team",
-    VacancyField.other: "Support, IT, business analysis and other roles",
+    VacancyField.finance: "Keeps a company's money in order: accounts, audit, budgets",
+    VacancyField.marketing: "Helps people find and choose a product: research, campaigns, content",
+    VacancyField.sales: "Finds clients and partners and closes deals",
+    VacancyField.hr: "Finds, hires and supports a company's people",
+    VacancyField.logistics: "Moves goods on time: purchasing, warehouses, transport",
+    VacancyField.project_management: "Plans projects and keeps the team on time and on budget",
+    VacancyField.engineering: "Designs and builds real things: machines, buildings, power, oil and gas",
+    VacancyField.education: "Teaches and trains children, students or adults",
+    VacancyField.healthcare: "Treats patients in clinics, hospitals and labs",
+    VacancyField.law: "Advises on the law, drafts contracts, represents clients",
+    VacancyField.media: "Writes, edits and produces news, articles and video",
+    VacancyField.graphic_design: "Creates visuals: branding, illustrations, print, social media",
+    VacancyField.translation: "Translates texts and interprets speech between languages",
+    VacancyField.other: "Any role not listed above",
+}
+
+
+FIELD_GROUPS: dict[VacancyField, str] = {
+    **{field: "it" for field in ACCEPTED_FIELDS[:11]},
+    **{field: "non_it" for field in ACCEPTED_FIELDS[11:-1]},
+    VacancyField.other: "other",
 }
 
 
@@ -146,14 +192,7 @@ CURRENCY_SYMBOLS: dict[Currency, str] = {
 }
 
 
-LABELS: dict[enum.StrEnum, str] = {
-    VacancyType.internship: "Internship",
-    VacancyType.full_time: "Full-time",
-    VacancyType.part_time: "Part-time",
-    VacancyType.research: "Research",
-    WorkFormat.on_site: "On-site",
-    WorkFormat.hybrid: "Hybrid",
-    WorkFormat.remote: "Remote",
+FIELD_LABELS: dict[VacancyField, str] = {
     VacancyField.backend: "Backend",
     VacancyField.frontend: "Frontend",
     VacancyField.mobile: "Mobile",
@@ -166,7 +205,31 @@ LABELS: dict[enum.StrEnum, str] = {
     VacancyField.devops: "DevOps",
     VacancyField.security: "Cybersecurity",
     VacancyField.product: "Product",
+    VacancyField.finance: "Finance and Accounting",
+    VacancyField.marketing: "Marketing",
+    VacancyField.sales: "Sales and Business Development",
+    VacancyField.hr: "HR and Recruiting",
+    VacancyField.logistics: "Logistics and Supply Chain",
+    VacancyField.project_management: "Project Management",
+    VacancyField.engineering: "Engineering",
+    VacancyField.education: "Education and Teaching",
+    VacancyField.healthcare: "Medicine and Healthcare",
+    VacancyField.law: "Law",
+    VacancyField.media: "Media and Journalism",
+    VacancyField.graphic_design: "Graphic Design",
+    VacancyField.translation: "Translation and Languages",
     VacancyField.other: "Other",
+}
+
+
+LABELS: dict[enum.StrEnum, str] = {
+    VacancyType.internship: "Internship",
+    VacancyType.full_time: "Full-time",
+    VacancyType.part_time: "Part-time",
+    VacancyType.research: "Research",
+    WorkFormat.on_site: "On-site",
+    WorkFormat.hybrid: "Hybrid",
+    WorkFormat.remote: "Remote",
     City.almaty: "Almaty",
     City.astana: "Astana",
     City.shymkent: "Shymkent",
@@ -210,7 +273,8 @@ def options(enum_type: type[enum.StrEnum]) -> list[dict[str, str]]:
 
 def field_options() -> list[dict[str, str]]:
     return [
-        {"value": field.value, "label": LABELS[field], "description": FIELD_DESCRIPTIONS[field]}
+        {"value": field.value, "label": FIELD_LABELS[field], "description": FIELD_DESCRIPTIONS[field],
+         "group": FIELD_GROUPS[field]}
         for field in ACCEPTED_FIELDS
     ]
 
