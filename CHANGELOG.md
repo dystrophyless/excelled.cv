@@ -5,6 +5,12 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-10
+
+### Fixed
+- Sign-up shows an email address the server refuses at the email field, with a clear message, instead of a password-length error. Sign-up and password reset now mark only the field the server names, and show the general error otherwise.
+- The opportunities list keeps field, city and format filters from the address when a search or type change happens before the catalogue has loaded.
+
 ## [0.14.0] - 2026-12-10
 
 ### Upgrade order
@@ -331,7 +337,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.12.0...v0.13.0
