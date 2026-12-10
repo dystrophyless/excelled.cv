@@ -248,6 +248,32 @@ function ComboboxDemo() {
   );
 }
 
+const SG_GROUPED: ComboboxOption[] = [
+  { value: "backend", label: "Backend", description: "Builds the server side: APIs, databases, business logic", group: "IT fields" },
+  { value: "qa", label: "QA", description: "Tests software and finds bugs before users do", group: "IT fields" },
+  { value: "finance", label: "Finance and Accounting", description: "Keeps a company's money in order: accounts, audit, budgets", group: "Non-IT fields" },
+  { value: "law", label: "Law", description: "Advises on the law, drafts contracts, represents clients", group: "Non-IT fields" },
+  { value: "other", label: "Other", description: "Any role not listed above", group: "Non-IT fields" },
+];
+
+function GroupedComboboxDemo() {
+  const [value, setValue] = useState<string[]>(["backend"]);
+  return (
+    <Combobox
+      multiple
+      tall
+      max={3}
+      label="Pick up to 3 fields"
+      value={value}
+      onChange={setValue}
+      options={SG_GROUPED}
+      placeholder="Type or choose a field"
+      hint="option.group = a heading row, only while the list is not filtered · tall = about 6 options visible"
+      data-testid="sg-combobox-grouped"
+    />
+  );
+}
+
 function Demo({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
     <div className={wide ? styles.wide : undefined}>
@@ -378,6 +404,9 @@ export function StyleguidePage() {
           </Demo>
           <Demo label="Combobox — single, searchable">
             <ComboboxDemo />
+          </Demo>
+          <Demo label="Combobox — multiple, grouped (014 fields)">
+            <GroupedComboboxDemo />
           </Demo>
           <Demo label="OTP (affect-ui) — email verification">
             <Tray>
