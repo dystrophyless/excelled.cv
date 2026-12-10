@@ -1,5 +1,6 @@
 import { Stack } from "@/components/layout";
-import { ChoiceCardGroup } from "@/components/ui";
+import { ChoiceCardGroup, Combobox } from "@/components/ui";
+import { sectionOf } from "@/lib/field-groups";
 import {
   ABOUT_PROMPTS, MAX_FIELDS, STUDENT_STEPS, studentErrorLabels, studyYearOptions,
   type FieldChoice, type LoadState, type ProfileCatalog, type StudentErrors, type StudentValues,
@@ -150,28 +151,7 @@ export function StudentOnboardingView(p: StudentOnboardingViewProps) {
               {p.values.fieldChoice === "known" ? `${p.catalog.fields.length} fields shown below` : ""}
             </span>
           </div>
-          {p.values.fieldChoice === "known" && (
-            <ChoiceCardGroup
-              type="checkbox"
-              legend={`Pick up to ${MAX_FIELDS} fields`}
-              hint={`${p.values.fields.length} of ${MAX_FIELDS} chosen`}
-              name="fields"
-              size="md"
-              min={220}
-              columns={2}
-              options={p.catalog.fields.map((f) => ({
-                value: f.value,
-                label: f.label,
-                description: f.description,
-                // the 4th field can't be ticked: untick one first (FR-002: up to 3)
-                disabled: p.values.fields.length >= MAX_FIELDS && !p.values.fields.includes(f.value),
-              }))}
-              value={p.values.fields}
-              error={p.errors?.fields}
-              onChange={(fields) => p.onChange({ fields })}
-              data-testid="field-choices"
-            />
-          )}
+          {p.values.fieldChoice === "known" && <FieldPicker {...p} />}
         </Stack>
       )}
 
@@ -193,5 +173,28 @@ export function StudentOnboardingView(p: StudentOnboardingViewProps) {
         </Stack>
       )}
     </WizardFrame>
+  );
+}
+
+/**
+ * The fields of work, up to MAX_FIELDS across both sections (014, owner-approved variant B): a multiple in-flow Combobox with the
+ * "IT fields" / "Non-IT fields" headings in its list and each field's description, searchable. 25 cards were 3300 px tall at 390 px.
+ */
+function FieldPicker(p: StudentOnboardingViewProps) {
+  const chosen = p.values.fields;
+  return (
+    <Combobox
+      multiple
+      tall
+      max={MAX_FIELDS}
+      label={`Pick up to ${MAX_FIELDS} fields`}
+      value={chosen}
+      onChange={(next) => p.onChange({ fields: next })}
+      options={p.catalog.fields.map((f) => ({ value: f.value, label: f.label, description: f.description, group: sectionOf(f) }))}
+      placeholder="Type or choose a field"
+      hint={`${chosen.length} of ${MAX_FIELDS} chosen`}
+      error={p.errors?.fields}
+      data-testid="field-choices"
+    />
   );
 }

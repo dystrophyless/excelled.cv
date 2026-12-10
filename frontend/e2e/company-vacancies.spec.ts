@@ -52,6 +52,14 @@ async function choose(page: Page, field: string, option: string) {
   await page.getByRole("option", { name: new RegExp(`^${option}(\\s|$)`) }).click();
 }
 
+/** 014: Field is a grouped Combobox with a text input: type to narrow the list, then pick the option. */
+async function chooseField(page: Page, typed: string, label: string) {
+  const input = page.getByRole("combobox", { name: "Field" });
+  await input.click();
+  await input.fill(typed);
+  await page.getByRole("option", { name: new RegExp(`^${label}(\\s|$)`) }).click();
+}
+
 /** Picks a skill. The list stays open after a pick (round 5); the next click must still work with it open. */
 async function addSkill(page: Page, group: "Required" | "Nice to have", name: string) {
   const input = page.getByRole("combobox", { name: new RegExp(`^${group}\\b`) });
@@ -63,7 +71,7 @@ async function addSkill(page: Page, group: "Required" | "Nice to have", name: st
 async function fillBasics(page: Page) {
   await page.getByLabel("Title").fill("Backend Intern (Python)");
   await choose(page, "Type", "Internship");
-  await choose(page, "Field", "Backend");
+  await chooseField(page, "back", "Backend");
   await choose(page, "City", "Almaty");
   await page.getByRole("radio", { name: "Hybrid" }).check();
 }
@@ -135,6 +143,43 @@ test.describe("US1 - employer posts a vacancy (S2 wizard)", () => {
       publish: true,
     });
     expect(sink[0].apply_by).toMatch(/^\d{4}-\d{2}-15$/);
+  });
+
+  test("014: a non-IT field is found by typing, published and shown by its label", async ({ page }) => {
+    const sink: Sink = [];
+    await mockVacancyCreate.ok(page, sink);
+    await page.goto(WIZARD);
+    await page.getByLabel("Title").fill("Logistics Intern");
+    await choose(page, "Type", "Internship");
+
+    const input = page.getByRole("combobox", { name: "Field" });
+    await input.click();
+    await expect(page.getByRole("option", { name: /^Backend(\s|$)/ })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await input.fill("logis");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await expectNoA11yViolations(page);
+    await page.getByRole("option", { name: /^Logistics and Supply Chain(\s|$)/ }).click();
+    await expect(input).toHaveValue("Logistics and Supply Chain");
+
+    await choose(page, "City", "Almaty");
+    await page.getByRole("radio", { name: "Hybrid" }).check();
+    await cont(page).click();
+    await addSkill(page, "Required", "Python");
+    await cont(page).click();
+    await fillDetails(page);
+    await cont(page).click();
+    await expect(page.getByTestId("vacancy-preview")).toContainText("Logistics and Supply Chain");
+    await page.getByRole("button", { name: "Publish vacancy" }).click();
+    await expect(page).toHaveURL(/\/company\/vacancies$/);
+    expect(sink[0]).toMatchObject({ field: "logistics", publish: true });
+
+    // the vacancy page shows the label, not the key
+    const created = vacancyFixture({ id: 17, title: "Logistics Intern", field: "logistics" });
+    await mockVacancyGet.ok(page, created);
+    await page.goto("/company/vacancies/17");
+    await expect(page.getByText("Logistics and Supply Chain").first()).toBeVisible();
+    await expect(page.getByText("logistics", { exact: true })).toHaveCount(0);
   });
 
   test("Continue on Basics needs a title of 3 to 120 characters", async ({ page }) => {
@@ -313,6 +358,24 @@ test.describe("US1 - employer completes and publishes a draft (S3 edit)", () => 
     expect(putSink).toHaveLength(1);
     expect(putSink[0]).toMatchObject({ title: "Backend Intern (Python, Payments)", version: 2, required_skills: ["Python", "SQL", "Git"] });
     expect(statusSink).toEqual([{ action: "publish", version: 3 }]);
+  });
+
+  test("014: an `other` draft is edited to HR and Recruiting and saved with that value", async ({ page }) => {
+    const d = { ...draft(), field: "other" };
+    const putSink: Sink = [];
+    await mockVacancyGet.ok(page, d);
+    await mockVacancyUpdate.ok(page, d, putSink);
+    await page.goto(EDIT);
+    const input = page.getByRole("combobox", { name: "Field" });
+    await expect(input).toHaveValue("Other");
+    await input.click();
+    await input.fill("hr");
+    await page.getByRole("option", { name: /^HR and Recruiting(\s|$)/ }).click();
+    await expect(input).toHaveValue("HR and Recruiting");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Draft saved")).toBeVisible();
+    expect(putSink).toHaveLength(1);
+    expect(putSink[0]).toMatchObject({ field: "hr", version: 2 });
   });
 
   test("Save draft sends PUT with the loaded version and stays on the page", async ({ page }) => {

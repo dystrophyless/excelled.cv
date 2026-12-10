@@ -43,8 +43,8 @@ const detailsDeadline = (page: Page) => page.getByTestId(isDesktop(page) ? "deci
 const kzDay = (days: number) => new Date(Date.now() + 5 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10);
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
-/** One filter value, on desktop in the side menu, below 1024 px in the Filters sheet. */
-async function pickFilter(page: Page, group: "format" | "city" | "field", label: string) {
+/** One filter value (014: the fields are two groups, field_it and field_non_it), on desktop in the side menu, below 1024 px in the Filters sheet. */
+async function pickFilter(page: Page, group: "format" | "city" | "field_it" | "field_non_it", label: string) {
   const toggle = async (scope: Locator) => {
     const header = scope.locator(`button[aria-controls="${group}-options"]`);
     if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
@@ -870,12 +870,69 @@ test.describe("US3 search and filters (S1)", () => {
     await expect.poll(() => titles(page)).toEqual(["Backend Intern (Python)", "Support Engineer"]);
     await expect.poll(() => requests.at(-1)).toBe("format=hybrid&format=remote&city=almaty");
 
-    await pickFilter(page, "field", "Frontend");
+    await pickFilter(page, "field_it", "Frontend");
     await expect(page.getByTestId("opportunities-no-results")).toBeVisible();
     await expect(page).toHaveURL(/format=hybrid&format=remote&city=almaty&field=frontend$/);
     await page.getByTestId("opportunities-no-results").getByRole("button", { name: "Clear filters" }).click();
     await expect(cards(page)).toHaveCount(5);
     await expect(page).toHaveURL(/\/app\/opportunities$/);
+  });
+
+  test("014: Non-IT fields group: two picks go into the address, narrow the list and survive a reload with the group open", async ({ page }) => {
+    const requests: string[] = [];
+    const items = [
+      ...DATA,
+      opportunityFixture({ id: 6, title: "Marketing Intern", field: "marketing", published_at: "2026-11-19T08:00:00Z", apply_by: "2099-12-20", required_skills: ["SEO"], nice_skills: [] }),
+      opportunityFixture({ id: 7, title: "Sales Trainee", field: "sales", published_at: "2026-11-18T08:00:00Z", apply_by: "2099-12-21", required_skills: ["CRM"], nice_skills: [] }),
+    ];
+    await mockOpportunities.serve(page, items, { requests });
+    await page.goto(LIST);
+    await expect(cards(page)).toHaveCount(7);
+    await pickFilter(page, "field_non_it", "Marketing");
+    await pickFilter(page, "field_non_it", "Sales and Business Development");
+    await expect(page).toHaveURL(/\?field=marketing&field=sales$/);
+    await expect.poll(() => requests.at(-1)).toBe("field=marketing&field=sales");
+    await expect.poll(() => titles(page)).toEqual(["Marketing Intern", "Sales Trainee"]);
+
+    // a direct visit / reload: the menu was built before the catalog; the group holding a pick still opens
+    await page.reload();
+    await expect(cards(page)).toHaveCount(2);
+    if (isDesktop(page)) {
+      await expect(page.locator('button[aria-controls="field_non_it-options"]')).toHaveAttribute("aria-expanded", "true");
+      await expect(page.locator('button[aria-controls="field_it-options"]')).toHaveAttribute("aria-expanded", "false");
+      await expect(page.getByRole("checkbox", { name: "Marketing", exact: true })).toBeChecked();
+      await expect(page.getByRole("checkbox", { name: "Sales and Business Development", exact: true })).toBeChecked();
+      await expectNoA11yViolations(page);
+    }
+  });
+
+  test("014: a direct visit with ?field=finance opens the Non-IT fields group", async ({ page }) => {
+    await mockOpportunities.serve(page, DATA);
+    await page.goto(`${LIST}?field=finance`);
+    if (isDesktop(page)) {
+      await expect(page.locator('button[aria-controls="field_non_it-options"]')).toHaveAttribute("aria-expanded", "true");
+      await expect(page.getByRole("checkbox", { name: "Finance and Accounting", exact: true })).toBeChecked();
+    } else {
+      await page.getByRole("button", { name: /^Filters/ }).click();
+      await expect(page.getByRole("dialog", { name: "Filters" }).getByRole("checkbox", { name: "Finance and Accounting", exact: true })).toBeChecked();
+    }
+  });
+
+  test("014: a slow catalog shows the filters skeleton, then the full menu; ?field=finance ends with Non-IT fields open", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "desktop aside only");
+    await mockOpportunities.serve(page, DATA, { delay: () => 800 });
+    await page.route("**/api/catalog", async (route) => {
+      await new Promise((r) => setTimeout(r, 1200));
+      await route.fallback();
+    });
+    await page.goto(`${LIST}?field=finance`);
+    await expect(page.getByTestId("filters-loading")).toBeVisible();
+    await expect(page.getByTestId("filters-loading")).toHaveCount(0);
+    for (const name of ["Format", "City", "IT fields", "Non-IT fields"]) {
+      await expect(page.getByRole("button", { name: new RegExp(`^${name}( \\d+)?`) })).toBeVisible();
+    }
+    await expect(page.locator('button[aria-controls="field_non_it-options"]')).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("checkbox", { name: "Finance and Accounting", exact: true })).toBeChecked();
   });
 
   test("a filter combines with the keyword and the type", async ({ page }) => {

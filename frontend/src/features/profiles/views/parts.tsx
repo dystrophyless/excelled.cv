@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from "react";
 import { Cluster, Grid, Stack, StickyBar } from "@/components/layout";
 import { Icon } from "@/components/icons";
+import { sectionOf } from "@/lib/field-groups";
 import {
   Alert, Button, Checkbox, ChoiceGroup, Combobox, Modal, type ComboboxOption, SelectField, Skeleton, TextareaField, TextField,
   Tooltip,
@@ -195,11 +196,12 @@ export function LookingForFields({ values, errors, onChange, catalog }: StudentF
       <Stack gap={10}>
         <Combobox
           multiple
+          tall
           max={MAX_FIELDS}
           label="Fields of work"
           value={unsure ? [] : values.fields}
           onChange={(fields) => onChange({ fields, fieldChoice: "known" })}
-          options={catalog.fields}
+          options={catalog.fields.map((f) => ({ ...f, group: sectionOf(f) }))}
           disabled={unsure}
           placeholder={unsure ? "Open to any field" : values.fields.length >= MAX_FIELDS ? undefined : "Choose a field"}
           hint={`Up to ${MAX_FIELDS}. Each field says what the role does`}

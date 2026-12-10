@@ -72,11 +72,18 @@ async function fillMajor(page: Page) {
   await expectStep(page, "Looking for");
 }
 
+/** 014: the fields are a Combobox "Pick up to 3 fields" (chips + a list with headings), not cards. Type to find, click the option. */
+const fieldsBox = (page: Page) => page.getByRole("combobox", { name: "Pick up to 3 fields" });
+async function pickField(page: Page, typed: string, option: RegExp) {
+  await fieldsBox(page).fill(typed);
+  await page.getByRole("option", { name: option }).first().click();
+}
+
 async function fillLookingFor(page: Page) {
   await page.getByRole("checkbox", { name: "Internship" }).check();
   await page.getByRole("radio", { name: "I know which field" }).check();
-  await page.getByRole("checkbox", { name: "Backend" }).check();
-  await page.getByRole("checkbox", { name: "Data Engineering" }).check();
+  await pickField(page, "Back", /^Backend/);
+  await pickField(page, "Data Eng", /^Data Engineering/);
   await cont(page).click();
   await expectStep(page, "About");
 }
@@ -101,8 +108,8 @@ test.describe("US1 student profile", () => {
     await page.getByRole("radio", { name: "I know which field" }).check();
     await expect(page.getByTestId("field-choices")).toBeVisible();
     await expectNoA11yViolations(page);
-    await page.getByRole("checkbox", { name: "Backend" }).check();
-    await page.getByRole("checkbox", { name: "Data Engineering" }).check();
+    await pickField(page, "Back", /^Backend/);
+    await pickField(page, "Data Eng", /^Data Engineering/);
     await cont(page).click();
     await expectStep(page, "About");
     await page.getByRole("radio", { name: "Almaty" }).check();
@@ -182,7 +189,7 @@ test.describe("US1 student profile", () => {
     await page.getByRole("radio", { name: "I know which field" }).check();
     await cont(page).click();
     await expect(page.getByText("Pick at least one field, or choose I'm not sure yet")).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: "Backend" })).toBeFocused();
+    await expect(fieldsBox(page)).toBeFocused();
     await expectStep(page, "Looking for");
     await expectNoA11yViolations(page);
 
@@ -243,12 +250,12 @@ test.describe("US1 student profile", () => {
     await fillMajor(page);
     await page.getByRole("checkbox", { name: "Internship" }).check();
     await page.getByRole("radio", { name: "I know which field" }).check();
-    await page.getByRole("checkbox", { name: "Backend" }).check();
+    await pickField(page, "Back", /^Backend/);
     await page.getByRole("radio", { name: "I'm not sure yet" }).check();
     await expect(page.getByTestId("field-choices")).toHaveCount(0);
     // switching back shows the ticked field again
     await page.getByRole("radio", { name: "I know which field" }).check();
-    await expect(page.getByRole("checkbox", { name: "Backend" })).toBeChecked();
+    await expect(page.getByTestId("field-choices")).toContainText("Backend");
     await page.getByRole("radio", { name: "I'm not sure yet" }).check();
     await cont(page).click();
     await expectStep(page, "About");
@@ -257,6 +264,46 @@ test.describe("US1 student profile", () => {
     await expect(page.getByTestId("profile-looking-for")).toContainText("Open to any field");
     await expect(page.getByTestId("profile-looking-for")).toContainText("Still exploring · Internship");
     expect(posted[0]).toMatchObject({ looking_for_fields: [], position_types: ["internship"], city: null });
+  });
+
+  test("014: three fields across IT and non-IT sections; at 3 the list closes and the input is read-only, a removed chip frees a slot", async ({ page }) => {
+    const { posted } = await startOnboarding(page);
+    await fillName(page);
+    await fillUniversity(page);
+    await fillMajor(page);
+    await page.getByRole("checkbox", { name: "Internship" }).check();
+    await expect(page.getByText("Pick up to 3 of 25 fields, each explained")).toBeVisible();
+    await page.getByRole("radio", { name: "I know which field" }).check();
+    const box = fieldsBox(page);
+    await expect(box).toHaveAttribute("placeholder", "Type or choose a field");
+    await expect(page.getByText("0 of 3 chosen")).toBeVisible();
+    // the list opens on a press and has both headings, from the real catalog's `group`
+    await box.click();
+    await expect(page.getByText("IT fields", { exact: true })).toBeVisible();
+    await expect(page.getByText("Non-IT fields", { exact: true })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await box.fill("fin");
+    await expect(page.getByRole("option").first()).toContainText("Finance and Accounting");
+    await page.getByRole("option", { name: /^Finance and Accounting/ }).click();
+    await pickField(page, "Law", /^Law/);
+    await pickField(page, "Back", /^Backend/);
+    await expect(page.getByText("3 of 3 chosen")).toBeVisible();
+    // the approved Combobox at its limit: the list is closed and the input is read-only
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await expect(box).toHaveAttribute("readonly", "");
+    // removing a chip makes picking possible again
+    await page.getByRole("button", { name: "Remove Law" }).click();
+    await expect(box).not.toHaveAttribute("readonly", "");
+    await expect(page.getByText("2 of 3 chosen")).toBeVisible();
+    await pickField(page, "Trans", /^Translation and Languages/);
+    await expect(page.getByText("3 of 3 chosen")).toBeVisible();
+    await cont(page).click();
+    await expectStep(page, "About");
+    await page.getByRole("radio", { name: "Almaty" }).check();
+    await save(page).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(posted[0]).toMatchObject({ looking_for_fields: ["finance", "backend", "translation"] });
+    await expect(page.getByTestId("profile-looking-for")).toContainText("Finance and Accounting, Backend, Translation and Languages");
   });
 
   test("save error: the alert shows, the answers stay, Save again works", async ({ page }) => {
@@ -338,7 +385,7 @@ test.describe("US1 student profile", () => {
     await page.getByRole("radio", { name: "I know which field" }).check();
     await expectNoHorizontalScroll(page);
     await page.getByRole("checkbox", { name: "Internship" }).check();
-    await page.getByRole("checkbox", { name: "Backend" }).check();
+    await pickField(page, "Back", /^Backend/);
     await cont(page).click();
     await expectStep(page, "About");
     await expectNoHorizontalScroll(page);
@@ -1008,6 +1055,27 @@ test.describe("US3 edit (student)", () => {
     await page.getByRole("option", { name: /^DevOps/ }).click();
     await expect(page.getByTestId("fields-input")).toContainText("DevOps");
     await expect(fields).toBeFocused();
+  });
+
+  test("014: the Looking for section replaces Law with Marketing and saves it", async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+    const server = await studentServer(page, { ...FULL, looking_for_fields: ["finance", "law", "backend"] });
+    await page.goto(EDIT);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    const fields = page.getByTestId("fields-input");
+    await expect(fields).toContainText("Finance and Accounting");
+    await expect(fields).toContainText("Law");
+    await page.getByRole("button", { name: "Remove Law" }).click();
+    const box = page.getByRole("combobox", { name: /^Fields of work/ });
+    await box.fill("Market");
+    await page.getByRole("option", { name: /^Marketing/ }).click();
+    await expect(fields).toContainText("Marketing");
+    await expect(fields).not.toContainText("Law");
+    await barSave(page).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(server.puts[0]).toMatchObject({ looking_for_fields: ["finance", "backend", "marketing"] });
+    await expect(page.getByTestId("profile-looking-for")).toContainText("Finance and Accounting, Backend, Marketing");
   });
 
   test("load error: Try again loads the form", async ({ page }) => {

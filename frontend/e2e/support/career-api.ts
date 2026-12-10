@@ -15,7 +15,8 @@ export const RESETS_AT = "2026-12-03T04:40:00Z"; // 3 Dec at 09:40 in Almaty
 export type ApiEvidence = { source: "answers" | "project" | "studies" | "skill" | "about"; label: string; quote: string; kind: "picked" | "done" | "related" };
 export type ApiOpenings = {
   state: "listed" | "none_now" | "no_field";
-  field: { value: string; label: string } | null;
+  field: { value: string; label: string; group?: "it" | "non_it" | "other" } | null;
+  shared?: boolean;
   all_link: boolean;
   items: { id: number; title: string; company: string; type: string; work_format: string; city: string | null; percent: number | null }[];
 };
@@ -55,7 +56,7 @@ export const KINDS: ApiCareerState["kinds"] = [
 ];
 
 const none: ApiOpenings = { state: "none_now", field: { value: "product", label: "Product" }, all_link: true, items: [] };
-const listed = (field: { value: string; label: string }, items: ApiOpenings["items"]): ApiOpenings => ({ state: "listed", field, all_link: field.value !== "other", items });
+const listed = (field: ApiOpenings["field"], items: ApiOpenings["items"], shared = false): ApiOpenings => ({ state: "listed", field, shared, all_link: field.value !== "other", items });
 const item = (id: number, title: string, company: string, percent: number | null) =>
   ({ id, title, company, type: "internship", work_format: "hybrid", city: "almaty", percent });
 
@@ -88,6 +89,23 @@ export const FRONTEND: ApiDirection = {
 export const ACCOUNTANT: ApiDirection = {
   id: "accountant-auditor", name: "Accountant", summary: "Keeps a company's books and checks its numbers.", is_group: false, group: null, worth_exploring: true,
   why: null, evidence: [{ source: "studies", label: "Studies", quote: "Accounting and Audit, 4th year", kind: "related" }],
+  openings: listed({ value: "finance", label: "Finance and Accounting", group: "non_it" }, [item(31, "Junior accountant", "Steppe Audit", 71)], true),
+};
+/** The same non-IT direction when nothing is open now */
+export const ACCOUNTANT_NONE: ApiDirection = {
+  ...ACCOUNTANT,
+  openings: { state: "none_now", field: { value: "finance", label: "Finance and Accounting", group: "non_it" }, shared: true, all_link: true, items: [] },
+};
+/** A direction on a shared IT field (it has markers, so the real API sends shared: true): still "See all …", never "any specialty" */
+export const QA: ApiDirection = {
+  id: "qa-automation", name: "QA automation engineer", summary: "Writes tests that check an app by itself.", is_group: false, group: null, worth_exploring: true,
+  why: null, evidence: [{ source: "skill", label: "Skill", quote: "Playwright", kind: "related" }],
+  openings: listed({ value: "qa", label: "QA", group: "it" }, [item(41, "QA intern", "Harbor Software", null)], true),
+};
+
+/** The 0.13.1 wire shape after a rollback: no field at all (the SPA must show no openings section) */
+export const OLD_NO_FIELD: ApiDirection = {
+  ...PM,
   openings: { state: "no_field", field: null, all_link: false, items: [] },
 };
 

@@ -20,7 +20,7 @@ export const LIST_PATH = "/app/opportunities";
 export function toOpportunityCatalog(c: ProfileCatalog): OpportunityCatalog {
   return {
     types: c.types,
-    fields: c.fields.map(({ value, label }) => ({ value, label })),
+    fields: c.fields.map(({ value, label, group }) => ({ value, label, group })),
     cities: c.cities,
     formats: c.formats ?? [],
     currencies: c.currencies ?? [],

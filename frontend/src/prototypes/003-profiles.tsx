@@ -24,12 +24,12 @@ import type { CvBlockProps } from "@/features/cv/views/CvBlock";
 
 export const STUDENT_ONBOARDING_STATES = [
   "name", "name-error", "university", "university-picked", "university-typed", "university-error", "major", "major-error",
-  "looking-for", "looking-for-exploring", "looking-for-fields", "looking-for-max", "looking-for-error", "about", "saving", "save-error", "loading", "error",
+  "looking-for", "looking-for-exploring", "looking-for-fields", "looking-for-non-it", "looking-for-max", "looking-for-error", "about", "saving", "save-error", "loading", "error",
 ] as const;
 export const COMPANY_ONBOARDING_STATES = [
   "name", "name-error", "industry", "industry-error", "size", "details", "website-error", "description", "saving", "save-error", "loading", "error",
 ] as const;
-export const PROFILE_STATES = ["default", "partial", "minimal", "long-text", "loading", "error"] as const;
+export const PROFILE_STATES = ["default", "non-it", "partial", "minimal", "long-text", "loading", "error"] as const;
 export const EDIT_STATES = ["default", "dirty", "validation", "saving", "save-error", "conflict", "leave-confirm", "loading", "error"] as const;
 
 export type StudentOnboardingState = (typeof STUDENT_ONBOARDING_STATES)[number];
@@ -136,9 +136,11 @@ const STUDENT_START: Record<StudentOnboardingState, WizardStart<StudentValues, S
   "looking-for": { step: 3, values: { ...NAMED, ...STUDIES } },
   "looking-for-exploring": { step: 3, values: { ...NAMED, ...STUDIES, fieldChoice: "unsure", positionTypes: ["internship", "full_time"] } },
   "looking-for-fields": { step: 3, values: { ...NAMED, ...STUDIES, ...GOALS } },
+  // 014: a Finance student: two non-IT fields (the cards sit in the second section)
+  "looking-for-non-it": { step: 3, values: { ...NAMED, ...STUDIES, fieldChoice: "known", fields: ["finance", "sales"], positionTypes: ["internship"] } },
   "looking-for-max": {
     step: 3,
-    values: { ...NAMED, ...STUDIES, fieldChoice: "known", fields: ["backend", "data_engineering", "devops"], positionTypes: ["internship", "part_time"] },
+    values: { ...NAMED, ...STUDIES, fieldChoice: "known", fields: ["backend", "finance", "translation"], positionTypes: ["internship", "part_time"] },
   },
   "looking-for-error": {
     step: 3,
@@ -263,7 +265,7 @@ export function StudentProfilePrototype() {
     <>
       <StudentProfileView
         state={loadState(state)}
-        profile={state === "minimal" ? STUDENT_MINIMAL : state === "partial" ? STUDENT_PARTIAL : state === "long-text" ? STUDENT_LONG_TEXT : STUDENT}
+        profile={state === "non-it" ? { ...STUDENT, lookingForFields: ["finance", "sales", "translation"] } : state === "minimal" ? STUDENT_MINIMAL : state === "partial" ? STUDENT_PARTIAL : state === "long-text" ? STUDENT_LONG_TEXT : STUDENT}
         email={MOCK_EMAIL}
         catalog={CATALOG}
         routes={{ edit: ROUTES.edit }}

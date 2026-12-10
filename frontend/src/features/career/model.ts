@@ -34,11 +34,13 @@ export type OpeningItem = {
   percent: number | null;
 };
 
-/** listed: rows of the direction's field · none_now: the field has nothing open · no_field: non-IT, Novio has no listings */
+/** The direction's field. `group` (014) tells the "any stack" link from the non-IT "any specialty" one */
+export type OpeningsField = { value: string; label: string; group?: "it" | "non_it" | "other" };
+
+/** listed: rows of the direction's field · none_now: the field has nothing open. 014: every direction has a field, so there is no third state */
 export type Openings =
-  | { state: "listed"; field: { value: string; label: string }; items: OpeningItem[] }
-  | { state: "none_now"; field: { value: string; label: string } }
-  | { state: "no_field" };
+  | { state: "listed"; field: OpeningsField; items: OpeningItem[] }
+  | { state: "none_now"; field: OpeningsField };
 
 export type Direction = {
   id: string;
@@ -49,10 +51,13 @@ export type Direction = {
   evidence: Evidence[];
   /** Server-derived at run time: at least one ✓ done item. Not backed = "Worth exploring" */
   backed: boolean;
-  openings: Openings;
-  /** The field is wider than the direction because the direction is one stack of it */
-  splitByStack: boolean;
+  /** null = no openings section (an old response without a field) */
+  openings: Openings | null;
+  /** How the "all opportunities" link reads: "All {Field} opportunities, any stack" · "…, any specialty" · "See all {Field} opportunities" */
+  link: LinkVariant;
 };
+
+export type LinkVariant = "any-stack" | "any-specialty" | "see-all";
 
 /** What changed since the run: the answers, the profile, or both */
 export type Stale = { answers: boolean; profile: boolean };
@@ -90,7 +95,7 @@ export const EMPTY_ANSWERS: Answers = { kinds: [], notSure: false };
 export const tier = (percent: number) => (percent >= 75 ? "high" : percent >= 50 ? "mid" : "low");
 
 /** Openings of a field with nothing special about its name: "Other" has no useful "See all" */
-export const hasFieldLink = (o: Openings): o is Exclude<Openings, { state: "no_field" }> => o.state !== "no_field" && o.field.value !== "other";
+export const hasFieldLink = (o: Openings) => o.field.value !== "other";
 
 /** The thin nudge: only on a current result where no direction rests on work the student did */
 export const needsNudge = (r: CareerResult) => !isStale(r) && r.directions.length > 0 && !r.directions.some((d) => d.backed);
@@ -110,12 +115,14 @@ export const sameAnswers = (a: Answers, b: Answers) => a.notSure === b.notSure &
 
 const TYPE_LABELS: Record<string, string> = { internship: "Internship", full_time: "Full-time", part_time: "Part-time", research: "Research" };
 
-const toOpenings = (o: ApiOpenings): Openings => {
-  if (o.state === "no_field" || !o.field) return { state: "no_field" };
-  if (o.state === "none_now") return { state: "none_now", field: o.field };
+/** An old (0.13.1) response may carry no field: that direction has no openings section at all */
+const toOpenings = (o: ApiOpenings): Openings | null => {
+  const field = o.field;
+  if (o.state === "no_field" || !field) return null;
+  if (o.state === "none_now") return { state: "none_now", field };
   return {
     state: "listed",
-    field: o.field,
+    field,
     items: o.items.map((i) => ({ id: String(i.id), title: i.title, company: i.company, typeLabel: TYPE_LABELS[i.type] ?? i.type, percent: i.percent })),
   };
 };
@@ -128,9 +135,12 @@ const toDirection = (d: ApiDirection): Direction => ({
   evidence: d.evidence.map((e) => ({ kind: e.kind, source: e.source, label: e.label, quote: e.quote })),
   backed: !d.worth_exploring,
   openings: toOpenings(d.openings),
-  // a stack direction carries the id of its any-stack group (contract `group`): its link says "any stack"
-  splitByStack: d.group !== null,
+  link: linkOf(d),
 });
+
+/** Contract order: an any-stack `group` → "any-stack"; else a shared non-IT field → "any-specialty"; else "see-all" */
+const linkOf = (d: ApiDirection): LinkVariant =>
+  d.group !== null ? "any-stack" : d.openings.shared === true && d.openings.field?.group === "non_it" ? "any-specialty" : "see-all";
 
 /** What the page needs beyond the view's data: the saved revision (sent back with the run) and the answers the result was made with. */
 export type CareerState = { data: CareerData; revision: number | null; resultNotSure: boolean; accountId: number; now: string };

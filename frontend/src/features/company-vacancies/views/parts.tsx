@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { usePhone } from "@/features/candidates/views/CandidateView";
+import { sectionOf } from "@/lib/field-groups";
 import { Cluster, Grid, Stack } from "@/components/layout";
 import { SkillSuggestion } from "@/components/domain";
 import {
@@ -86,7 +87,8 @@ export function BasicsFields({ values, errors, catalog, onChange }: FieldsProps)
       <Grid min={200} gap={14}>
         <SelectField label="Type" value={values.type} placeholder="Choose a type" options={catalog.types} error={errors?.type}
           onChange={(type) => onChange({ type })} data-testid="vacancy-type" />
-        <SelectField label="Field" value={values.field} placeholder="Choose a field" options={catalog.fields} error={errors?.field}
+<Combobox label="Field" value={values.field} placeholder="Choose a field" clearable
+          options={catalog.fields.map((f) => ({ value: f.value, label: f.label, group: sectionOf(f) }))} error={errors?.field}
           onChange={(field) => onChange({ field })} data-testid="vacancy-field" />
       </Grid>
     </Stack>

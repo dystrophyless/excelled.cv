@@ -1,4 +1,5 @@
 import { EMPTY_SALARY, salaryToDraft, type CurrencyOption } from "@/lib/money";
+import { FIELDS_25 } from "@/features/non-it-fields/mocks";
 import { SKILL_OPTIONS as SHARED_SKILLS } from "@/mocks/data";
 import type {
   Catalog, DraftErrors, DraftField, StatusCounts, StatusFilter, VacancyDraft, VacancyItem, VacancyRoutes,
@@ -26,14 +27,8 @@ export const CATALOG: Catalog = {
     { value: "part_time", label: "Part-time" },
     { value: "research", label: "Research" },
   ],
-  // refined in 003-profiles (ui-spec §1 "Fields of work"): `data` split in three, + security; labels as in the catalog
-  fields: [
-    { value: "backend", label: "Backend" }, { value: "frontend", label: "Frontend" }, { value: "mobile", label: "Mobile" },
-    { value: "data_analytics", label: "Data Analytics" }, { value: "data_science", label: "Data Science (incl. ML)" },
-    { value: "data_engineering", label: "Data Engineering" }, { value: "qa", label: "QA" }, { value: "design", label: "UI/UX Design" },
-    { value: "devops", label: "DevOps" }, { value: "security", label: "Cybersecurity" }, { value: "product", label: "Product" },
-    { value: "other", label: "Other" },
-  ],
+  // 014: the catalog's 25 fields with their group; the form shows labels only
+  fields: FIELDS_25.map(({ value, label, group }) => ({ value, label, group })),
   cities: [
     { value: "almaty", label: "Almaty" }, { value: "astana", label: "Astana" }, { value: "shymkent", label: "Shymkent" },
     { value: "karaganda", label: "Karaganda" }, { value: "aktobe", label: "Aktobe" }, { value: "other", label: "Other" },
