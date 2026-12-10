@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ApiError } from "@/lib/api";
+import { ApiError, refusedBodyFields } from "@/lib/api";
 import { useFocusFirstInvalid, useResetRequest } from "./hooks";
 import { ResetRequestView, type ResetRequestState } from "./views/ResetRequestView";
 
@@ -31,8 +31,9 @@ export function ResetRequestPage() {
       const sent = await request.mutateAsync({ email: clean });
       navigate("/reset-password/verify", { state: { email: clean, resendIn: sent.resend_in } });
     } catch (error) {
-      if (error instanceof ApiError && error.status === 422) {
-        setErrors({ email: "Enter an email like you@university.edu" });
+      if (error instanceof ApiError && error.status === 422 && refusedBodyFields(error).has("email")) {
+        // the address passed the client check, so the server refused it as undeliverable
+        setErrors({ email: "We can't send a code to this address. Use a different email." });
         return setState("field-errors");
       }
       setState("server-error");

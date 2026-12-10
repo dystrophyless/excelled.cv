@@ -198,6 +198,44 @@ test.describe("US1 - student creates an account", () => {
     expect(requests).toBe(0);
   });
 
+  test("a server 422 for the email marks the email field, not the password", async ({ page }) => {
+    await page.route("**/api/auth/register", (route) =>
+      route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({ detail: [{ loc: ["body", "email"], msg: "The part after the @-sign is a special-use or reserved name", type: "value_error" }] }),
+      }),
+    );
+    await openDetails(page);
+    await fillSignUp(page);
+    const email = page.getByLabel("Email");
+    await expect(page.getByText("We can't send a code to this address. Use a different email.")).toBeVisible();
+    await expect(email).toHaveAttribute("aria-invalid", "true");
+    await expect(email).toHaveAttribute("aria-describedby", /.+/);
+    await expect(page.getByLabel("Password", { exact: true })).not.toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("Use 8 to 64 characters")).toHaveCount(0);
+  });
+
+  test("a server 422 naming neither email nor password is a server error", async ({ page }) => {
+    await page.route("**/api/auth/register", (route) =>
+      route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ loc: ["body", "role"], msg: "bad role", type: "enum" }, null] }) }),
+    );
+    await openDetails(page);
+    await fillSignUp(page);
+    await expect(page.getByRole("alert").filter({ hasText: "Couldn't create your account" })).toBeVisible();
+    await expect(page.getByLabel("Email")).not.toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByLabel("Password", { exact: true })).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("a server 422 for the password marks the password field, not the email", async ({ page }) => {
+    await mockRegister.validation(page);
+    await openDetails(page);
+    await fillSignUp(page);
+    await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText("Use 8 to 64 characters")).toBeVisible();
+    await expect(page.getByLabel("Email")).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   test("server error keeps the form filled and the button is the retry", async ({ page }) => {
     await mockRegister.network(page);
     await openDetails(page);
@@ -481,6 +519,17 @@ test.describe("US4 - reset a forgotten password", () => {
     await expect(page).toHaveURL(/\/reset-password\/verify$/);
   });
 
+  test("S4 a server 422 says the address can't receive a code", async ({ page }) => {
+    await page.route("**/api/auth/password-reset/request", (r) =>
+      r.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ loc: ["body", "email"], msg: "reserved name", type: "value_error" }] }) }),
+    );
+    await page.goto("/reset-password");
+    await page.getByLabel("Email").fill(EMAIL);
+    await page.getByRole("button", { name: "Send code" }).click();
+    await expect(page.getByText("We can't send a code to this address. Use a different email.")).toBeVisible();
+    await expect(page.getByLabel("Email")).toHaveAttribute("aria-invalid", "true");
+  });
+
   test("S1 Forgot password? opens S4", async ({ page }) => {
     await page.goto("/sign-in");
     await page.getByRole("link", { name: "Forgot password?" }).click();
@@ -550,6 +599,23 @@ test.describe("US4 - reset a forgotten password", () => {
     await expect(page.getByLabel("New password", { exact: true })).toBeFocused();
     await page.getByLabel("New password", { exact: true }).fill("long enough now");
     await expect(page.getByText("That password is too short")).toHaveCount(0);
+  });
+
+  test("S5 a server 422: password -> length error; reset_token -> expired session; anything else -> server error", async ({ page }) => {
+    const reply = (loc: string[]) => (route: import("@playwright/test").Route) =>
+      route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: [{ loc, msg: "bad", type: "value_error" }] }) });
+    await page.route("**/api/auth/password-reset/confirm", reply(["body", "password"]));
+    await reachConfirm(page);
+    await setPasswords(page, NEW_PASSWORD);
+    await expect(page.getByText("That password is too short")).toBeVisible();
+    await page.unroute("**/api/auth/password-reset/confirm");
+    await page.route("**/api/auth/password-reset/confirm", reply(["body", "other"]));
+    await setPasswords(page, NEW_PASSWORD);
+    await expect(page.getByRole("alert").filter({ hasText: "Couldn't" })).toBeVisible();
+    await page.unroute("**/api/auth/password-reset/confirm");
+    await page.route("**/api/auth/password-reset/confirm", reply(["body", "reset_token"]));
+    await setPasswords(page, NEW_PASSWORD);
+    await expect(page.getByText("Your reset session expired")).toBeVisible();
   });
 
   test("S5 reset_token_invalid -> Your reset session expired -> Start again", async ({ page }) => {

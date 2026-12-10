@@ -37,6 +37,21 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
+/**
+ * The body fields a FastAPI 422 refused, read defensively: only list items that are objects with an array `loc` of the form
+ * ["body", "<field>", ...] count. Anything else (junk, null, other locations) names no field.
+ */
+export function refusedBodyFields(error: ApiError): Set<string> {
+  const fields = new Set<string>();
+  const list: unknown = error.validation;
+  if (!Array.isArray(list)) return fields;
+  for (const item of list) {
+    const loc = typeof item === "object" && item !== null ? (item as { loc?: unknown }).loc : undefined;
+    if (Array.isArray(loc) && loc[0] === "body" && typeof loc[1] === "string") fields.add(loc[1]);
+  }
+  return fields;
+}
+
 function toApiError(status: number, body: unknown): ApiError {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (detail && typeof detail === "object" && !Array.isArray(detail) && typeof (detail as { code?: unknown }).code === "string") {

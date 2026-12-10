@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ApiError } from "@/lib/api";
+import { ApiError, refusedBodyFields } from "@/lib/api";
 import { useFocusFirstInvalid, useSignUp } from "./hooks";
 import { AccountDetailsView, type SignUpState } from "./views/AccountDetailsView";
 import { RoleStepView } from "./views/RoleStepView";
@@ -114,8 +114,15 @@ export function SignUpPage() {
           });
         }
         if (error.status === 422) {
-          setErrors({ password: "Use 8 to 64 characters" });
-          return setState("field-errors");
+          // route by the field the server named; a 422 naming neither is a server error, not a guess
+          const fields = refusedBodyFields(error);
+          const refused: Errors = {};
+          if (fields.has("email")) refused.email = "We can't send a code to this address. Use a different email.";
+          if (fields.has("password")) refused.password = "Use 8 to 64 characters";
+          if (refused.email || refused.password) {
+            setErrors(refused);
+            return setState("field-errors");
+          }
         }
       }
       setState("server-error");
