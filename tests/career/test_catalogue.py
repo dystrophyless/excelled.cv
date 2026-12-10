@@ -19,6 +19,8 @@ def test_shipped_catalogue_covers_all_choices_and_resolves_aliases():
     (lambda asset: asset["directions"].append(asset["directions"][0]), "duplicate direction id"),
     (lambda asset: asset["kinds"].append(asset["kinds"][0]), "duplicate kind id"),
     (lambda asset: asset["directions"][0].update(field="data"), "unaccepted field"),
+    (lambda asset: asset["directions"][0].update(field=None), "field"),
+    (lambda asset: asset["looking_for_map"].pop("finance", None), "looking-for"),
     (lambda asset: asset["directions"][0]["markers"][0]["aliases"].append(" git "), "generic skill"),
     (lambda asset: asset["directions"][6].update(markers=[]), "needs markers"),
     (lambda asset: asset["kinds"][0]["directions"].pop(), "no kind"),

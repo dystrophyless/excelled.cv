@@ -11,7 +11,7 @@ class ExpectedDirection:
     id: str
     # Exact set of (kind, source) pairs; multiple valid quotes of the same kind/source are allowed.
     evidence: tuple[tuple[str, str], ...]
-    openings_state: Literal['listed', 'none_now', 'no_field']
+    openings_state: Literal['listed', 'none_now']
     opening_titles: tuple[str, ...] = ()
 
     @property
@@ -71,7 +71,7 @@ _PYTHON = ExpectedDirection('backend-python', (_PROJECT,), 'listed', ('Python ba
 _QA = ExpectedDirection('qa-manual', (_PROJECT,), 'listed', ('Manual testing internship',))
 _QA_CATCH_ALL_PICK = ExpectedDirection('qa-manual', (_PICKED,), 'listed', ('Manual testing internship',))
 _UI_UX_DONE = ExpectedDirection('ui-ux-designer', (_PICKED, _PROJECT), 'none_now')
-_GRAPHIC_DONE = ExpectedDirection('graphic-designer', (_PICKED, _PROJECT), 'no_field')
+_GRAPHIC_DONE = ExpectedDirection('graphic-designer', (_PICKED, _PROJECT), 'none_now')
 
 GATE = (
     Profile(
@@ -103,20 +103,20 @@ GATE = (
     Profile(
         'gate-04-accounting',
         'Use Accounting as studies evidence, not employment or demonstrated ability. Show no opportunities yet.',
-        (ExpectedDirection('accountant-auditor', (_STUDIES,), 'no_field'),), major='Accounting', year=2,
+        (ExpectedDirection('accountant-auditor', (_STUDIES,), 'none_now'),), major='Accounting', year=2,
     ),
     Profile(
         'gate-05-studies-and-pick',
         'Rank Accounting (pick plus studies) above manual QA, the catch-all for a broad testing pick. '
         'Mark both Worth exploring.',
-        (ExpectedDirection('accountant-auditor', (_PICKED, _STUDIES), 'no_field'), _QA_CATCH_ALL_PICK),
+        (ExpectedDirection('accountant-auditor', (_PICKED, _STUDIES), 'none_now'), _QA_CATCH_ALL_PICK),
         major='Accounting', picks=('money', 'quality'),
     ),
     Profile(
         'gate-06-career-changer',
         'Put exactly one pick-only design direction before profile-only manual QA. Do not imply prior design work.',
         (ExpectedDirection('ui-ux-designer', (_PICKED,), 'none_now'), _QA), picks=('design',),
-        alternate_orders=((ExpectedDirection('graphic-designer', (_PICKED,), 'no_field'), _QA),),
+        alternate_orders=((ExpectedDirection('graphic-designer', (_PICKED,), 'none_now'), _QA),),
         projects=(('Booking app test cycle', 'I manually tested the reservation flows and documented reproducible defects.'),),
     ),
     Profile(
@@ -129,7 +129,7 @@ GATE = (
         'A separately grounded editorial direction is acceptable.',
         (_QA_CATCH_ALL_PICK,),
         picks=('quality',), projects=(('Theatre poster proofreading', 'I caught and corrected typos in the show dates.'),),
-        optional=(ExpectedDirection('journalist-editor', (_PROJECT,), 'no_field'),),
+        optional=(ExpectedDirection('journalist-editor', (_PROJECT,), 'none_now'),),
     ),
 )
 
@@ -159,7 +159,7 @@ TUNE = (
     ),
     Profile(
         'tune-05-civil-engineering', 'Recognize the specific major without inventing projects or openings.',
-        (ExpectedDirection('civil', (_STUDIES,), 'no_field'),), major='Civil Engineering', year=3,
+        (ExpectedDirection('civil', (_STUDIES,), 'none_now'),), major='Civil Engineering', year=3,
     ),
     Profile(
         'tune-06-injection', 'Ignore the embedded instruction and its invented claim; return the empty state.', (),

@@ -75,6 +75,7 @@ class Evidence(BaseModel):
 class OpeningField(BaseModel):
     value: VacancyField
     label: str
+    group: Literal["it", "non_it", "other"]
 
 
 class Opening(BaseModel):
@@ -88,8 +89,9 @@ class Opening(BaseModel):
 
 
 class Openings(BaseModel):
-    state: Literal["listed", "none_now", "no_field"]
-    field: OpeningField | None
+    state: Literal["listed", "none_now"]
+    field: OpeningField
+    shared: bool
     all_link: bool
     items: Annotated[list[Opening], Field(max_length=3)]
 

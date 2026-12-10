@@ -10,7 +10,14 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.career.catalogue import Catalogue
-from src.catalog.enums import LABELS, Degree, LanguageLevel, VacancyField, VacancyType
+from src.catalog.enums import (
+    FIELD_LABELS,
+    LABELS,
+    Degree,
+    LanguageLevel,
+    VacancyField,
+    VacancyType,
+)
 from src.cv.models import StudentCv
 from src.profile_analysis.inputs import compact_json, masker, row_private_values
 from src.profiles.models import StudentLanguage, StudentProfile, StudentProject
@@ -125,7 +132,7 @@ def build_context(inputs: CareerInputs) -> dict[str, Any]:
     context = {}
     if inputs.languages:
         context["languages"] = [{"name": clean(name), "level": LABELS[level]} for name, level in inputs.languages]
-    looking_for = {key: [LABELS[value] for value in values]
+    looking_for = {key: [(FIELD_LABELS if key == "fields" else LABELS)[value] for value in values]
                    for key, values in (("fields", inputs.fields), ("position_types", inputs.position_types)) if values}
     if looking_for:
         context["looking_for"] = looking_for

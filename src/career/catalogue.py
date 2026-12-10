@@ -28,7 +28,7 @@ class Direction(_AssetEntry):
     name: str
     family: str
     summary: str
-    field: VacancyField | None
+    field: VacancyField
     markers: tuple[Marker, ...]
     group: str | None
     is_group: bool
@@ -116,6 +116,9 @@ class Catalogue(_AssetEntry):
                 raise ValueError(f"unaccepted looking-for field: {field}")
             if kind_id not in self.kinds_by_id:
                 raise ValueError(f"unknown kind in looking-for map: {kind_id}")
+        missing = set(ACCEPTED_FIELDS) - {VacancyField.other} - self.looking_for_map.keys()
+        if missing:
+            raise ValueError(f"missing looking-for fields: {sorted(missing)}")
         return self
 
 
