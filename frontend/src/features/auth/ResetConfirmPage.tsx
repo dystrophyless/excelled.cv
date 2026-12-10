@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, useLocation, useNavigate } from "react-router";
-import { ApiError } from "@/lib/api";
+import { ApiError, refusedBodyFields } from "@/lib/api";
 import { meKey, type Account } from "./api";
 import { homeFor, useFocusFirstInvalid, useResetConfirm } from "./hooks";
 import { ResetConfirmView, type ResetConfirmState } from "./views/ResetConfirmView";
@@ -48,8 +48,12 @@ export function ResetConfirmPage() {
       if (error instanceof ApiError) {
         if (error.code === "reset_token_invalid") return setState("link-expired");
         if (error.status === 422) {
-          setErrors({ password: "That password is too short" });
-          return setState("invalid-password");
+          const fields = refusedBodyFields(error);
+          if (fields.has("reset_token")) return setState("link-expired");
+          if (fields.has("password")) {
+            setErrors({ password: "That password is too short" });
+            return setState("invalid-password");
+          }
         }
       }
       setState("server-error");

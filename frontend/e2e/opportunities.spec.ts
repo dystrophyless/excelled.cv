@@ -935,6 +935,37 @@ test.describe("US3 search and filters (S1)", () => {
     await expect(page.getByRole("checkbox", { name: "Finance and Accounting", exact: true })).toBeChecked();
   });
 
+  test("0.14.1: typing before the catalog answers keeps ?field and ?city in the address, and in the list request", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "desktop only");
+    const requests: string[] = [];
+    await mockOpportunities.serve(page, DATA, { requests });
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route("**/api/catalog", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto(`${LIST}?field=finance&city=almaty&format=hybrid`);
+    try {
+      await expect(page.getByTestId("filters-loading")).toBeVisible();
+      await searchbox(page).fill("intern");
+      await expect(page).toHaveURL(/q=intern/);
+      expect(page.url()).toContain("field=finance");
+      expect(page.url()).toContain("city=almaty");
+      expect(page.url()).toContain("format=hybrid");
+    } finally {
+      release();
+    }
+    await expect(page.getByTestId("filters-loading")).toHaveCount(0);
+    await expect.poll(() => requests.at(-1)).toContain("field=finance");
+    expect(requests.at(-1)).toContain("city=almaty");
+    expect(requests.at(-1)).toContain("format=hybrid");
+    expect(requests.at(-1)).toContain("q=intern");
+    expect(page.url()).toContain("field=finance");
+    expect(page.url()).toContain("city=almaty");
+    expect(page.url()).toContain("format=hybrid");
+  });
+
   test("a filter combines with the keyword and the type", async ({ page }) => {
     await mockOpportunities.serve(page, DATA);
     await page.goto(`${LIST}?type=internship`);

@@ -41,7 +41,8 @@ export function OpportunitiesPage() {
   const catalogReady = Boolean(catalogQuery.data);
   // the debounced keystroke calls back from an older render: it must parse with the catalog as it is now
   const latestCatalog = useRef(catalog);
-  useEffect(() => { latestCatalog.current = catalog; }, [catalog]);
+  const catalogLoaded = useRef(catalogReady);
+  useEffect(() => { latestCatalog.current = catalog; catalogLoaded.current = catalogReady; }, [catalog, catalogReady]);
 
   // unknown values are dropped once the catalog says which are known (R8); the request waits for it
   const query = useMemo(() => parseQuery(params, catalog), [params, catalog]);
@@ -66,7 +67,15 @@ export function OpportunitiesPage() {
     // The address as it is now, not the one this render saw: the debounced keystroke fires from an older render, after another
     // control may have changed the address (setSearchParams' own callback form would also see the old render's address).
     const now = new URLSearchParams(window.location.search);
-    setParams(toSearchParams({ ...parseQuery(now, latestCatalog.current), ...patch }, now), { replace: isTyping(patch) });
+    const base = parseQuery(now, latestCatalog.current);
+    // Before the catalog answers nothing is "known": keep the filters in the address as they are instead of dropping them (R8
+    // applies once the catalog says which values exist).
+    if (!catalogLoaded.current) {
+      base.format = [...new Set(now.getAll("format"))];
+      base.city = [...new Set(now.getAll("city"))];
+      base.field = [...new Set(now.getAll("field"))];
+    }
+    setParams(toSearchParams({ ...base, ...patch }, now), { replace: isTyping(patch) });
   };
 
   // a failed catalog never started the list request: refetching it starts both
