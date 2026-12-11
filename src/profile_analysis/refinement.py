@@ -137,7 +137,9 @@ async def _admit(db: AsyncSession, profile_id: int, body: WordingIn) -> tuple[di
     inputs = await read_inputs(db, profile_id)
     if inputs is None:
         raise Refused('student_profile_required')
-    if not repository.meets_requirements(len(inputs.raw_skills), len(inputs.payload['projects'])):
+    if not repository.meets_requirements(
+        len(inputs.raw_skills), len(inputs.payload['projects']) + len(inputs.payload.get('experience', [])),
+    ):
         raise Refused('profile_incomplete')
     saved = await _bound_analysis(db, profile_id, body.made_at, inputs.fingerprint)
     step = next((item for item in saved.improvements if item['id'] == body.recommendation_id), None)

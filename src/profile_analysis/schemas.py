@@ -80,7 +80,7 @@ class ImprovementOut(BaseModel):
 
     id: str
     kind: Literal['skill', 'profile']
-    section: Literal['about', 'projects', 'languages', 'studies', 'looking_for'] | None
+    section: Literal['about', 'projects', 'experience', 'languages', 'studies', 'looking_for'] | None
     skill: str | None = Field(max_length=40)
     priority: Literal['high', 'medium', 'low']
     category: str | None
@@ -141,6 +141,7 @@ class StateOut(BaseModel):
     complete: bool
     skills_count: int
     projects_count: int
+    experiences_count: int
     has_saved: bool
     fields: list[VacancyField]
     analysis: AnalysisOut | None

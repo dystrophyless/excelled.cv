@@ -180,10 +180,11 @@ class Strength(BaseModel):
 
 
 _SECTIONS = {
-    'about': 'about', 'projects': 'projects', 'languages': 'languages',
+    'about': 'about', 'projects': 'projects', 'experience': 'experience', 'languages': 'languages',
     'university': 'studies', 'degree': 'studies', 'major': 'studies', 'study_year': 'studies',
     'graduated': 'studies', 'gpa': 'studies',
 }
+_EXPERIENCE_DESCRIPTION = re.compile(r'/student_data/profile/experience/(?:0|[1-9][0-9]*)/description')
 _PRIORITIES = ('high', 'medium', 'medium')
 
 
@@ -222,6 +223,10 @@ def _bind_editor(snapshot: dict, editor: Editor) -> EditTarget | None:
         return None
     if editor.kind == 'manual':
         return EditTarget(kind='no_edit')
+    if (editor.path or '').startswith('/student_data/profile/experience/') and not _EXPERIENCE_DESCRIPTION.fullmatch(
+        editor.path or ''
+    ):
+        return None  # role and organisation are facts the student states; only the description is a rewrite target
     if editor.kind == 'project_link':
         if isinstance(value, dict) and value.get('has_link') is False:
             return EditTarget(kind='no_edit')
@@ -231,7 +236,8 @@ def _bind_editor(snapshot: dict, editor: Editor) -> EditTarget | None:
     if not isinstance(value, str) or not value.strip():
         return None
     if editor.kind in {'append', 'prepend'} and not re.fullmatch(
-        r'/student_data/profile/(?:about|projects/(?:0|[1-9][0-9]*)/(?:title|description))', editor.path or ''
+        r'/student_data/profile/(?:about|projects/(?:0|[1-9][0-9]*)/(?:title|description)'
+        r'|experience/(?:0|[1-9][0-9]*)/description)', editor.path or ''
     ):
         return None
     original = value
@@ -259,7 +265,12 @@ def _step(snapshot: dict, recommendation: Recommendation, saved_skills: set[str]
         try:
             template = Template.model_validate(recommendation.suggested_template).model_dump()
         except ValidationError:
-            pass  # An overlong optional template is omitted (FR-009).
+            pass
+    # The action points at the ready-made copy; a card whose copy did not survive is dropped whole.
+    if (recommendation.suggested_rewrite is not None or recommendation.suggested_template is not None) and (
+        example is None and template is None and not questions
+    ):
+        return None
     return {
         'id': recommendation.id, 'kind': 'skill' if skill else 'profile',
         'section': section, 'skill': skill, 'priority': priority, 'category': None,
@@ -286,7 +297,7 @@ def _length_paths(errors: Sequence[SchemaError]):
         yield from _length_paths(error.context)
 
 
-def _omit_overlong_copy(analysis: dict, errors: Sequence[SchemaError]) -> bool:
+def _omit_overlong_copy(analysis: dict, errors: Sequence[SchemaError], lost_copy: set[int]) -> bool:
     paths = [path for path in _length_paths(errors)
              if len(path) >= 3 and path[0] == 'recommendations' and isinstance(path[1], int)
              and path[2] in {'suggested_rewrite', 'suggested_template', 'refinement_questions'}]
@@ -296,6 +307,7 @@ def _omit_overlong_copy(analysis: dict, errors: Sequence[SchemaError]) -> bool:
         for key in ('suggested_rewrite', 'suggested_template'):
             if any(path[0] == key for path in overlong):
                 card.pop(key, None)
+                lost_copy.add(index)  # The card's action refers to this copy.
         if not any(path[0] == 'refinement_questions' for path in overlong):
             continue
         questions = []
@@ -322,9 +334,12 @@ def normalize(content: str, snapshot: dict, fields: Sequence[VacancyField]) -> d
     except ValueError:
         return None
     errors = list(_ANALYSIS_VALIDATOR.iter_errors(analysis))
-    if _omit_overlong_copy(analysis, errors):
+    lost_copy: set[int] = set()
+    if _omit_overlong_copy(analysis, errors, lost_copy):
         errors = list(_ANALYSIS_VALIDATOR.iter_errors(analysis))
-    invalid = set()
+    # A card that lost its copy and has no questions left to offer would point at a draft that does not exist.
+    invalid = {('recommendations', index) for index in lost_copy
+               if not analysis['recommendations'][index].get('refinement_questions')}
     for error in errors:
         path = error.absolute_path
         if len(path) < 2 or not isinstance(path[1], int):
@@ -360,6 +375,6 @@ def normalize(content: str, snapshot: dict, fields: Sequence[VacancyField]) -> d
         priority = _PRIORITIES[rank] if rank < len(_PRIORITIES) else 'low'
         if item.id not in steps and (step := _step(snapshot, item, saved_skills, priority)) is not None:
             steps[item.id] = step
-    if not strengths or not steps:
+    if not steps:  # No strengths is a valid analysis; no improvements is not.
         return None
     return {'notes': notes, 'strengths': strengths, 'improvements': list(steps.values())}

@@ -81,12 +81,19 @@ def test_generator_targets_match_the_card(patch, valid):
     assert _VERIFIER.is_valid(document(_STEP | patch)) is valid
 
 
-@pytest.mark.parametrize('key', ['strengths', 'recommendations'])
-def test_schema_allows_empty_arrays_but_normalizer_requires_usable_items(key):
+def test_schema_allows_empty_arrays_but_normalizer_requires_a_step():
     raw = document(_STEP)
-    raw[key] = []
+    raw['recommendations'] = []
     assert _VERIFIER.is_valid(raw)
     assert advisor.normalize(json.dumps(raw), _SNAPSHOT, []) is None
+
+
+def test_no_strengths_is_a_valid_analysis():
+    raw = document(_STEP)
+    raw['strengths'] = []
+    assert _VERIFIER.is_valid(raw)
+    result = advisor.normalize(json.dumps(raw), _SNAPSHOT, [])
+    assert result['strengths'] == [] and [step['id'] for step in result['improvements']] == ['r1']
 
 
 @pytest.mark.parametrize('key', ['strengths', 'recommendations'])
@@ -145,6 +152,34 @@ def test_pruning_a_long_question_preserves_valid_questions_but_not_invalid_requi
     assert saved['refinement']['questions'] == [_QUESTION]
 
 
+_BAD_TEMPLATE = {'parts': [{'hint': 'x' * 49, 'example': 'one reader', 'from_profile': False}]}
+
+
+def test_card_whose_copy_is_over_the_limit_is_dropped_not_kept_without_it():
+    about = _STEP | {'suggested_rewrite': 'x' * 301}
+    append = _STEP | {'id': 'r2', 'edit_target': {'kind': 'append', 'path': _POINTER},
+                      'suggested_template': _BAD_TEMPLATE}
+    ok = _STEP | {'id': 'r3', 'suggested_rewrite': 'Built it.'}
+    result = normalize(about, append, ok)
+    assert [step['id'] for step in result['improvements']] == ['r3']
+    assert result['improvements'][0]['priority'] == 'high'
+
+
+def test_cards_without_copy_are_unaffected_by_a_dropped_neighbour():
+    bad = _STEP | {'suggested_rewrite': 'x' * 301}
+    question = _STEP | {'id': 'r2', 'refinement_questions': [_QUESTION]}
+    skill = _STEP | {'id': 'r3', 'edit_target': {'kind': 'skill', 'name': 'SQL'}}
+    manual = _STEP | {'id': 'r4', 'edit_target': {'kind': 'manual', 'path': _PREFIX + 'major'}}
+    bare = _STEP | {'id': 'r5'}
+    result = normalize(bad, question, skill, manual, bare)
+    assert [step['id'] for step in result['improvements']] == ['r2', 'r3', 'r4', 'r5']
+
+
+def test_the_only_card_losing_its_copy_fails_the_analysis():
+    assert normalize(_STEP | {'suggested_rewrite': 'x' * 301}) is None
+    assert normalize(_STEP | {'suggested_template': _BAD_TEMPLATE}) is None
+
+
 def test_section_skill_availability_and_manual_edit_binding():
     def card(index, kind, **target):
         return _STEP | {'id': f'r{index}', 'edit_target': {'kind': kind, **target}}
@@ -183,11 +218,12 @@ def test_bind_unique_span_and_reject_bad_or_nonempty_create_targets():
     assert (fourth['id'], fourth['refinement']['original_text']) == ('r4', None)
 
 
-def test_normalization_rejects_result_without_a_usable_item_of_each_kind():
+def test_normalization_rejects_result_without_a_usable_step_but_not_without_a_strength():
     assert normalize(_STEP | {'title': 'x' * 81}) is None
     raw = document(_STEP)
     raw['strengths'][0]['title'] = 'x' * 81
-    assert advisor.normalize(json.dumps(raw), _SNAPSHOT, []) is None
+    result = advisor.normalize(json.dumps(raw), _SNAPSHOT, [])
+    assert result['strengths'] == [] and len(result['improvements']) == 1
 
 
 @pytest.mark.parametrize(('original', 'quote'), [
@@ -262,3 +298,50 @@ def test_all_schema_card_slots_are_ranked_in_model_order():
     result = normalize(*(_STEP | {'id': id_} for id_ in ids))
     assert [step['id'] for step in result['improvements']] == ids
     assert [step['priority'] for step in result['improvements']] == ['high', 'medium', 'medium'] + ['low'] * (limit - 3)
+
+
+_EXPERIENCE_SNAPSHOT = {'target_fields': [], 'student_data': {'profile': {
+    'about': _ORIGINAL, 'skills': ['Python'],
+    'experience': [
+        {'role': 'QA intern', 'organisation': 'Brightline Soft', 'kind': 'Internship', 'period': 'Jun 2025 – Aug 2025',
+         'description': 'Wrote test cases. Reported bugs.'},
+        {'role': 'Helper', 'organisation': 'Riverside Library', 'kind': 'Volunteering', 'period': 'Mar 2024',
+         'description': None},
+    ],
+}}}
+
+
+def _experience_step(kind, field, **target):
+    path = _PREFIX + f'experience/0/{field}'
+    return advisor.Recommendation.model_validate(_STEP | {
+        'evidence': [{'source_field': path, 'excerpt': 'Wrote test cases.'}],
+        'edit_target': {'kind': kind, 'path': path, **target}})
+
+
+# Python layer only: the response-schema asset gets the experience paths in the prompt round (015 T014).
+@pytest.mark.parametrize('kind', ['replace_field', 'append', 'prepend', 'replace_span'])
+def test_experience_description_binds_with_section_experience(kind):
+    target = {'original_text': 'Reported bugs.'} if kind == 'replace_span' else {}
+    step = advisor._step(_EXPERIENCE_SNAPSHOT, _experience_step(kind, 'description', **target), set(), 'high')
+    assert step is not None and step['section'] == 'experience'
+    assert step['edit_target']['kind'] == kind and step['edit_target']['path'] == _PREFIX + 'experience/0/description'
+
+
+@pytest.mark.parametrize('kind', ['replace_field', 'append', 'prepend', 'replace_span', 'create'])
+@pytest.mark.parametrize('field', ['role', 'organisation', 'kind', 'period'])
+def test_experience_facts_are_never_a_text_edit_target(kind, field):
+    target = {'original_text': 'QA'} if kind == 'replace_span' else {}
+    assert advisor._step(_EXPERIENCE_SNAPSHOT, _experience_step(kind, field, **target), set(), 'high') is None
+
+
+def test_experience_edit_needs_an_existing_entry_and_create_only_fills_an_empty_description():
+    def bound(kind, index):
+        path = _PREFIX + f'experience/{index}/description'
+        editor = advisor.Editor(kind=kind, path=path)
+        return advisor._bind_editor(_EXPERIENCE_SNAPSHOT, editor)
+
+    assert bound('replace_field', 2) is None and bound('append', 1) is None
+    assert bound('create', 0) is None
+    assert bound('create', 1).kind == 'create'
+    manual = advisor.Editor(kind='manual', path=_PREFIX + 'experience/1')
+    assert advisor._bind_editor(_EXPERIENCE_SNAPSHOT, manual).kind == 'no_edit'

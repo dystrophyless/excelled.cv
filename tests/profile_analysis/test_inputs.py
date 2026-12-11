@@ -166,3 +166,71 @@ async def test_vacancies_do_not_change_input(db, seeded_profile, employer, make_
     after = await read_inputs(db, seeded_profile)
     assert before.fingerprint == after.fingerprint
     assert after.payload == before.payload
+
+
+# 015: a profile without work experience must keep its 0.14.1 student_data and fingerprint, so no saved analysis
+# goes out of date on release. Both values were computed once with the code of commit 514a265 (git archive of src,
+# build_inputs on this exact invented profile) and are pinned here.
+PINNED_0141_PROFILE = dict(
+    university='Example Technical University', degree=Degree.bachelor, major='Information Systems', study_year=3,
+    graduated=False, gpa=Decimal('3.62'), fields=[VacancyField.backend, VacancyField.data_analytics],
+    skills=['Python', 'SQL', 'Git'],
+    projects=[{'title': 'Bike-share dashboard', 'description': 'Tracked demand. Mail nari@example.test', 'has_link': True},
+              {'title': 'Second', 'description': None, 'has_link': False}],
+    languages=[('English', LanguageLevel.fluent)], about='I like data.', private={}, full_name='Nari Sampleton',
+)
+PINNED_0141_REQUEST = (
+    '{"operation":"analysis","student_data":{"profile":{"about":"I like data.","degree":"Bachelor\'s","gpa":"3.62",'
+    '"graduated":false,"languages":["English Fluent"],"major":"Information Systems","projects":[{"description":'
+    '"Tracked demand. Mail [email]","has_link":true,"title":"Bike-share dashboard"},{"description":null,'
+    '"has_link":false,"title":"Second"}],"skills":["Git","Python","SQL"],"study_year":3,"university":'
+    '"Example Technical University"}},"target_fields":["Backend","Data Analytics"]}'
+)
+PINNED_0141_FINGERPRINT = '2d6effb72c918b7cb67e39ff03c5d3743e9d41ec8f4dee472bf0673ecab3db06'
+
+
+def test_profile_without_experience_keeps_its_0141_request_and_fingerprint():
+    for experiences in ((), []):
+        inputs = build_inputs(**PINNED_0141_PROFILE, experiences=experiences)
+        assert 'experience' not in inputs.payload
+        assert compact_json(analysis_request(inputs.payload), sort_keys=True) == PINNED_0141_REQUEST
+        assert inputs.fingerprint == PINNED_0141_FINGERPRINT
+
+
+async def _add_experience(db, profile_id, name, email, phone):
+    from datetime import date
+
+    from src.catalog.enums import ExperienceKind
+    from src.profiles.models import StudentExperience
+
+    db.add_all([
+        StudentExperience(profile_id=profile_id, position=0, role=f'Intern for {name}', kind=ExperienceKind.internship,
+                          organisation=f'Studio {email}', start_month=date(2025, 6, 1), end_month=date(2025, 8, 1),
+                          description=f'Called {phone}, mailed {email}, asked {name}.'),
+        StudentExperience(profile_id=profile_id, position=1, role='Helper', kind=ExperienceKind.volunteering,
+                          organisation='Riverside Library', start_month=date(2024, 3, 1), end_month=date(2024, 3, 1),
+                          description=None),
+        StudentExperience(profile_id=profile_id, position=2, role='QA intern', kind=ExperienceKind.part_time,
+                          organisation='Brightline Soft', start_month=date(2026, 1, 1), end_month=None,
+                          description='Wrote test cases.'),
+    ])
+    await db.commit()
+
+
+async def test_experience_enters_the_payload_masked_in_canonical_order_and_changes_the_fingerprint(db, seeded_profile):
+    before = await read_inputs(db, seeded_profile)
+    await _add_experience(db, seeded_profile, 'Nari Sampleton', 'a.b@x.kz', '+7 (701) 123-45-67')
+    after = await read_inputs(db, seeded_profile)
+    assert after.payload['experience'] == [
+        {'role': 'QA intern', 'organisation': 'Brightline Soft', 'kind': 'Part-time job',
+         'period': 'Jan 2026 – present', 'description': 'Wrote test cases.'},
+        {'role': 'Intern for [redacted]', 'organisation': 'Studio [email]', 'kind': 'Internship',
+         'period': 'Jun 2025 – Aug 2025', 'description': 'Called [phone], mailed [email], asked [redacted].'},
+        {'role': 'Helper', 'organisation': 'Riverside Library', 'kind': 'Volunteering', 'period': 'Mar 2024',
+         'description': None},
+    ]
+    sent = analysis_request(after.payload)
+    assert sent['student_data']['profile']['experience'] == after.payload['experience']
+    assert after.fingerprint != before.fingerprint
+    assert {k: v for k, v in after.payload.items() if k != 'experience'} == before.payload
+    assert all(value.casefold() not in compact_json(sent).casefold() for value in PRIVATE)

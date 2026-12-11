@@ -177,7 +177,7 @@ async def test_upgrade_from_populated_080_preserves_rows_and_is_repeatable(legac
         assert hidden == []
         await _assert_format_contract(conn)
         invalid_lengths = {
-            "notes": [4], "strengths": [0, 6],
+            "notes": [4], "strengths": [6],
             "improvements": [0, _CARD_LIMIT + 1], "hidden": [_CARD_LIMIT + 1],
         }
         for column, lengths in invalid_lengths.items():
@@ -257,6 +257,21 @@ def test_model_card_checks_follow_the_analysis_schema():
               if hasattr(check, "sqltext")}
     assert checks["ck_profile_analyses_hidden_length"] == f"jsonb_array_length(hidden) <= {_CARD_LIMIT}"
     assert checks["ck_profile_analyses_improvements_length"].endswith(f" <= {_CARD_LIMIT}")
+
+
+async def test_upgrade_allows_zero_strengths_in_an_existing_table(legacy_080):
+    await create_tables.create_tables()
+    async with legacy_080.begin() as conn:
+        await conn.execute(text(
+            "ALTER TABLE profile_analyses DROP CONSTRAINT ck_profile_analyses_strengths_length, "
+            "ADD CONSTRAINT ck_profile_analyses_strengths_length CHECK (jsonb_array_length(strengths) BETWEEN 1 AND 5)"
+        ))
+    await create_tables.create_tables()
+    async with legacy_080.begin() as conn:
+        await conn.execute(text(
+            "INSERT INTO profile_analyses (profile_id, format, made_at, fingerprint, notes, strengths, improvements) "
+            "VALUES (1, 2, now(), repeat('a', 64), '[]', '[]', '[{\"id\": \"r1\"}]')"
+        ))
 
 
 async def test_upgrade_widens_card_checks_without_replacing_rows_or_fresh_checks(legacy_080):

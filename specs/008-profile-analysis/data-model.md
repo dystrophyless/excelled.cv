@@ -18,12 +18,12 @@ The latest successful analysis; at most one per profile (FR-012).
 | `made_at` | timestamptz | not null; when the run finished |
 | `fingerprint` | char(64) | not null; SHA-256 hex of the analysed student data (research R3) |
 | `notes` | jsonb | not null; 0..3 of `{"field": VacancyField, "assessment": str \| null}` (≤ 280), in field order; legacy notes retain `shown` and `missing` (each ≤ 120) |
-| `strengths` | jsonb | not null; 1..5 of `{"title" ≤ 80, "evidence" ≤ 220}` |
+| `strengths` | jsonb | not null; 0..5 of `{"title" ≤ 80, "evidence" ≤ 220}` (015: an empty list is valid) |
 | `improvements` | jsonb | not null; 1..5 of `{"id", "kind": "skill" \| "profile", "section": AnalysisSection \| null, "skill": str ≤ 40 \| null, "priority": "high" \| "medium" \| "low", "title" ≤ 80, "evidence": str ≤ 220 \| null, "issue" ≤ 220, "reason" ≤ 220, "action" ≤ 260, "example": str ≤ 360 \| null}` |
 | `hidden` | jsonb | not null, default `[]`; ids from `improvements` the student hid (research R11) |
 
 `AnalysisSection` = `about | projects | languages | studies | looking_for`. `id` is `s1`…`s5` (research R6).
-Checks: `jsonb_array_length(strengths) BETWEEN 1 AND 5`, same for `improvements`, `jsonb_array_length(notes) <= 3`,
+Checks: `jsonb_array_length(strengths) <= 5` (015; was `BETWEEN 1 AND 5`), `jsonb_array_length(improvements) BETWEEN 1 AND 5`, `jsonb_array_length(notes) <= 3`,
 `jsonb_array_length(hidden) <= 5`. Element rules are enforced by the application (research R6). No input data, no summary and
 no raw answer are stored. New steps are stored in descending priority order. Legacy rows are projected on read
 without rewriting stored JSON (research R6).
@@ -59,7 +59,7 @@ deadline_at passed while unfinished -> failed (counted only if sent_at is set)
 
 - New column `format smallint NOT NULL`, check `format = 2`. Set by the finish step.
 - `notes`: `[{field: VacancyField, assessment: str | null}]`, one per target field (labels matched case-insensitively); `shown` and `missing` occur only in legacy stored notes.
-- `strengths`: `[{title, evidence}]` (1..5).
+- `strengths`: `[{title, evidence}]` (0..5).
 - `improvements` (1..5), each:
   `{id ("r1"..), kind, section | null, skill | null (named by the AI; a listed skill drops the step), priority, category | null, title, reason, rationale, action,
   evidence (quote) | null, example (suggested rewrite) | null, template: {parts: [{text} | {hint, example, from_profile}]} | null,
@@ -67,7 +67,7 @@ deadline_at passed while unfinished -> failed (counted only if sent_at is set)
   evidence_status, refinement: {topic | null, questions (1..5): [{question, dimension, options: [string 1..48] (0..3, unique)}]} | null}`.
   Text edit kinds include `replace_field`, `replace_span`, `append`, `prepend`, and `create`. Append and prepend bind to existing nonempty About or project title/description text and display no evidence quote. A rewrite wins over a template (never both). Server-only keys (`rationale`, `source_field`, `edit_target`,
   `evidence_items`, `evidence_status`) are never sent to the browser.
-- Existing checks stay: strengths 1..5, improvements 1..5, notes ≤ 3, hidden ≤ 5.
+- Existing checks stay: strengths 0..5 (015), improvements 1..5, notes ≤ 3, hidden ≤ 5.
 
 ### New table `profile_refinement_calls`
 
