@@ -1,11 +1,12 @@
 """Student and company profiles (003 data-model.md). One profile per account, of the account's role."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     ARRAY,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -22,6 +23,7 @@ from src.catalog.enums import (
     City,
     CompanySize,
     Degree,
+    ExperienceKind,
     Industry,
     LanguageLevel,
     VacancyField,
@@ -29,6 +31,7 @@ from src.catalog.enums import (
     city_enum,
     company_size_enum,
     degree_enum,
+    experience_kind_enum,
     industry_enum,
     language_level_enum,
     vacancy_field_enum,
@@ -91,6 +94,9 @@ class StudentProfile(_Timestamps, Base):
     languages: Mapped[list["StudentLanguage"]] = relationship(
         order_by="StudentLanguage.position", cascade="all, delete-orphan", lazy="selectin"
     )
+    experiences: Mapped[list["StudentExperience"]] = relationship(
+        order_by=lambda: experience_order(), cascade="all, delete-orphan", lazy="selectin"
+    )
 
 
 class StudentProject(Base):
@@ -102,6 +108,58 @@ class StudentProject(Base):
     title: Mapped[str] = mapped_column(String(80))
     description: Mapped[str | None] = mapped_column(String(1500), nullable=True)
     url: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class StudentExperience(Base):
+    __tablename__ = "student_experiences"
+    __table_args__ = (
+        CheckConstraint("end_month IS NULL OR end_month >= start_month", name="ck_student_experiences_period"),
+        CheckConstraint(
+            "EXTRACT(DAY FROM start_month) = 1 AND (end_month IS NULL OR EXTRACT(DAY FROM end_month) = 1)",
+            name="ck_student_experiences_first_day",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("student_profiles.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(SmallInteger)  # index in the list as last saved; last tie-break only
+    role: Mapped[str] = mapped_column(String(80))
+    organisation: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[ExperienceKind] = mapped_column(experience_kind_enum)
+    start_month: Mapped[date] = mapped_column(Date)  # first day of the month
+    end_month: Mapped[date | None] = mapped_column(Date, nullable=True)  # first day of the month; NULL = present
+    description: Mapped[str | None] = mapped_column(String(1500), nullable=True)
+
+
+def experience_order() -> tuple:
+    """The canonical order of work experience (015 research R2): current first, then latest end, latest start, entry order."""
+    return (
+        StudentExperience.end_month.is_(None).desc(),
+        StudentExperience.end_month.desc(),
+        StudentExperience.start_month.desc(),
+        StudentExperience.position.asc(),
+    )
+
+
+def experience_sort_key(entry) -> tuple:
+    """The same order in Python, for lists already in memory (any object with start_month, end_month, position)."""
+    return (
+        entry.end_month is not None,
+        -entry.end_month.toordinal() if entry.end_month else 0,
+        -entry.start_month.toordinal(),
+        entry.position,
+    )
+
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def experience_period(start: date, end: date | None) -> str:
+    """The period as shown to the AI: "Jun 2026 - Aug 2026", "Sep 2025 \u2013 present", one month "Jun 2026"."""
+    first = f"{_MONTHS[start.month - 1]} {start.year}"
+    if end is None:
+        return f"{first} \u2013 present"
+    return first if end == start else f"{first} \u2013 {_MONTHS[end.month - 1]} {end.year}"
 
 
 class StudentLanguage(Base):
