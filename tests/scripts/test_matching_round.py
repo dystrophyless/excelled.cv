@@ -104,6 +104,28 @@ async def test_dry_run_writes_all_requests_but_never_calls(tmp_path):
                for item in json.loads(request["messages"][1]["content"])["opportunities"])
 
 
+async def test_experience_set_passes_entries_to_the_production_payload_and_shows_the_labelled_opening(tmp_path):
+    ids = tuple(script._EXPERIENCE)
+    assert ids == ("11", "12", "13", "14", "15", "16")
+    summary = await script.run_round(
+        out=tmp_path, environment="development", api_key="invented", student_ids=ids, dry_run=True,
+    )
+    assert summary["calls"] == 0 and summary["expected_calls"] == 6
+    for student, row in zip(seed.EXPERIENCE_STUDENTS, summary["students"], strict=True):
+        assert student.best in [pair["opportunity"] for pair in row["pairs"]]
+        payload = json.loads(read_json(tmp_path / row["student"] / "request.json")["messages"][1]["content"])
+        records = payload["student"]["records"]
+        entries = [record for record in records if record["kind"] == "experience"]
+        assert [(e["role"], e["organisation"], e["period"], e["description"]) for e in entries] == list(student.experiences)
+        assert [record["kind"] for record in records].count("about") == (1 if student.about else 0)
+    assert "Jun 2026 \u2013 Aug 2026" in json.dumps(read_json(tmp_path / "11" / "request.json"), ensure_ascii=False)
+
+
+async def test_default_round_stays_the_ten_live_students(tmp_path):
+    summary = await script.run_round(out=tmp_path, environment="development", api_key="invented", dry_run=True)
+    assert [row["student"] for row in summary["students"]] == [f"{i:02d}" for i in range(1, 11)]
+
+
 @pytest.mark.parametrize(("environment", "key", "error"), [
     ("production", "invented", "ENVIRONMENT=production"),
     ("development", "", "OPENROUTER_API_KEY is empty"),

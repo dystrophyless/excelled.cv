@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import text
 
 from src.career.catalogue import CATALOGUE
-from src.scripts.career_profiles import GATE, TUNE
+from src.scripts.career_profiles import EXPERIENCE, GATE, TUNE
 from src.scripts.career_round import _compare
 
 
@@ -72,6 +72,45 @@ async def test_dry_round_selects_only_the_explicit_case_ids(tmp_path):
     assert [case['case'] for case in report['cases']] == cases
     assert {path.name for path in out.iterdir() if path.is_dir()} == set(cases)
     assert report['calls'] == 0
+
+
+async def test_experience_set_seeds_entries_through_production_inputs_and_needs_no_provider(tmp_path):
+    out = tmp_path / 'experience'
+    process = await _dry_run(out, '--profiles', 'experience')
+    assert process.returncode == 0, process.stderr.decode()
+    assert b'6 cases (0 gate, 6 tune); 6 masked requests; 0 OpenRouter calls' in process.stdout
+    report = json.loads((out / 'summary.json').read_text(encoding='utf-8'))
+    assert report['calls'] == 0 and all(case['fixture_check'] for case in report['cases'])
+
+    def records(slug):
+        request = json.loads((out / slug / 'request.json').read_text(encoding='utf-8'))
+        return json.loads(request['messages'][1]['content'])['student']['records']
+
+    entry = next(record for record in records('exp-qa-intern') if record['kind'] == 'experience')
+    assert entry['role'] == 'QA intern' and entry['period'] == 'Jun 2026 \u2013 Aug 2026'
+    assert entry['description'].startswith('Ran manual regression test cases')
+    present = next(record for record in records('exp-translator-nonit') if record['kind'] == 'experience')
+    assert present['period'] == 'Jan 2026 \u2013 present'
+    for slug in ('noexp-coursework', 'noexp-self-deficit'):
+        assert all(record['kind'] != 'experience' for record in records(slug))
+
+
+def _compared(slug, evidence):
+    case = next(case for case in EXPERIENCE if case.slug == slug)
+    item = case.expected[0]
+    shown = {'empty': False, 'directions': [{
+        'id': item.id, 'evidence': [{'kind': k, 'source': s} for k, s in evidence], 'worth_exploring': False,
+        'openings': {'state': item.openings_state, 'items': [{'title': t} for t in item.opening_titles]}}]}
+    return _compare(case, shown)[1]
+
+
+def test_experience_fixtures_accept_an_extra_related_skill_or_studies_item_but_not_a_missing_or_other_one():
+    done = ('done', 'experience')
+    for slug in ('exp-qa-intern', 'exp-translator-nonit'):
+        assert _compared(slug, [done]) == []
+        assert _compared(slug, [done, ('related', 'skill'), ('related', 'studies')]) == []
+        assert _compared(slug, [('related', 'skill')]) != []
+        assert _compared(slug, [done, ('related', 'about')]) != []
 
 
 def _shown_direction(item):

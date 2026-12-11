@@ -1,0 +1,217 @@
+[
+  {
+    "id": "qa-confidential",
+    "university": "Steppe Technical University",
+    "degree": "bachelor",
+    "major": "Information Systems",
+    "study_year": 3,
+    "graduated": false,
+    "gpa": "3.40",
+    "fields": ["qa"],
+    "skills": ["Manual testing", "Test cases", "Jira", "Postman", "SQL", "Git"],
+    "projects": [],
+    "experience": [
+      {
+        "role": "QA intern",
+        "organisation": "a small company",
+        "kind": "internship",
+        "start_month": "2026-06-01",
+        "end_month": "2026-08-01",
+        "description": "Tested the app. Wrote a checklist for password-reset emails."
+      }
+    ],
+    "languages": [["Kazakh", "native"], ["English", "intermediate"]],
+    "about": null
+  },
+  {
+    "id": "backend-one-delivery",
+    "university": "Steppe Technical University",
+    "degree": "bachelor",
+    "major": "Software Engineering",
+    "study_year": 4,
+    "graduated": false,
+    "gpa": "3.55",
+    "fields": ["backend"],
+    "skills": ["Python", "FastAPI", "PostgreSQL", "Redis", "Docker", "pytest"],
+    "projects": [
+      {
+        "title": "Atlas delivery queue pilot",
+        "description": "Built the Atlas pilot during my internship at Kestrel Parcel: a FastAPI and Redis queue that retries failed delivery webhooks with exponential backoff.\nRan for one month (April 2026) on 2 courier routes; failed webhook deliveries dropped from 9% to 2%.",
+        "has_link": false
+      }
+    ],
+    "experience": [
+      {
+        "role": "Backend intern",
+        "organisation": "Kestrel Parcel",
+        "kind": "internship",
+        "start_month": "2026-02-01",
+        "end_month": "2026-05-01",
+        "description": "Worked on Atlas queue.\nWrote retry tests for failed delivery webhooks; they run in CI on every merge request."
+      },
+      {
+        "role": "Backend developer",
+        "organisation": "Freelance",
+        "kind": "freelance",
+        "start_month": "2026-09-01",
+        "end_month": null,
+        "description": "Building the Atlant order queue for a bakery's courier app with FastAPI and Redis."
+      }
+    ],
+    "languages": [["Russian", "native"], ["English", "fluent"]],
+    "about": null
+  },
+  {
+    "id": "education-volunteer",
+    "university": "Northern Pedagogical University",
+    "degree": "bachelor",
+    "major": "Mathematics Education",
+    "study_year": 2,
+    "graduated": false,
+    "gpa": null,
+    "fields": ["education"],
+    "skills": ["Lesson planning", "Worksheet design", "Tutoring", "Google Slides", "Mathematics"],
+    "projects": [
+      {
+        "title": "Triangle area lesson (course project)",
+        "description": "Group of 3: we designed a 45-minute lesson on triangle area for grade 6 and taught it once to classmates acting as pupils.\nI wrote the practice tasks and the answer key; the others prepared the slides.",
+        "has_link": false
+      }
+    ],
+    "experience": [
+      {
+        "role": "Homework club volunteer",
+        "organisation": "a neighbourhood community centre",
+        "kind": "volunteering",
+        "start_month": "2025-10-01",
+        "end_month": null,
+        "description": "Made fraction worksheets with picture models for grade 5 pupils who were stuck on adding fractions.\nAlso helped pupils with other homework."
+      }
+    ],
+    "languages": [["Kazakh", "native"], ["Russian", "fluent"]],
+    "about": null
+  },
+  {
+    "id": "logistics-blank-and-solid",
+    "university": "Caspian Business College",
+    "degree": "college",
+    "major": "Logistics",
+    "study_year": 3,
+    "graduated": false,
+    "gpa": "3.10",
+    "fields": ["logistics"],
+    "skills": ["Excel", "Inventory counting", "1C", "Google Sheets", "Route planning"],
+    "projects": [
+      {
+        "title": "Warehouse layout case study",
+        "description": "Analysed a warehouse layout for a course. Made some suggestions.",
+        "has_link": false
+      }
+    ],
+    "experience": [
+      {
+        "role": "Stockroom assistant",
+        "organisation": "a hardware store",
+        "kind": "part_time",
+        "start_month": "2025-09-01",
+        "end_month": "2026-05-01",
+        "description": null
+      },
+      {
+        "role": "Sorting volunteer",
+        "organisation": "a city food bank",
+        "kind": "volunteering",
+        "start_month": "2026-06-01",
+        "end_month": "2026-08-01",
+        "description": "Sorted about 300 donated boxes a week by expiry date, so the oldest food left the warehouse first."
+      }
+    ],
+    "languages": [["Kazakh", "native"], ["Russian", "intermediate"]],
+    "about": "Logistics student interested in warehouse operations."
+  },
+  {
+    "id": "backend-course-delivery",
+    "university": "Steppe Technical University",
+    "degree": "bachelor",
+    "major": "Computer Science",
+    "study_year": 3,
+    "graduated": false,
+    "gpa": "3.70",
+    "fields": ["backend"],
+    "skills": ["Python", "Django", "PostgreSQL", "Celery", "Docker", "Git"],
+    "projects": [
+      {
+        "title": "Lab slot booking service (coursework)",
+        "description": "Team coursework (3 people). I built the Django REST API for booking lab slots and a Celery job that emails reminders the day before.\nThe course tutor used it for one semester with 40 students.",
+        "has_link": false
+      }
+    ],
+    "languages": [["Kazakh", "native"], ["English", "intermediate"]],
+    "about": null
+  },
+  {
+    "id": "qa-sparse-cross-target",
+    "university": "Steppe Technical University",
+    "degree": "bachelor",
+    "major": "Information Systems",
+    "study_year": 2,
+    "graduated": false,
+    "gpa": null,
+    "fields": ["frontend", "qa"],
+    "skills": ["React", "JavaScript", "SQL", "Selenium", "Postman", "Git"],
+    "projects": [
+      {
+        "title": "Library app testing (course)",
+        "description": "Wrote test cases for a library web app and found many bugs. Improved test coverage by 30%.",
+        "has_link": false
+      }
+    ],
+    "languages": [["Russian", "native"], ["English", "intermediate"]],
+    "about": "Student interested in QA and frontend development."
+  },
+  {
+    "id": "education-coursework",
+    "university": "Northern Pedagogical University",
+    "degree": "bachelor",
+    "major": "Primary Education",
+    "study_year": 3,
+    "graduated": false,
+    "gpa": "3.80",
+    "fields": ["education"],
+    "skills": ["Lesson planning", "Public speaking", "Canva", "Assessment design", "English"],
+    "projects": [
+      {
+        "title": "Water cycle mini-lesson (methods course)",
+        "description": "Group of 4 taught a 20-minute mini-lesson on the water cycle to classmates. We prepared a hands-on demo with a jar and ice.",
+        "has_link": false
+      },
+      {
+        "title": "Vocabulary cards for grade 3 English",
+        "description": "Made a set of 40 picture vocabulary cards for grade 3 English; my groupmate wrote the matching games, and I drew the cards and recorded the pronunciation audio.",
+        "has_link": false
+      }
+    ],
+    "languages": [["Kazakh", "native"], ["English", "fluent"]],
+    "about": "I enjoy working with pupils and want to help them like learning."
+  },
+  {
+    "id": "media-no-target",
+    "university": "Caspian Humanities University",
+    "degree": "bachelor",
+    "major": "Journalism",
+    "study_year": 2,
+    "graduated": false,
+    "gpa": null,
+    "fields": [],
+    "skills": ["Fact-checking", "Interviewing", "Copy editing", "Google Docs", "Photography"],
+    "projects": [
+      {
+        "title": "Faculty newspaper fact-check desk",
+        "description": "Checked names, dates and quotes in every article before print for 6 issues of the faculty newspaper; flagged 2 misquoted statements that the authors corrected before publication.\nAlso helped with layout.",
+        "has_link": false
+      }
+    ],
+    "languages": [["Russian", "native"], ["Kazakh", "intermediate"]],
+    "about": "Journalism student looking for my first job in media."
+  }
+]

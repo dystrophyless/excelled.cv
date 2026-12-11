@@ -1,0 +1,23 @@
+{
+  "analyses": ["web-bot-feature-list", "opus-fullstack-bot", "pdf-wrapped-design"],
+  "wording": [
+    {
+      "id": "bullet-ci-gates", "profile_id": "pdf-wrapped-design", "project": 0,
+      "original_text": "• Set up CI gates that run lint and integration tests\n  and block merges when either check fails.",
+      "questions": [{"question": "Where did the CI gates run?", "dimension": "context", "options": []}],
+      "answers": [{"index": 0, "action": "answer", "answer": "The whole thing is a document-sharing app for study groups; the gates ran on every pull request to the backend repository."}]
+    },
+    {
+      "id": "bullet-admin-panel", "profile_id": "web-bot-feature-list", "project": 0,
+      "original_text": "Добавил панель на React и TypeScript для просмотра записей.",
+      "questions": [{"question": "Кто пользовался панелью и для чего?", "dimension": "purpose", "options": []}],
+      "answers": [{"index": 0, "action": "answer", "answer": "Бот для клуба настольных игр, в нём около 60 человек; панелью пользовались два организатора, чтобы видеть, кто записался на встречу."}]
+    },
+    {
+      "id": "bullet-supply-filter", "profile_id": "positioning-study-helper", "project": 1,
+      "original_text": "Built a small React page with a filter for classroom supply requests.",
+      "questions": [{"question": "What does the filter let people do?", "dimension": "purpose", "options": []}],
+      "answers": [{"index": 0, "action": "answer", "answer": "The project is a supply portal for our school's teachers with 3 other pages; the filter lets each teacher see only requests from their own classroom."}]
+    }
+  ]
+}

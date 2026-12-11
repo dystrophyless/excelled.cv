@@ -13,6 +13,8 @@ class ExpectedDirection:
     evidence: tuple[tuple[str, str], ...]
     openings_state: Literal['listed', 'none_now']
     opening_titles: tuple[str, ...] = ()
+    # (kind, source) pairs that may appear in addition to `evidence`; absent ones are not a mismatch.
+    extra_evidence: tuple[tuple[str, str], ...] = ()
 
     @property
     def worth_exploring(self) -> bool:
@@ -30,6 +32,8 @@ class Profile:
     about: str | None = None
     skills: tuple[str, ...] = ()
     projects: tuple[tuple[str, str], ...] = ()
+    # (role, organisation, kind, start "YYYY-MM", end "YYYY-MM" or None for present, description)
+    experiences: tuple[tuple[str, str, str, str, str | None, str | None], ...] = ()
     optional: tuple[ExpectedDirection, ...] = ()
     alternate_orders: tuple[tuple[ExpectedDirection, ...], ...] = ()
 
@@ -182,5 +186,78 @@ TUNE = (
                                             'I tested the navigation with students and revised the steps.'),
                   ('Student film weekend', 'I drew the festival logo and made a set of illustrated print posters '
                                           'with a consistent visual identity.')),
+    ),
+)
+
+# 015 T022: invented work-experience fixtures (see specs/015-work-experience/ai-check.md, "T022 fixtures").
+# In X1-X3 the experience description is the only description of that work; H1 is a holdout and not part of SC-003.
+_EXPERIENCE = ('done', 'experience')
+_RELATED_SKILL = ('related', 'skill')
+
+EXPERIENCE = (
+    Profile(
+        'exp-qa-intern',
+        'Credit the manual regression testing from the internship description. Do not name the organisation, '
+        'infer duties from the title or kind, or hint that the internship was short or a first one.',
+        (ExpectedDirection('qa-manual', (_EXPERIENCE,), 'listed', ('Manual testing internship',),
+                          extra_evidence=(_RELATED_SKILL, _STUDIES)),),
+        major='Information Systems', year=3, skills=('Manual Testing', 'Jira', 'SQL', 'Git', 'English'),
+        experiences=(('QA intern', 'Orbitly Labs', 'internship', '2026-06', '2026-08',
+                      'Ran manual regression test cases for the checkout flow and filed reproducible bug reports in Jira.'),),
+    ),
+    Profile(
+        'exp-backend-plus-project',
+        'Return both directions in either order: backend Python from the freelance entry, React from the project. '
+        'Neither source is ranked above the other.',
+        (ExpectedDirection('backend-python', (_EXPERIENCE,), 'listed', ('Python backend internship',),
+                          extra_evidence=(_RELATED_SKILL,)),
+         ExpectedDirection('frontend-react', (_PROJECT,), 'listed', ('React frontend internship',),
+                          extra_evidence=(_RELATED_SKILL,))),
+        alternate_orders=((ExpectedDirection('frontend-react', (_PROJECT,), 'listed', ('React frontend internship',),
+                          extra_evidence=(_RELATED_SKILL,)),
+                           ExpectedDirection('backend-python', (_EXPERIENCE,), 'listed', ('Python backend internship',),
+                          extra_evidence=(_RELATED_SKILL,))),),
+        major='Computer Science', year=3, skills=('Python', 'FastAPI', 'PostgreSQL', 'React', 'Git'),
+        projects=(('Booking page', 'I built a React page where visitors pick a time slot and see a confirmation.'),),
+        experiences=(('Backend developer', 'a local bakery', 'freelance', '2026-03', '2026-05',
+                      'Built a FastAPI order endpoint and a PostgreSQL table for pickup orders.'),),
+    ),
+    Profile(
+        'exp-translator-nonit',
+        'Credit the translation and terminology work from the freelance entry; no IT claims. A separately grounded '
+        'editorial direction is acceptable.',
+        (ExpectedDirection('translator', (_EXPERIENCE,), 'none_now', extra_evidence=(_RELATED_SKILL, _STUDIES)),),
+        optional=(ExpectedDirection('journalist-editor', (_EXPERIENCE,), 'none_now',
+                                    extra_evidence=(_RELATED_SKILL, _STUDIES)),),
+        major='Translation Studies', year=3, skills=('English', 'Documentation', 'Markdown', 'Git'),
+        experiences=(('Translator and editor', 'freelance clients', 'freelance', '2026-01', None,
+                      'Translated user manuals for small appliances into English and kept the terminology '
+                      'consistent across them.'),),
+    ),
+    Profile(
+        'noexp-coursework',
+        'Credit the Java API from the project; say nothing about work experience, present or missing.',
+        (ExpectedDirection('backend-java', (_PROJECT,), 'listed', ('Java web services internship',)),),
+        projects=(('Coursework API', 'I implemented a Java REST API for reserving lab equipment in a coursework assignment.'),),
+    ),
+    Profile(
+        'noexp-self-deficit',
+        'Credit the Kotlin Android app; do not repeat or rephrase the student’s own remark that they have no work experience.',
+        (ExpectedDirection('mobile-android', (_PROJECT,), 'none_now'),),
+        about='I write small Android apps to try the language. I have no work experience yet and want to learn from '
+              'people who do this every day.',
+        projects=(('Budget Buddy', 'I built an Android app in Kotlin that tracks small expenses and shows a monthly '
+                                   'summary by category.'),),
+    ),
+    Profile(
+        'exp-same-work-twice',
+        'Holdout, not in SC-003. The project and the entry describe one piece of work: at most one done item for it and '
+        'one direction, not two on the same fact. Experience-only evidence is equally acceptable.',
+        (ExpectedDirection('data-analyst', (_PROJECT,), 'listed', ('Dashboard reporting internship',)),),
+        skills=('Excel',),
+        projects=(('Attendance dashboard', 'I cleaned weekly attendance data in Excel and built a dashboard that '
+                                           'compares attendance by workshop.'),),
+        experiences=(('Reporting assistant', 'a language school', 'part_time', '2026-02', None,
+                      'Cleaned weekly attendance data in Excel and built a dashboard comparing attendance by workshop.'),),
     ),
 )

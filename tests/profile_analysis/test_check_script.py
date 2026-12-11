@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
+import pytest
 from pydantic import SecretStr
 
 from src.profile_analysis.models import ProfileAnalysisOutcome
@@ -94,6 +95,123 @@ async def test_opt_in_probe_saves_exact_rejected_content(tmp_path, caplog):
     assert json.loads(artifact)['raw_content'] == raw
     assert key.get_secret_value() not in artifact
     assert 'invented café output' not in caplog.text
+
+
+def test_experience_set_covers_the_015_matrix_in_canonical_order():
+    from src.catalog.enums import FIELD_GROUPS, VacancyField
+
+    profiles = check.load_profiles(experience=True)
+    ids = [profile['id'] for profile in profiles]
+    assert len(ids) == len(set(ids)) == 8
+    assert set(ids).isdisjoint(p['id'] for p in check.load_profiles() + check.load_profiles(holdout=True))
+    assert all(len(profile['skills']) >= 5 and (profile['projects'] or profile.get('experience')) for profile in profiles)
+    with_entries = [profile for profile in profiles if profile.get('experience')]
+    assert len(with_entries) == 4
+    groups = [{FIELD_GROUPS[VacancyField(field)] for field in profile['fields']} for profile in with_entries]
+    assert sum(g == {'it'} for g in groups) == 2 and sum(g == {'non_it'} for g in groups) == 2
+    for profile in profiles:
+        payload = check.profile_inputs(profile).payload
+        assert ('experience' in payload) is bool(profile.get('experience'))
+    by_id = {profile['id']: check.profile_inputs(profile).payload for profile in profiles}
+    # The fixture lists the internship first; the current freelance entry comes first in the canonical order.
+    assert [entry['role'] for entry in by_id['backend-one-delivery']['experience']] == ['Backend developer', 'Backend intern']
+    assert by_id['backend-one-delivery']['experience'][0]['period'].endswith('present')
+    assert by_id['qa-confidential']['experience'][0]['organisation'] == 'a small company'
+    assert by_id['logistics-blank-and-solid']['experience'][1]['description'] is None
+
+
+def _bound_step(path, kind='replace_span', original='Tested the app.'):
+    return {'id': 'r1', 'title': 'Say what you tested', 'action': 'Name the part of the app you tested.',
+            'source_field': path, 'edit_target': {'kind': kind, 'path': path, 'original_text': original},
+            'refinement': {'questions': [{'question': 'Which part of the app did you test?', 'dimension': 'action',
+                                          'options': []}]}}
+
+
+_E1_PATH = '/student_data/profile/experience/0/description'
+
+
+async def test_experience_guided_step_answers_the_card_that_bound(monkeypatch, tmp_path):
+    calls = []
+    path = _E1_PATH
+
+    async def analyze(prepared, *_args, **_kwargs):
+        calls.append(prepared.snapshot)
+        return AnalysisResult(ProfileAnalysisOutcome.done, {'improvements': [
+            _bound_step('/student_data/profile/about'), _bound_step(path)]})
+
+    async def refine(inputs, *_args, **_kwargs):
+        calls.append(inputs)
+        return {'action': 'preserve_original'}
+
+    monkeypatch.setattr(check.settings, 'openrouter_api_key', SecretStr('test-key-not-for-output'))
+    monkeypatch.setattr(check, 'analyze', analyze)
+    monkeypatch.setattr(check, 'refine', refine)
+    assert await check.main('qa-confidential', tmp_path, experience=True) == 0
+    analysis, wording = calls
+    assert analysis['student_data']['profile']['experience'][0]['role'] == 'QA intern'
+    assert wording['student_data']['profile'] == {'original_text': 'Tested the app.'}
+    answer, = wording['answers']
+    assert answer['action'] == 'answer' and 'password-reset' in answer['answer']
+    assert {path.stem for path in tmp_path.iterdir()} == {
+        'analysis-qa-confidential', 'wording-qa-confidential-guided-experience'}
+
+
+@pytest.mark.parametrize(('improvements', 'outcome'), [
+    ([_bound_step('/student_data/profile/about')], 'no_card'),
+    ([_bound_step(_E1_PATH, original='Wrote a checklist for password-reset emails.'),
+      _bound_step(_E1_PATH, kind='append', original=None)], 'card_mismatch'),
+], ids=['no_card', 'card_mismatch'])
+async def test_experience_guided_step_without_a_card_on_the_scripted_line_fails_without_a_request(
+    monkeypatch, tmp_path, improvements, outcome,
+):
+    calls = []
+
+    async def analyze(prepared, *_args, **_kwargs):
+        calls.append('analysis')
+        return AnalysisResult(ProfileAnalysisOutcome.done, {'improvements': improvements})
+
+    async def refine(*_args, **_kwargs):
+        calls.append('refinement')
+
+    monkeypatch.setattr(check.settings, 'openrouter_api_key', SecretStr('test-key-not-for-output'))
+    monkeypatch.setattr(check, 'analyze', analyze)
+    monkeypatch.setattr(check, 'refine', refine)
+    assert await check.main('qa-confidential', tmp_path, experience=True) == 1
+    assert calls == ['analysis']
+    saved = json.loads((tmp_path / 'wording-qa-confidential-guided-experience.json').read_text(encoding='utf-8'))
+    assert saved['outcome'] == outcome and saved['input'] is None
+
+
+def test_guided_step_accepts_a_whole_description_edit():
+    case, = check.experience_wording_cases()
+    step = _bound_step(_E1_PATH, kind='replace_field', original=None)
+    assert check.guided_step(case, {'improvements': [step]}) == ('ok', step)
+    span = _bound_step(_E1_PATH, original='Tested the app. Wrote a checklist for password-reset emails.')
+    assert check.guided_step(case, {'improvements': [span]}) == ('ok', span)
+
+
+def test_regression_set_sends_one_exact_line_per_wording_case():
+    profiles, cases = check.regression_set()
+    assert [profile['id'] for profile in profiles] == ['web-bot-feature-list', 'opus-fullstack-bot', 'pdf-wrapped-design']
+    assert len(cases) == 3
+    for case in cases:
+        original = case['inputs']['student_data']['profile']['original_text']
+        assert original and '\n•' not in original
+        assert [row['action'] for row in case['inputs']['answers']] == ['answer']
+
+
+async def test_dry_run_prints_masked_payloads_and_never_calls_the_provider(monkeypatch, capsys):
+    async def forbidden(*_args, **_kwargs):
+        raise AssertionError('a dry run must not call the provider')
+
+    monkeypatch.setattr(check.settings, 'openrouter_api_key', None)
+    monkeypatch.setattr(check, 'analyze', forbidden)
+    monkeypatch.setattr(check, 'refine', forbidden)
+    assert await check.main(None, None, experience=True, dry_run=True) == 0
+    out = capsys.readouterr().out
+    assert 'planned provider calls: 9 (analysis 8, refinement 1)' in out
+    assert out.count('"operation":"analysis"') == 8
+    assert 'system prompt: bundled' in out
 
 
 def test_experiment_applies_only_explicit_overrides():
