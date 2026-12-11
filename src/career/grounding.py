@@ -11,7 +11,7 @@ from src.career.schemas import EvidenceSource
 from src.profile_analysis.matching import match_text
 from src.skills.normalize import skill_key
 
-_FIELDS = {'about': {'about'}, 'project': {'title', 'description'}, 'studies': {'major', 'university'}, 'skill': {'name'}}
+_FIELDS = {'about': {'about'}, 'project': {'title', 'description'}, 'experience': {'role', 'description'}, 'studies': {'major', 'university'}, 'skill': {'name'}}
 _MASK = re.compile(r'\[(?:link|phone|email|redacted)\]', re.IGNORECASE)
 _ORDER = {'picked': 0, 'done': 1, 'related': 2}
 
@@ -52,8 +52,10 @@ def _profile_evidence(item: dict, record: dict | None, anchor: SourceRecord | No
         return None
     source, record_hash, label = anchor
     field = item['field']
-    if field not in _FIELDS.get(source, ()) or (item['kind'] == 'done' and source not in ('project', 'about')):
+    if field not in _FIELDS.get(source, ()) or (item['kind'] == 'done' and source not in ('project', 'experience', 'about')):
         return None
+    if item['kind'] == 'done' and source in ('project', 'experience') and field != 'description':
+        return None  # A title or role names work; only a description says what was done.
     value, quote = record[field], item['quote']
     if not isinstance(value, str) or not quote.strip():
         return None

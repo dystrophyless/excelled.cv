@@ -3,6 +3,7 @@
 import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal, NamedTuple, Protocol
 
 from sqlalchemy import func, select
@@ -11,20 +12,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.career.catalogue import Catalogue
 from src.catalog.enums import (
+    EXPERIENCE_KIND_LABELS,
     FIELD_LABELS,
     LABELS,
     Degree,
+    ExperienceKind,
     LanguageLevel,
     VacancyField,
     VacancyType,
 )
 from src.cv.models import StudentCv
 from src.profile_analysis.inputs import compact_json, masker, row_private_values
-from src.profiles.models import StudentLanguage, StudentProfile, StudentProject
+from src.profiles.models import (
+    StudentExperience,
+    StudentLanguage,
+    StudentProfile,
+    StudentProject,
+    experience_order,
+    experience_period,
+)
 from src.student_skills.models import StudentSkill
 from src.users.models import User
 
-Source = Literal["about", "project", "studies", "skill"]
+Source = Literal["about", "project", "experience", "studies", "skill"]
 
 
 class SourceRecord(NamedTuple):
@@ -46,6 +56,8 @@ class CareerInputs:
     projects: tuple[tuple[str, str | None], ...]
     languages: tuple[tuple[str, LanguageLevel], ...]
     about: str | None
+    # (role, organisation, kind, period text, description) in the canonical order; empty without entries
+    experiences: tuple[tuple[str, str, ExperienceKind, str, str | None], ...] = ()
     full_name: str | None = field(default=None, compare=False)
     private: Mapping[str, Sequence[str | None]] = field(default_factory=dict, compare=False)
 
@@ -59,13 +71,20 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> CareerInputs | None:
     projects = select(func.jsonb_agg(aggregate_order_by(
         func.jsonb_build_array(StudentProject.title, StudentProject.description), StudentProject.position, StudentProject.id,
     ))).where(StudentProject.profile_id == p.id)
+    experiences = select(func.jsonb_agg(aggregate_order_by(
+        func.jsonb_build_object(
+            "role", StudentExperience.role, "organisation", StudentExperience.organisation,
+            "kind", StudentExperience.kind, "start_month", StudentExperience.start_month,
+            "end_month", StudentExperience.end_month, "description", StudentExperience.description,
+        ), *experience_order(),
+    ))).where(StudentExperience.profile_id == p.id)
     languages = select(func.jsonb_agg(aggregate_order_by(
         func.jsonb_build_array(StudentLanguage.language, StudentLanguage.level), StudentLanguage.position, StudentLanguage.id,
     ))).where(StudentLanguage.profile_id == p.id)
     statement = select(
         p.university, p.degree, p.major, p.study_year, p.graduated, p.looking_for_fields, p.position_types, p.about,
         skills.scalar_subquery().label("skills"), projects.scalar_subquery().label("projects"),
-        languages.scalar_subquery().label("languages"),
+        languages.scalar_subquery().label("languages"), experiences.scalar_subquery().label("experiences"),
         p.full_name, p.city, p.phone, p.whatsapp, p.telegram, p.linkedin_url, p.github_url, p.website_url,
         select(User.email).where(User.id == p.user_id).scalar_subquery().label("email"),
         select(StudentCv.file_name).where(StudentCv.profile_id == p.id).scalar_subquery().label("cv_name"),
@@ -78,6 +97,12 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> CareerInputs | None:
         fields=tuple(row.looking_for_fields), position_types=tuple(row.position_types), about=row.about,
         skills=tuple(row.skills or ()), projects=tuple((title, desc) for title, desc in row.projects or ()),
         languages=tuple((name, LanguageLevel(level)) for name, level in row.languages or ()),
+        experiences=tuple(
+            (e["role"], e["organisation"], ExperienceKind(e["kind"]),
+             experience_period(date.fromisoformat(e["start_month"]),
+                               date.fromisoformat(e["end_month"]) if e["end_month"] else None),
+             e["description"]) for e in row.experiences or ()
+        ),
         full_name=row.full_name, private=row_private_values(row),
     )
 
@@ -91,6 +116,9 @@ def _evidence_records(inputs: CareerInputs) -> list[tuple[Source, dict[str, Any]
     if inputs.about is not None:
         records.append(("about", {"about": inputs.about}))
     records.extend(("project", {"title": title, "description": description}) for title, description in inputs.projects)
+    records.extend(("experience", {"role": role, "organisation": organisation, "kind": kind, "period": period,
+                                  "description": description})
+                   for role, organisation, kind, period, description in inputs.experiences)
     records.append(("studies", {
         "degree": inputs.degree, "university": inputs.university, "major": inputs.major,
         "study_year": inputs.study_year, "graduated": inputs.graduated,
@@ -113,6 +141,12 @@ def build_records(inputs: CareerInputs) -> tuple[list[dict[str, Any]], dict[str,
             description = facts["description"]
             label = clean(facts["title"])
             masked = {"title": label, "description": clean(description) if description is not None else None}
+        elif source == "experience":
+            role, organisation = clean(facts["role"]), clean(facts["organisation"])
+            description = facts["description"]
+            label = f"{role}, {organisation}"
+            masked = {"role": role, "organisation": organisation, "kind_label": EXPERIENCE_KIND_LABELS[facts["kind"]],
+                      "period": facts["period"], "description": clean(description) if description is not None else None}
         elif source == "studies":
             masked = facts | {
                 "university": clean(facts["university"]), "major": clean(facts["major"]), "degree": LABELS[facts["degree"]],

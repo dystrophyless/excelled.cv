@@ -153,3 +153,53 @@ def test_short_major_is_allowed_only_as_the_exact_full_field():
     assert result['evidence'][0]['quote'] == 'Accounting'
     assert checked(direction('accountant-auditor', items=[item]),
                    inputs=replace(inputs, major='Accounting and Finance')) == []
+
+
+EXPERIENCE_INPUTS = replace(INPUTS, experiences=(
+    ('Design intern', 'Brightline Studio', 'internship', 'Jun 2025 – Aug 2025',
+     'I designed   the screens in Figma. I built a JavaScript prototype.'),
+))
+
+
+@pytest.mark.parametrize('kind', ['done', 'related'])
+def test_experience_description_is_grounded_for_done_and_related(kind):
+    # The experience record is s3 (after about s1 and the project s2).
+    item = evidence(kind=kind, source='s3', field='description', quote='I designed the screens in Figma')
+    evidence_item, = checked(direction(items=[item]), inputs=EXPERIENCE_INPUTS)[0]['evidence']
+    assert (evidence_item['source'], evidence_item['label'], evidence_item['field'], evidence_item['kind']) == (
+        'experience', 'Design intern, Brightline Studio', 'description', kind)
+    assert evidence_item['quote'] == 'I designed   the screens in Figma'
+
+
+def test_experience_role_can_be_cited_when_it_is_long_enough():
+    inputs = replace(EXPERIENCE_INPUTS, experiences=(
+        ('Junior graphic design intern', 'Brightline Studio', 'internship', 'Jun 2025', None),))
+    item = evidence(kind='related', source='s3', field='role', quote='Junior graphic design intern')
+    result, = checked(direction(items=[item]), inputs=inputs)
+    assert result['evidence'][0]['source'] == 'experience' and result['evidence'][0]['field'] == 'role'
+
+
+def test_project_title_is_rejected_as_done_but_can_be_related():
+    done = evidence(kind='done', source='s2', field='title', quote='Campus dashboard')
+    assert checked(direction(items=[done])) == []
+    related = evidence(kind='related', source='s2', field='title', quote='Campus dashboard')
+    result, = checked(direction(items=[related]))
+    assert [(e['kind'], e['field']) for e in result['evidence']] == [('related', 'title')]
+    assert checked(direction(items=[evidence()]))  # done on the description still passes
+
+
+def test_experience_role_is_rejected_as_done_because_a_role_names_work_not_work_done():
+    inputs = replace(EXPERIENCE_INPUTS, experiences=(
+        ('Junior graphic design intern', 'Brightline Studio', 'internship', 'Jun 2025', 'I designed the screens in Figma.'),))
+    done = evidence(kind='done', source='s3', field='role', quote='Junior graphic design intern')
+    assert checked(direction(items=[done]), inputs=inputs) == []
+    related = evidence(kind='related', source='s3', field='role', quote='Junior graphic design intern')
+    assert checked(direction(items=[related]), inputs=inputs)
+
+
+@pytest.mark.parametrize('field, quote', [
+    ('organisation', 'Brightline Studio'), ('kind_label', 'Internship'), ('period', 'Jun 2025 – Aug 2025'),
+])
+def test_experience_organisation_kind_and_period_cannot_be_cited(field, quote):
+    item = evidence(kind='related', source='s3', field=field, quote=quote)
+    assert checked(direction(items=[item]), inputs=EXPERIENCE_INPUTS) == []
