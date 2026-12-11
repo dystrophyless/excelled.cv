@@ -1,0 +1,446 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Novio Student Profile Advisor Analysis",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "field_notes",
+    "strengths",
+    "recommendations"
+  ],
+  "properties": {
+    "field_notes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/field_note"
+      },
+      "description": "One entry per supplied target field, in input order; empty when none are supplied."
+    },
+    "strengths": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 5,
+      "items": {
+        "$ref": "#/$defs/strength"
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/$defs/card"
+      },
+      "description": "Every substantial, non-redundant edit, at most 10, ordered as the instructions rank them. Do not fill a quota: stop when the next is weak or repeats one already given."
+    }
+  },
+  "$defs": {
+    "copy": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "title": {
+      "$ref": "#/$defs/copy",
+      "maxLength": 80
+    },
+    "observation": {
+      "$ref": "#/$defs/copy",
+      "maxLength": 200
+    },
+    "field_note": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "assessment"
+      ],
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/copy",
+          "description": "Exact label from target_fields."
+        },
+        "assessment": {
+          "$ref": "#/$defs/copy",
+          "description": "Usually one sentence, about 200 characters (at most 280), addressed to the student: how clearly and convincingly the whole profile communicates the work done in this field. Name the kinds of work the profile describes, not entries, employers, job titles, counts or results; no advice or score. Positive, mixed or limited profile information; never a lack of skill.",
+          "maxLength": 280
+        }
+      }
+    },
+    "strength": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "observation",
+        "evidence"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "observation": {
+          "$ref": "#/$defs/observation",
+          "description": "One sentence, at most 200 characters. A concrete statement of described work (not a skill list, GPA or languages) that already communicates well and, in plain words, why it works, accurately attributed, relevant where possible. No invented praise or disputed facts."
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "observation",
+        "actionable_recommendation",
+        "evidence",
+        "edit_target"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^r[1-9][0-9]*$",
+          "description": "Unique card ID."
+        },
+        "edit_target": {
+          "$ref": "#/$defs/editor"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "observation": {
+          "$ref": "#/$defs/observation",
+          "description": "Why the edit improves clarity, specificity, credibility or professional communication; one or two short sentences, at most 200 characters."
+        },
+        "actionable_recommendation": {
+          "$ref": "#/$defs/copy",
+          "maxLength": 230,
+          "description": "The one edit the student makes, addressed to them: which text and what to change, at most 230 characters. For a conflict check, both fix paths."
+        },
+        "suggested_rewrite": {
+          "$ref": "#/$defs/copy",
+          "description": "Paste-ready copy, at most 300 characters, in the language of the text it changes. It restates only facts the profile states, each with its own subject, numbers, dates and qualifiers.",
+          "maxLength": 300
+        },
+        "suggested_template": {
+          "$ref": "#/$defs/template"
+        },
+        "refinement_questions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/question"
+          },
+          "description": "One or two initial questions for optional interactive refinement; not a complete interview."
+        }
+      },
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "suggested_rewrite",
+              "suggested_template"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "suggested_rewrite",
+              "refinement_questions"
+            ]
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "suggested_rewrite"
+                ]
+              },
+              {
+                "required": [
+                  "suggested_template"
+                ]
+              },
+              {
+                "required": [
+                  "refinement_questions"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "edit_target": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "replace_field",
+                      "append",
+                      "prepend",
+                      "replace_span",
+                      "create"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "text_path": {
+      "type": "string",
+      "pattern": "^/student_data/profile/(?:about|projects/(?:0|[1-9][0-9]*)/(?:title|description)|experience/(?:0|[1-9][0-9]*)/description)$"
+    },
+    "editor": {
+      "type": "object",
+      "description": "One actual editor address. Use replace_field for a whole existing text field, including a manual check without paste-ready copy.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "replace_field",
+                "append",
+                "prepend",
+                "create"
+              ],
+              "description": "Replace the whole field, add to its end, add an opening line before its existing text, or fill an existing empty field."
+            },
+            "path": {
+              "$ref": "#/$defs/text_path"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path",
+            "original_text"
+          ],
+          "properties": {
+            "kind": {
+              "const": "replace_span"
+            },
+            "path": {
+              "$ref": "#/$defs/text_path"
+            },
+            "original_text": {
+              "$ref": "#/$defs/copy",
+              "description": "Exact span that occurs only once at path."
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "const": "manual"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^(?:/target_fields|/student_data/profile/(?:projects|(?:languages|experience)(?:/(?:0|[1-9][0-9]*))?|university|degree|major|study_year|graduated|gpa))$",
+              "description": "Choose fields, Add project, language/level, a Studies control, or review existing work experience (the section or one entry)."
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "path"
+          ],
+          "properties": {
+            "kind": {
+              "const": "project_link"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/student_data/profile/projects/(?:0|[1-9][0-9]*)$",
+              "description": "Existing project without a link."
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name"
+          ],
+          "properties": {
+            "kind": {
+              "const": "skill"
+            },
+            "name": {
+              "$ref": "#/$defs/copy",
+              "maxLength": 40,
+              "description": "The tool, language or method as the profile names it, which the profile shows the student using and Skills does not list."
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "profile",
+              "description": "Generic Edit profile when no specific section applies."
+            }
+          }
+        }
+      ]
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_field"
+        ],
+        "properties": {
+          "source_field": {
+            "type": "string",
+            "pattern": "^/student_data/profile(?:/(?:[^~/]|~[01])*)+$",
+            "description": "JSON Pointer to the quoted value; for a list entry include its index, e.g. /student_data/profile/skills/2."
+          },
+          "excerpt": {
+            "$ref": "#/$defs/copy",
+            "description": "Exact clause with its qualifiers, at most 220 characters. When the card changes existing text, one item quotes the part it changes; that is the quote the student sees. Omit for an empty or non-text value.",
+            "maxLength": 220
+          }
+        }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "question",
+        "dimension"
+      ],
+      "properties": {
+        "question": {
+          "$ref": "#/$defs/copy",
+          "description": "One fact, one line, at most 200 characters; assumes only what the profile states.",
+          "maxLength": 200
+        },
+        "dimension": {
+          "enum": [
+            "purpose",
+            "context",
+            "action",
+            "ownership",
+            "methodology",
+            "deliverable",
+            "impact",
+            "quantification",
+            "baseline",
+            "scale",
+            "evaluation",
+            "supporting_artifacts"
+          ],
+          "description": "Use scale or quantification only for a count, amount or duration (the page adds \"I didn't measure this\"); otherwise the closest other kind."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/copy",
+            "maxLength": 40
+          },
+          "uniqueItems": true,
+          "maxItems": 3,
+          "description": "Only for a short closed set where every honest answer fits exactly one option; at most 40 characters each."
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parts"
+      ],
+      "properties": {
+        "parts": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/template_text"
+              },
+              {
+                "$ref": "#/$defs/template_blank"
+              }
+            ]
+          },
+          "contains": {
+            "$ref": "#/$defs/template_blank"
+          }
+        }
+      }
+    },
+    "template_text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Fixed text: only facts the profile states; anything unknown is a blank. At most 300 characters.",
+          "maxLength": 300
+        }
+      }
+    },
+    "template_blank": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hint",
+        "example",
+        "from_profile"
+      ],
+      "properties": {
+        "hint": {
+          "$ref": "#/$defs/copy",
+          "description": "Names the fact to fill, at most 40 characters.",
+          "maxLength": 40
+        },
+        "example": {
+          "$ref": "#/$defs/copy",
+          "description": "A value that reads naturally when inserted, at most 100 characters; made up unless from_profile is true.",
+          "maxLength": 100
+        },
+        "from_profile": {
+          "type": "boolean",
+          "description": "True only when the profile states this value for this same work."
+        }
+      }
+    }
+  }
+}
