@@ -36,7 +36,7 @@ def test_detail_contract_omits_profile_and_account_internals():
         vacancy={'id': 12, 'title': 'Junior Data Analyst'}, gpa='3.62',
         about='I built a dashboard to track bike-share demand by station.',
         looking_for_fields=['data_analytics'], position_types=['internship'],
-        projects=[{'title': 'Bike-share dashboard', 'description': None, 'url': None}],
+        projects=[{'title': 'Bike-share dashboard', 'description': None, 'url': None}], experiences=[],
         languages=[{'language': 'English', 'level': 'fluent'}], skills=[{'name': 'Python'}],
         email='aru@example.test', contacts=dict(phone=None, whatsapp=None, telegram='aru_example',
                                                 linkedin_url=None, github_url=None, website_url=None), cv=None,

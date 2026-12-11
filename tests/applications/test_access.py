@@ -14,7 +14,7 @@ async def test_detail_exact_fields_with_sent_cv_and_hidden_profile(client, db, e
     assert (response.status_code, response.headers.get("Cache-Control")) == (200, "no-store")
     item = response.json()
     assert item.keys() == (ITEM_KEYS - {"interview_at"}) | {
-        "profile_id", "vacancy", "gpa", "about", "looking_for_fields", "position_types", "projects", "languages",
+        "profile_id", "vacancy", "gpa", "about", "looking_for_fields", "position_types", "projects", "experiences", "languages",
         "skills", "email", "contacts", "note", "interview", "cv",
     }
     assert item["profile_id"] == profile and item["id"] == identifier
@@ -69,3 +69,43 @@ async def test_applicant_routes_keep_guard_errors(client, applicant_scenario, st
             assert r.status_code == status and r.json()["detail"]["code"] == code
         r = await client.put(page + "/stage", headers=headers, json={"version": 1, "stage": "offer"})
         assert r.status_code == status and r.json()["detail"]["code"] == code
+
+
+async def test_detail_carries_experience_for_an_active_applicant_hidden_from_candidates(
+    client, db, employer, other_employer, make_vacancy, candidate_factory,
+):
+    from tests.candidates.helpers import EXPERIENCE_JSON, invented_experience
+
+    profile, _ = await candidate_factory("exp-active", visible=False, told=False, skills=["Excel"])
+    other, _ = await candidate_factory("exp-plain", skills=["Excel"])
+    for entry in invented_experience():
+        entry.profile_id = profile
+        db.add(entry)
+    await db.commit()
+    vacancy = await make_vacancy(employer)
+    identifier = await seed_applicant(db, profile, vacancy.id, ApplicationStage.new)
+    plain = await seed_applicant(db, other, vacancy.id, ApplicationStage.new)
+    path = applicants_url(vacancy.id)
+    detail = await client.get(f"{path}/{identifier}", headers=employer.headers)
+    assert detail.status_code == 200 and detail.json()["experiences"] == EXPERIENCE_JSON
+    assert (await client.get(f"{path}/{plain}", headers=employer.headers)).json()["experiences"] == []
+    page = await client.get(path, headers=employer.headers)
+    assert page.status_code == 200 and len(page.json()["items"]) == 2
+    assert "experience" not in page.text and "QA intern" not in page.text
+    refused = await client.get(f"{path}/{identifier}", headers=other_employer.headers)
+    assert refused.status_code == 404 and "QA intern" not in refused.text
+
+
+async def test_withdrawn_detail_has_no_projects_and_no_experience(client, db, employer, make_vacancy, candidate_factory):
+    from tests.candidates.helpers import invented_experience
+
+    profile, _ = await candidate_factory("exp-withdrawn", skills=["Excel"])
+    for entry in invented_experience():
+        entry.profile_id = profile
+        db.add(entry)
+    await db.commit()
+    vacancy = await make_vacancy(employer)
+    identifier = await seed_applicant(db, profile, vacancy.id, ApplicationStage.withdrawn)
+    response = await client.get(f"{applicants_url(vacancy.id)}/{identifier}", headers=employer.headers)
+    assert response.status_code == 200 and response.json().keys() == WITHDRAWN_KEYS
+    assert "QA intern" not in response.text and "Bike-share" not in response.text

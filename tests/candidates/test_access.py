@@ -22,6 +22,7 @@ async def test_detail_has_only_contract_fields(client, employer, opportunity_fac
         'looking_for_fields': ['data_analytics'], 'position_types': ['internship'],
         'projects': [{'title': 'Bike-share dashboard', 'description': 'Tracked peak demand by station and hour.',
                       'url': 'https://example.test/bikes'}],
+        'experiences': [],
         'languages': [{'language': 'English', 'level': 'fluent'}],
         'skills': [{'name': 'Excel'}, {'name': 'Python'}, {'name': 'Rust'}],
         'email': 'casey@example.test',

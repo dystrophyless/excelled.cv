@@ -63,7 +63,7 @@ def test_applicant_response_declares_only_allowed_fields():
     assert set(ApplicantOut.model_fields) == {
         "id", "version", "stage", "full_name", "university", "degree", "major", "study_year", "graduated", "city",
         "applied_at", "stage_changed_at", "match", "profile_id", "vacancy", "gpa", "about", "looking_for_fields",
-        "position_types", "projects", "languages", "skills", "email", "contacts", "note", "interview", "cv",
+        "position_types", "projects", "experiences", "languages", "skills", "email", "contacts", "note", "interview", "cv",
     }
     assert set(ApplicantOut.model_json_schema()["$defs"]["SentCvOut"]["properties"]) == {
         "file_name", "size_bytes", "copied_at",
