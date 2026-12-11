@@ -9,7 +9,7 @@ the match between the two drives what everyone sees.
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Version](https://img.shields.io/badge/version-0.14.1-2f6bff)
+![Version](https://img.shields.io/badge/version-0.15.0-2f6bff)
 
 | Sign in | Employer vacancies |
 |---|---|
@@ -25,6 +25,7 @@ Novio is built feature by feature (spec → plan → approved design → tasks �
 
 | Version | What it adds |
 |---|---|
+| **0.15.0** | Work experience in the student profile, read by Profile Analysis, career recommendations and match reasons, and shown to employers |
 | **0.14.1** | Fix release: sign-up shows a refused email at the email field; opportunity filters in the address survive early typing |
 | **0.14.0** | Non-IT fields for vacancies, student preferences, opportunity filters and career directions; matching works across fields, with an idempotent demo seed |
 | **0.13.1** | Fix release: career recommendations enforce the response shape at the provider, preventing malformed JSON failures |
