@@ -49,6 +49,7 @@ export type ApiAnalysisState = {
   complete: boolean;
   skills_count: number;
   projects_count: number;
+  experiences_count?: number;
   has_saved: boolean;
   fields: string[];
   analysis: ApiAnalysis | null;
@@ -146,6 +147,7 @@ export const stateFixture = (overrides: Partial<ApiAnalysisState> = {}): ApiAnal
   complete: true,
   skills_count: 6,
   projects_count: 2,
+  experiences_count: 0,
   has_saved: false,
   fields: ["backend", "data_engineering"],
   analysis: null,

@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 /* Typed calls for specs/013-career-recommendations/contracts/career-api.md (GET /api/student/career, PUT /answers, POST /runs). */
 
 export type ApiOutcome = "done" | "unavailable" | "failed";
-export type ApiEvidence = { source: "answers" | "project" | "studies" | "skill" | "about"; label: string; quote: string; kind: "picked" | "done" | "related" };
+export type ApiEvidence = { source: "answers" | "project" | "experience" | "studies" | "skill" | "about"; label: string; quote: string; kind: "picked" | "done" | "related" };
 export type ApiOpeningItem = {
   id: number; title: string; company: string; type: string; work_format: string; city: string | null; percent: number | null;
 };

@@ -1,6 +1,7 @@
 import { api, apiFile } from "@/lib/api";
 import type { Stage } from "@/features/applications/model";
 import { toCandidateMatch, type ApiCandidateMatch } from "@/features/candidates/api";
+import type { StudentExperience } from "@/features/profiles/experience";
 import type { CandidateContacts } from "@/features/candidates/model";
 import type { Applicant, ApplicantItem, ApplicantProfile, StageCounts } from "./model";
 
@@ -25,6 +26,7 @@ export type ApiApplicant = {
   profile_id: number; vacancy: { id: number; title: string }; gpa: string | null; about: string | null;
   looking_for_fields: string[]; position_types: string[];
   projects: { title: string; description: string | null; url: string | null }[];
+  experiences: StudentExperience[];
   languages: { language: string; level: string }[];
   skills: { name: string }[]; email: string;
   contacts: { phone: string | null; whatsapp: string | null; telegram: string | null; linkedin_url: string | null; github_url: string | null; website_url: string | null };
@@ -66,7 +68,7 @@ export function toApplicant(a: ApiApplicantAny): Applicant {
   const out: ApplicantProfile = {
     id: String(a.id), version: a.version, stage: a.stage, fullName: a.full_name, university: a.university, degree: a.degree, major: a.major,
     studyYear: a.study_year, graduated: a.graduated, gpa: a.gpa, city: a.city, about: a.about, lookingForFields: a.looking_for_fields,
-    positionTypes: a.position_types, projects: a.projects, languages: a.languages, skills: a.skills.map((s) => s.name), email: a.email, contacts,
+    positionTypes: a.position_types, projects: a.projects, experiences: a.experiences, languages: a.languages, skills: a.skills.map((s) => s.name), email: a.email, contacts,
     match: a.match && a.match.percent !== null ? toCandidateMatch(a.match) : null,
     vacancy: { id: String(a.vacancy.id), title: a.vacancy.title },
     appliedAt: a.applied_at, stageChangedAt: a.stage_changed_at, note: a.note, interview: a.interview ? toInterview(a.interview) : null,

@@ -209,6 +209,32 @@ test.describe("S6 Applicant", () => {
     expect(errors).toEqual([]);
   });
 
+  test("work experience: an applicant with entries shows the section in order, one without shows none", async ({ page }) => {
+    await setup(page);
+    await mockApplicantsServer(page, [
+      rec(1, "new", {
+        experiences: [
+          { role: "Data intern", organisation: "Steppe Analytics", kind: "internship", start: "2026-06", end: null, description: "Cleaned weekly sales exports." },
+          { role: "Barista", organisation: "Corner Cafe", kind: "part_time", start: "2025-01", end: "2025-08", description: null },
+        ],
+      }),
+      rec(2, "new"),
+    ]);
+    await page.goto(applicant(1));
+    await expect(page.getByRole("heading", { level: 1, name: "Student 01 Example" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Work experience" })).toBeVisible();
+    const entries = page.getByTestId("experience-entry");
+    await expect(entries).toHaveCount(2);
+    await expect(entries.nth(0)).toContainText("Data intern");
+    await expect(entries.nth(0)).toContainText("Steppe Analytics");
+    await expect(entries.nth(1)).toContainText("Barista");
+    await expectNoA11yViolations(page);
+    await page.goto(applicant(2));
+    await expect(page.getByRole("heading", { level: 1, name: "Student 02 Example" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Work experience" })).toHaveCount(0);
+    await expect(page.getByTestId("profile-experience")).toHaveCount(0);
+  });
+
   test("Offer and Hired apply at once and say the student will get an email", async ({ page }) => {
     await setup(page);
     const server = await mockApplicantsServer(page, [rec(1, "interview"), rec(2, "offer")]);

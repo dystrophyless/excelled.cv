@@ -1,4 +1,5 @@
 import { CATALOG as PROFILE_CATALOG } from "@/features/profiles/mocks";
+import type { StudentExperience } from "@/features/profiles/experience";
 import type {
   CandidateContacts, CandidateItem, CandidateMatch, CandidateProfile, CandidatesVacancy, SkillSplit,
 } from "./model";
@@ -58,6 +59,8 @@ type Student = {
   /** lower = updated more recently (tie-break) */
   recency: number;
   about?: string; projects?: CandidateProfile["projects"]; languages?: CandidateProfile["languages"];
+  /** 015: work experience, canonical order; most students have none (the section is then not drawn for employers) */
+  experiences?: StudentExperience[];
   email: string; contacts?: Partial<CandidateContacts>; cv?: string | null;
 };
 
@@ -101,6 +104,10 @@ export const STUDENTS: Student[] = [
       { title: "Retail weekly sales dashboard", description: "Power BI report on top of a PostgreSQL warehouse: sales by store and category, week over week, with a drill-down to single receipts. Used by 14 store managers.\nI wrote the SQL views and documented every metric so two analysts could take it over.", url: null },
       { title: "Almaty air quality notebook", description: "Pandas notebook on hourly public sensor data: which districts breach the limit and when. Published with a short write-up.", url: "https://github.com/aru-sadykova/almaty-air" },
       { title: "Diploma: churn in a telecom dataset", description: "Logistic regression and a gradient-boosted model on an open dataset, with a comparison of what each says about customers who leave.", url: null },
+    ],
+    experiences: [
+      { role: "Statistics tutor", organisation: "Self-employed", kind: "part_time", start: "2025-09", end: null, description: "Tutor first-year students in statistics, two to three sessions a week.\nExplain regression and hypothesis tests with their own course data." },
+      { role: "Data analyst intern", organisation: "Dala Retail", kind: "internship", start: "2026-06", end: "2026-08", description: "Built the weekly sales dashboard in Power BI and wrote the SQL views behind it.\n- Cut the Monday report from half a day to 10 minutes\n- Documented every metric so the team could take it over" },
     ],
     languages: [{ language: "Kazakh", level: "native" }, { language: "Russian", level: "fluent" }, { language: "English", level: "fluent" }],
     email: "aruzhan.sadykova@mail.test", contacts: { phone: "+7 701 555 01 23", whatsapp: "+7 701 555 01 23", telegram: "aru_data", linkedinUrl: "https://linkedin.com/in/aru-sadykova", githubUrl: "https://github.com/aru-sadykova" },
@@ -161,6 +168,11 @@ export const STUDENT_LONG: Student = S({
     { title: "Open budget explorer for regional administrations", description: "Interactive Tableau workbook and a short methodology note on how district budgets changed between 2018 and 2025.\n\nWhat I built:\n- an ETL script in Python that normalises 40 spreadsheets with different layouts\n- a data dictionary in plain language\n- three views for non-experts: where money goes, what changed, where it differs from similar districts", url: "https://github.com/example-student/open-budget-explorer/tree/main/docs/methodology/overview?ref=portfolio#deployment" },
   ],
   languages: [{ language: "Kazakh", level: "native" }, { language: "Russian", level: "native" }, { language: "English", level: "fluent" }, { language: "German", level: "basic" }],
+  experiences: [
+    { role: "Junior researcher in public budget analysis and regional policy evaluation", organisation: "Institute for Regional Development of the Eurasia Steppe National University", kind: "job", start: "2025-02", end: null,
+      description: "I maintain the institute's open budget database and prepare quarterly briefs for regional administrations.\n\nWhat I do:\n- clean and merge spreadsheets from 14 regions\n- review other researchers' queries\n- present findings to non-specialists\n\nA typical brief answers one question in two pages, with one chart and a short methodology note." },
+    { role: "Volunteer data analyst", organisation: "Open Data Kazakhstan", kind: "volunteering", start: "2024-03", end: "2024-12", description: null },
+  ],
   email: "aigerim.abdrakhmanova-sultanbekova@mail.test", contacts: { phone: "+7 701 555 13 52", whatsapp: "+7 701 555 13 52", telegram: "aigerim_data", linkedinUrl: "https://linkedin.com/in/aigerim-abdrakhmanova-sultanbekova", githubUrl: "https://github.com/aigerim-data", websiteUrl: "https://aigerim-abdrakhmanova.example.test" },
 });
 
@@ -208,6 +220,7 @@ export function profileOf(s: Student, v: VacancyDef): CandidateProfile {
     about: s.about !== undefined ? s.about : s === STUDENT_MINIMAL ? null : ABOUT_POOL[n],
     lookingForFields: s.fields, positionTypes: s.types,
     projects: s.projects ?? (s === STUDENT_MINIMAL ? [] : PROJECT_POOL[n % PROJECT_POOL.length]),
+    experiences: s.experiences ?? [],
     languages: s.languages ?? (s === STUDENT_MINIMAL ? [] : LANG_POOL[n % LANG_POOL.length]),
     skills: s.skills, email: s.email, contacts: { ...NONE, ...s.contacts },
     cv: s.cv === null ? null : { fileName: `${s.name.split(" ").join("_").slice(0, 40)}_CV.pdf`, sizeBytes: 150000 + Number(s.id) * 731, uploadedAt: "2026-11-24T09:12:00Z" },

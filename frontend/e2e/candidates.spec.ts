@@ -801,6 +801,37 @@ test.describe("S2 Candidate", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Candidates" })).toBeFocused();
   });
 
+  test("work experience: the section shows the entries in the order the API sends; none = no section", async ({ page }) => {
+    await mockCandidate(page, {
+      candidate: candidateFixture(341, {
+        experiences: [
+          { role: "Data intern", organisation: "Steppe Analytics", kind: "internship", start: "2026-06", end: null, description: "Cleaned weekly sales exports." },
+          { role: "Barista", organisation: "Corner Cafe", kind: "part_time", start: "2025-01", end: "2025-08", description: null },
+        ],
+      }),
+    });
+    await page.goto(PAGE());
+    const section = page.getByTestId("candidate-profile").getByRole("heading", { name: "Work experience" });
+    await expect(section).toBeVisible();
+    const entries = page.getByTestId("experience-entry");
+    await expect(entries).toHaveCount(2);
+    await expect(entries.nth(0)).toContainText("Data intern");
+    await expect(entries.nth(0)).toContainText("Steppe Analytics");
+    await expect(entries.nth(0)).toContainText("Internship");
+    await expect(entries.nth(0)).toContainText("Cleaned weekly sales exports.");
+    await expect(entries.nth(1)).toContainText("Barista");
+    await expect(entries.nth(1)).toContainText("Part-time job");
+    await expectNoA11yViolations(page);
+  });
+
+  test("work experience: a candidate without entries has no section", async ({ page }) => {
+    await mockCandidate(page);
+    await page.goto(PAGE());
+    await expect(page.getByRole("heading", { level: 1, name: "Aru Example" })).toBeVisible();
+    await expect(page.getByTestId("candidate-profile").getByRole("heading", { name: "Work experience" })).toHaveCount(0);
+    await expect(page.getByTestId("profile-experience")).toHaveCount(0);
+  });
+
   for (const width of [1440, 390]) {
     test(`axe at ${width}: page, no CV, not available`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });

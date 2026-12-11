@@ -9,7 +9,7 @@ import { hasSkill } from "@/features/skills/model";
 export const ANALYSIS_LIMITS = { minSkills: 5, minProjects: 1, runsPer24h: 5, maxSkills: 100 } as const;
 
 /** Where a profile step is fixed: an Edit profile section (proposed `improvements[].section`). */
-export type AnalysisSection = "about" | "projects" | "languages" | "studies" | "looking_for";
+export type AnalysisSection = "about" | "projects" | "experience" | "languages" | "studies" | "looking_for";
 
 /** Legacy analyses carry the old `reason` text in `evidence`; the view shows it as it is. */
 export type Strength = { title: string; evidence: string | null };
@@ -89,8 +89,10 @@ export type AnalysisRun = {
 export type AnalysisData = {
   complete: boolean;
   skillsCount: number;
-  /** Projects on the profile. Complete = at least 5 saved skills and 1 project */
+  /** Projects on the profile. Complete = at least 5 saved skills and 1 project or work experience entry (015) */
   projectsCount: number;
+  /** 015: work experience entries on the profile; they count like projects for readiness */
+  experiencesCount?: number;
   /** proposed: an analysis is stored but hidden because fewer than 5 skills are saved */
   hasSaved: boolean;
   fields: string[];
@@ -126,6 +128,7 @@ export function refinementDescription(topic: string | null, category: string | n
 export const SECTION_TARGET: Record<AnalysisSection, { anchor: string; action: string; icon: IconName; done: string }> = {
   about: { anchor: "about", action: "Edit About", icon: "profile", done: "About edited" },
   projects: { anchor: "projects", action: "Edit projects", icon: "project", done: "Projects edited" },
+  experience: { anchor: "experience", action: "Edit work experience", icon: "experience", done: "Work experience edited" },
   languages: { anchor: "languages", action: "Edit languages", icon: "language", done: "Languages edited" },
   studies: { anchor: "studies", action: "Edit studies", icon: "education", done: "Studies edited" },
   looking_for: { anchor: "looking-for", action: "Choose fields", icon: "vacancy", done: "Fields edited" },
@@ -133,7 +136,7 @@ export const SECTION_TARGET: Record<AnalysisSection, { anchor: string; action: s
 
 /** Where an added wording goes, as the dialog says it ("Add at the start of {target}"); the project's title is not on the client */
 export const placementTarget = (section: AnalysisSection | null | undefined): string =>
-  section === "about" ? "About" : section === "projects" ? "your project description" : "your profile text";
+  section === "about" ? "About" : section === "projects" ? "your project description" : section === "experience" ? "your experience description" : "your profile text";
 
 export type StepState = "open" | "added" | "edited";
 export type ShownStep = Improvement & { state: StepState };

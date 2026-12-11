@@ -312,6 +312,7 @@ export function ProfileAnalysisPage() {
       onReview={(step) => reviewStep(step)}
       onRefine={refineStep}
       onEditProjects={(source) => onGoTo(editUrl("projects", focusReturn(source)))}
+      onEditExperience={(source) => onGoTo(editUrl("experience", focusReturn(source)))}
       onHide={onHide}
       onShowHidden={onShowHidden}
       onGoTo={onGoTo}

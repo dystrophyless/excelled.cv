@@ -173,8 +173,18 @@ async function profileServer(page: Page, path: string, initial: Record<string, u
 export const studentServer = async (page: Page, initial = studentProfileFixture()) => {
   await mockCv.none(page);
   await mockSkills.none(page); await mockAnalysis.none(page);
-  return profileServer(page, STUDENT, initial, (b) => b);
+  return profileServer(page, STUDENT, initial, (b) => (Array.isArray(b.experiences) ? { ...b, experiences: canonicalExperiences(b.experiences as ApiExp[]) } : b));
 };
+
+type ApiExp = { start: string; end: string | null };
+/** 015 FR-003 like the server: present first, then end newest first, then start newest first; ties keep their order. */
+const canonicalExperiences = (list: ApiExp[]) =>
+  list.map((e, i) => ({ e, i })).sort((a, b) => {
+    if ((a.e.end === null) !== (b.e.end === null)) return a.e.end === null ? -1 : 1;
+    if (a.e.end !== b.e.end) return a.e.end! < b.e.end! ? 1 : -1;
+    if (a.e.start !== b.e.start) return a.e.start < b.e.start ? 1 : -1;
+    return a.i - b.i;
+  }).map((x) => x.e);
 
 export const companyServer = (page: Page, initial: Record<string, unknown>) =>
   profileServer(page, COMPANY, initial, (b) => companyFrom(b));

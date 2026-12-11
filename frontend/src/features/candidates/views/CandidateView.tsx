@@ -6,7 +6,7 @@ import { FactList, MatchBreakdown, MatchPercent, SkillChip, type Fact } from "@/
 import { Icon } from "@/components/icons";
 import { BackLink, Button, Card, Container, EmptyState, PageHeader, Skeleton, Tray } from "@/components/ui";
 import { optionLabel, studyHeadline, type ProfileCatalog } from "@/features/profiles/model";
-import { AboutBlock, ContactList, EducationEntry, LanguageList, LookingForEntry, ProjectList } from "@/features/profiles/views/profile-parts";
+import { AboutBlock, ContactList, EducationEntry, ExperienceList, LanguageList, LookingForEntry, ProjectList } from "@/features/profiles/views/profile-parts";
 import { asStudentProfile, fileSize, type CandidateProfile, type CandidateState } from "../model";
 import styles from "./candidates.module.css";
 
@@ -24,7 +24,7 @@ export type CandidateViewProps = {
 /**
  * S2 — /company/vacancies/:id/candidates/:profileId. Archetype: Detail (employer), reference /styleguide/templates/candidate.
  * PageHeader (BackLink "Candidates" · name · studies and city) → TwoColumn end 360 sticky: main = Card with the profile as the
- * student wrote it (About · Education · Skills · Projects · Languages · Contacts with the sign-in email first);
+ * student wrote it (About · Education · Skills · Work experience · Projects · Languages · Contacts with the sign-in email first);
  * aside = Tray (header: the vacancy · card: percent + the Required / Nice to have split · footer: the one primary, Download CV).
  * No status actions: Novio has no applications yet, the employer reaches the student outside the app.
  * Below 1024 the tray comes first.
@@ -151,7 +151,7 @@ export function CandidateView(p: CandidateViewProps) {
 }
 
 /**
- * The profile as the student wrote it: Looking for · About · Education · Skills · Projects · Languages · Contacts (sign-in email
+ * The profile as the student wrote it: Looking for · About · Education · Skills · Work experience (015, only when present) · Projects · Languages · Contacts (sign-in email
  * first), in one Card. Shared by the Candidate page (011) and the Applicant page (012).
  */
 export function CandidateProfileCard({ candidate: c, catalog }: { candidate: CandidateProfile; catalog: ProfileCatalog }) {
@@ -167,6 +167,8 @@ export function CandidateProfileCard({ candidate: c, catalog }: { candidate: Can
     c.skills.length > 0
       ? { key: "skills", node: <Section title="Skills"><div className={styles.chips} data-testid="candidate-skills">{c.skills.map((s) => <SkillChip key={s} name={s} />)}</div></Section> }
       : null,
+    // 015: the section is left out entirely when there are no entries (no empty block, no "no experience" wording)
+    c.experiences && c.experiences.length > 0 ? { key: "experience", node: <Section title="Work experience"><ExperienceList experiences={c.experiences} /></Section> } : null,
     c.projects.length > 0 ? { key: "projects", node: <Section title="Projects"><ProjectList profile={profile} /></Section> } : null,
     c.languages.length > 0 ? { key: "languages", node: <Section title="Languages"><LanguageList profile={profile} levels={p.catalog.languageLevels} /></Section> } : null,
     {

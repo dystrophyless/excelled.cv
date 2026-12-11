@@ -8,7 +8,7 @@ import {
   type LoadState, type ProfileCatalog, type ProfileFormAlert, type StudentErrors, type StudentValues,
 } from "../model";
 import {
-  AboutField, CityField, ContactFields, ErrorSummary, FormAlert, FormSkeleton, FullNameField, LanguageRows, LeaveDialog,
+  AboutField, CityField, ContactFields, ErrorSummary, ExperienceRows, FormAlert, FormSkeleton, FullNameField, LanguageRows, LeaveDialog,
   LookingForFields, ProjectRows, StudyFields, UnsavedBar,
 } from "./parts";
 import styles from "./profiles.module.css";
@@ -42,7 +42,7 @@ export type StudentProfileEditViewProps = {
 
 /**
  * S3 — /app/profile/edit. Archetype: Form, reference /styleguide/templates/form.
- * Sections carry ids (about-you · about · studies · looking-for · projects · languages · contacts): the profile page's
+ * Sections carry ids (about-you · about · studies · looking-for · experience · projects · languages · contacts): the profile page's
  * "Add" buttons open `edit#<id>` and the page scrolls there and focuses its first field.
  */
 export function StudentProfileEditView(p: StudentProfileEditViewProps) {
@@ -104,6 +104,9 @@ export function StudentProfileEditView(p: StudentProfileEditViewProps) {
               </FormSection>
               <FormSection id="looking-for" title="Looking for" description="The fields and kinds of position you want next.">
                 <LookingForFields {...common} catalog={p.catalog} />
+              </FormSection>
+              <FormSection id="experience" title="Work experience" description="Internships, jobs, volunteering or freelance work, if you have any. Up to 10, sorted by date when you save.">
+                <ExperienceRows {...common} />
               </FormSection>
               <FormSection id="projects" title="Projects" description={`Things you built: a course project, a bot, a site. Up to ${MAX_ROWS}.`}>
                 <ProjectRows {...common} />

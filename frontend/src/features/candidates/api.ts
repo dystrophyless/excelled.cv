@@ -1,4 +1,5 @@
 import { api, apiFile } from "@/lib/api";
+import type { StudentExperience } from "@/features/profiles/experience";
 import type { CandidateContacts, CandidateCv, CandidateItem, CandidateMatch, CandidateProfile, CandidatesVacancy, SkillSplit } from "./model";
 
 /* Typed call for specs/011-candidate-matching/contracts/candidates-api.md (GET /api/company/vacancies/{id}/candidates) + the mapping to the view-model. */
@@ -99,6 +100,7 @@ export type ApiCandidate = {
   gpa: string | null; city: string | null; about: string | null;
   looking_for_fields: string[]; position_types: string[];
   projects: { title: string; description: string | null; url: string | null }[];
+  experiences: StudentExperience[];
   languages: { language: string; level: string }[];
   skills: { name: string }[];
   email: string;
@@ -117,7 +119,7 @@ export function toCandidateProfile(c: ApiCandidate): CandidateProfile {
   return {
     profileId: String(c.profile_id), fullName: c.full_name, university: c.university, degree: c.degree, major: c.major,
     studyYear: c.study_year, graduated: c.graduated, gpa: c.gpa, city: c.city, about: c.about,
-    lookingForFields: c.looking_for_fields, positionTypes: c.position_types, projects: c.projects, languages: c.languages,
+    lookingForFields: c.looking_for_fields, positionTypes: c.position_types, projects: c.projects, experiences: c.experiences, languages: c.languages,
     skills: c.skills.map((s) => s.name), email: c.email, contacts, cv, match: toCandidateMatch(c.match),
     vacancy: { id: String(c.vacancy.id), title: c.vacancy.title },
   };

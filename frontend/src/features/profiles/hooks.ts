@@ -70,7 +70,7 @@ export function useUpdateStudentProfile() {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
   return useMutation({
-    mutationFn: ({ values, version }: { values: StudentValues; version: number }) => updateStudent(values, version),
+    mutationFn: ({ values, version, base }: { values: StudentValues; version: number; base?: StudentProfile }) => updateStudent(values, version, base?.experiencesLoaded),
     onSuccess: (profile) => {
       queryClient.setQueryData(studentProfileKey(accountId), profile);
       dropAnalysis(queryClient, accountId); // 008: completeness may have changed

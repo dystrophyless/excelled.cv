@@ -35,6 +35,11 @@ import {
   APPLICANT_STATES, ApplicantPrototype, VACANCIES_STATES, VACANCY_STATES as APPLICANTS_VACANCY_STATES, VacanciesPrototype, VacancyPrototype as ApplicantsVacancyPrototype,
 } from "./012-applicants";
 import { ANALYSIS_STATES, AnalysisProfilePrototype, AnalysisPrototype, PROFILE_STATES as ANALYSIS_PROFILE_STATES, REFINE_STATES, RefinePrototype } from "./008-profile-analysis";
+import {
+  ANALYSIS_STATES as EXPERIENCE_ANALYSIS_STATES, AnalysisPrototype as ExperienceAnalysisPrototype, CAREER_STATES as EXPERIENCE_CAREER_STATES,
+  CareerPrototype as ExperienceCareerPrototype, EDIT_STATES as EXPERIENCE_EDIT_STATES, EditPrototype as ExperienceEditPrototype,
+  PROFILE_STATES as EXPERIENCE_PROFILE_STATES, ProfilePrototype as ExperienceProfilePrototype,
+} from "./015-work-experience";
 import { CAREER_DETAILS_STATES as CAREER_V2_DETAILS_STATES, CAREER_STATES as CAREER_V2_STATES, CareerV2DetailsPrototype, CareerV2Prototype } from "./013-career-v2";
 
 /*
@@ -178,6 +183,18 @@ export const PROTOTYPES: PrototypeEntry[] = [
       "vacancy-edit": { title: "Employer: edit a vacancy, grouped Field", states: EDIT_STATES, Component: VacancyEditPrototype },
       opportunities: { title: "Student: Opportunities, Field filter in two groups (state filters-open; ?field=finance&field=sales)", states: OPPORTUNITIES_LIST_STATES, Component: OpportunitiesListPrototype },
       career: { title: "Student: Career, non-IT openings listed / none now (state non-it)", states: CAREER_V2_STATES, Component: CareerV2Prototype },
+    },
+  },
+  {
+    id: "015-work-experience",
+    title: "Work experience in the student profile",
+    screens: {
+      profile: { title: "My profile: Work experience, filled and empty", states: EXPERIENCE_PROFILE_STATES, Component: ExperienceProfilePrototype },
+      "profile-edit": { title: "Edit profile: the work experience editor", states: EXPERIENCE_EDIT_STATES, Component: ExperienceEditPrototype },
+      analysis: { title: "Profile analysis: readiness copy and an experience step", states: EXPERIENCE_ANALYSIS_STATES, Component: ExperienceAnalysisPrototype },
+      career: { title: "Career: an experience evidence row", states: EXPERIENCE_CAREER_STATES, Component: ExperienceCareerPrototype },
+      candidate: { title: "Employer: candidate (011 page) with Work experience; state minimal = none", states: CANDIDATE_STATES, Component: CandidatePrototype },
+      applicant: { title: "Employer: applicant (012 page) with Work experience; state no-note / minimal = none", states: APPLICANT_STATES, Component: ApplicantPrototype },
     },
   },
 ];

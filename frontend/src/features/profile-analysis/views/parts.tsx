@@ -103,13 +103,17 @@ export function IntroPanel({ fieldNames }: { fieldNames: string[] }) {
  * where the student stands, and its own button when open. The first open row's button is the one primary; a later open row's is
  * secondary. Complete = at least 5 saved skills and 1 project. Rows are focus targets (`req-skills`, `req-project`).
  */
-export function IncompletePanel({ count, projectsCount, hasSaved, onAddSkills, onAddProject, compact }: {
-  count: number; projectsCount: number; hasSaved: boolean; onAddSkills: () => void; onAddProject: () => void; compact: boolean;
+export function IncompletePanel({ count, projectsCount, experiencesCount = 0, hasSaved, onAddSkills, onAddProject, onAddExperience, compact }: {
+  count: number; projectsCount: number; experiencesCount?: number; hasSaved: boolean; onAddSkills: () => void; onAddProject: () => void;
+  /** 015: a second way to meet the same requirement (a ghost button beside "Add a project") */
+  onAddExperience?: () => void; compact: boolean;
 }) {
   const min = ANALYSIS_LIMITS.minSkills;
   const minProjects = ANALYSIS_LIMITS.minProjects;
   const skillsDone = count >= min;
-  const projectDone = projectsCount >= minProjects;
+  // 015: a work experience entry counts like a project
+  const evidence = projectsCount + experiencesCount;
+  const projectDone = evidence >= minProjects;
   const rows = [
     {
       key: "skills", done: skillsDone, label: `At least ${min} saved skills`,
@@ -117,8 +121,8 @@ export function IncompletePanel({ count, projectsCount, hasSaved, onAddSkills, o
       button: "Add skills", icon: "add" as const, onClick: onAddSkills,
     },
     {
-      key: "project", done: projectDone, label: `At least ${minProjects} project`,
-      status: projectDone ? `${projectsCount} added` : "No projects added",
+      key: "project", done: projectDone, label: onAddExperience ? `At least ${minProjects} project or work experience` : `At least ${minProjects} project`,
+      status: projectDone ? `${evidence} added` : onAddExperience ? "Nothing added" : "No projects added",
       button: "Add a project", icon: "project" as const, onClick: onAddProject,
     },
   ];
@@ -140,7 +144,12 @@ export function IncompletePanel({ count, projectsCount, hasSaved, onAddSkills, o
               <span className={styles.reqStatus}>{r.status}</span>
             </span>
             {!r.done && (
-              <Button variant={r.key === firstOpen ? "primary" : "secondary"} size={size} icon={<Icon name={r.icon} />} onClick={r.onClick} className={styles.reqButton}>{r.button}</Button>
+              <span className={styles.reqActions}>
+                <Button variant={r.key === firstOpen ? "primary" : "secondary"} size={size} icon={<Icon name={r.icon} />} onClick={r.onClick}>{r.button}</Button>
+                {r.key === "project" && onAddExperience && (
+                  <Button variant="ghost" size={size} icon={<Icon name="experience" />} onClick={onAddExperience}>Add work experience</Button>
+                )}
+              </span>
             )}
           </li>
         ))}
