@@ -4,6 +4,7 @@ from pathlib import Path
 from subprocess import check_output
 from zipfile import ZipFile
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from src.profile_analysis.assets import (
@@ -46,6 +47,45 @@ def test_loads_analysis_and_refinement_assets():
         assert system.count(raw_schema) == 1
         assert json.loads(raw_schema) == schema
         Draft202012Validator.check_schema(schema)
+
+
+_EDITOR = Draft202012Validator({'$ref': '#/$defs/editor', '$defs': ANALYSIS_SCHEMA['$defs']})
+_P = '/student_data/profile/'
+_TEXT_KINDS = ('replace_field', 'append', 'prepend', 'create', 'replace_span')
+
+
+def _editor(kind: str, path: str) -> dict:
+    return {'kind': kind, 'path': path} | ({'original_text': 'Tested the app.'} if kind == 'replace_span' else {})
+
+
+# 015 T014: the shared text_path opens only an experience description, for every text edit kind; manual opens the
+# section or one existing entry for review. Role, organisation, kind and period are stated facts, never targets.
+@pytest.mark.parametrize('editor', [
+    *(_editor(kind, _P + f'experience/{i}/description') for kind in _TEXT_KINDS for i in (0, 12)),
+    *(_editor(kind, _P + path) for kind in _TEXT_KINDS for path in ('about', 'projects/0/title', 'projects/3/description')),
+    {'kind': 'manual', 'path': _P + 'experience'},
+    {'kind': 'manual', 'path': _P + 'experience/0'},
+    {'kind': 'manual', 'path': _P + 'experience/10'},
+], ids=lambda editor: f"{editor['kind']}:{editor['path'].removeprefix(_P)}")
+def test_editor_schema_opens_experience_descriptions(editor):
+    assert _EDITOR.is_valid(editor)
+
+
+@pytest.mark.parametrize('editor', [
+    *(_editor(kind, _P + f'experience/0/{field}') for kind in _TEXT_KINDS
+      for field in ('role', 'organisation', 'kind', 'period')),
+    *(_editor(kind, _P + path) for kind in _TEXT_KINDS for path in (
+        'experience', 'experience/0', 'experience/01/description', 'experience/-1/description',
+        'experience/0/description/0', 'experience/0/descriptions', 'experience/0/description/', 'experiences/0/description',
+    )),
+    *({'kind': 'manual', 'path': _P + path} for path in (
+        'experience/0/role', 'experience/0/organisation', 'experience/0/description', 'experience/01', 'experience/',
+        'experience/0/', 'experiences',
+    )),
+    {'kind': 'project_link', 'path': _P + 'experience/0'},
+], ids=lambda editor: f"{editor['kind']}:{editor['path'].removeprefix(_P)}")
+def test_editor_schema_refuses_experience_facts_and_malformed_paths(editor):
+    assert not _EDITOR.is_valid(editor)
 
 
 def test_openrouter_route_is_ordered():
