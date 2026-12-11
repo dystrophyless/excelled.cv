@@ -1,5 +1,9 @@
 import type { FieldGroup } from "@/lib/field-groups";
 import type { CurrencyOption } from "@/lib/money";
+import {
+  EXPERIENCE_PARTS, toExperienceIn, toExperienceValues, validateExperience,
+  type ExperiencePart, type ExperienceValues, type StudentExperience,
+} from "./experience";
 /*
  * 003-profiles: shared types, labels, limits and the client-side validation that mirrors the API (research R6).
  * Used by the Views (labels), the prototypes and the real pages (validation before PUT/POST, 422 mapping).
@@ -79,14 +83,22 @@ export type StudentValues = {
   website: string;
   projects: ProjectValues[];
   languages: LanguageValues[];
+  /** 015: work experience entries (0–10); the list is ordered by dates after saving, never by hand */
+  experiences: ExperienceValues[];
 };
 /** Fields with one message each (rows have their own keys, below). */
 export type FieldChoice = "" | "known" | "unsure";
-export type StudentField = Exclude<keyof StudentValues, "projects" | "languages">;
+export type StudentField = Exclude<keyof StudentValues, "projects" | "languages" | "experiences">;
 export type ProjectPart = "title" | "description" | "url";
 export type LanguagePart = "language" | "level";
 /** Error keys: a field, or a row part ("projects.1.url", "languages.0.language"). */
-export type StudentErrorKey = StudentField | `projects.${number}.${ProjectPart}` | `languages.${number}.${LanguagePart}`;
+export type StudentErrorKey =
+  | StudentField
+  | `projects.${number}.${ProjectPart}`
+  | `languages.${number}.${LanguagePart}`
+  | `experiences.${number}.${ExperiencePart}`
+  /** the whole section (422 at ["body","experiences"]: more than 10) */
+  | "experiences";
 export type StudentErrors = { [K in StudentErrorKey]?: string };
 
 export type StudentContacts = {
@@ -119,6 +131,13 @@ export type StudentProfile = {
   contacts: StudentContacts;
   projects: StudentProject[];
   languages: StudentLanguage[];
+  /** 015: in canonical order (current first, then newest); [] when the API answer had no `experiences` key (see `experiencesLoaded`) */
+  experiences: StudentExperience[];
+  /**
+   * 015 (research R3): the API answer carried the `experiences` key. PUT sends `experiences` only then, so a profile read from
+   * an older server is never saved as "no experience". Absent = not known = not sent.
+   */
+  experiencesLoaded?: boolean;
   version: number;
   /** ISO date-time (UTC) */
   updatedAt: string;
@@ -157,13 +176,16 @@ export const STUDENT_FIELDS: StudentField[] = [
 
 export const EMPTY_STUDENT: StudentValues = {
   fullName: "", university: "", degree: "", major: "", studyYear: "", gpa: "", fieldChoice: "", fields: [], positionTypes: [],
-  city: "", about: "", phone: "", whatsapp: "", telegram: "", linkedin: "", github: "", website: "", projects: [], languages: [],
+  city: "", about: "", phone: "", whatsapp: "", telegram: "", linkedin: "", github: "", website: "", projects: [], languages: [], experiences: [],
 };
 
 let rowSeq = 0;
 /** A fresh client-only row key. */
 export const newRowId = () => `row-${++rowSeq}`;
 export const emptyProject = (): ProjectValues => ({ id: newRowId(), title: "", description: "", url: "" });
+export const emptyExperience = (): ExperienceValues => ({
+  id: newRowId(), role: "", organisation: "", kind: "", startMonth: "", startYear: "", endMonth: "", endYear: "", current: false, description: "",
+});
 export const emptyLanguage = (): LanguageValues => ({ id: newRowId(), language: "", level: "" });
 
 /** At most 10 projects and 10 languages per profile (data-model.md). */
@@ -309,6 +331,10 @@ export function validateStudent(v: StudentValues): StudentErrors {
     if (!l.level) e[`languages.${i}.level`] = "Choose a level";
   });
 
+  v.experiences.forEach((x, i) => {
+    for (const [part, msg] of Object.entries(validateExperience(x))) e[`experiences.${i}.${part as ExperiencePart}`] = msg;
+  });
+
   const phone = v.phone.trim();
   if (phone && !PHONE.test(phone)) e.phone = "Enter a phone number like +7 701 123 45 67";
   const wa = v.whatsapp.trim();
@@ -326,13 +352,14 @@ export function studentErrorLabels(errors: StudentErrors | undefined, only?: Stu
   if (!errors) return [];
   const fields = (only ?? STUDENT_FIELDS).filter((f) => errors[f]).map((f) => STUDENT_FIELD_LABEL[f]);
   if (only) return fields;
-  const rows = (kind: "projects" | "languages", noun: string) => {
+  const sectionLevel = errors.experiences ? ["Work experience"] : [];
+  const rows = (kind: "projects" | "languages" | "experiences", noun: string) => {
     const idx = [...new Set(Object.keys(errors).filter((k) => k.startsWith(`${kind}.`)).map((k) => Number(k.split(".")[1])))].sort((a, b) => a - b);
     return idx.map((i) => `${noun} ${i + 1}`);
   };
   const contactsAt = fields.findIndex((l) => ["Phone", "Telegram", "LinkedIn", "GitHub", "Website"].includes(l));
   const at = contactsAt < 0 ? fields.length : contactsAt;
-  return [...fields.slice(0, at), ...rows("projects", "Project"), ...rows("languages", "Language"), ...fields.slice(at)];
+  return [...fields.slice(0, at), ...sectionLevel, ...rows("experiences", "Experience"), ...rows("projects", "Project"), ...rows("languages", "Language"), ...fields.slice(at)];
 }
 
 export function validateCompany(v: CompanyValues): CompanyErrors {
@@ -373,6 +400,7 @@ export const toStudentValues = (p: StudentProfile): StudentValues => ({
   website: p.contacts.websiteUrl ?? "",
   projects: p.projects.map((x) => ({ id: newRowId(), title: x.title, description: x.description ?? "", url: x.url ?? "" })),
   languages: p.languages.map((x) => ({ id: newRowId(), language: x.language, level: x.level })),
+  experiences: p.experiences.map((x) => toExperienceValues(x, newRowId())),
 });
 
 const orNull = (s: string) => s.trim() || null;
@@ -403,6 +431,9 @@ export const toStudentIn = (v: StudentValues) => ({
   languages: v.languages.map((l) => ({ language: l.language.trim(), level: l.level })),
 });
 
+/** 015: the `experiences` key of PUT. Kept out of `toStudentIn`, so the onboarding POST can never send it. */
+export const toExperiencesIn = (v: StudentValues) => v.experiences.map(toExperienceIn);
+
 /**
  * 422 `loc` → the form's error key: ["body","study_year"] → "studyYear", ["body","projects",1,"url"] → "projects.1.url",
  * ["body","contacts","github_url"] → "github".
@@ -417,6 +448,10 @@ export function studentErrorKey(loc: (string | number)[]): StudentErrorKey | und
   if (a === "contacts" && typeof b === "string") return camel[b];
   if ((a === "projects" || a === "languages") && typeof b === "number" && typeof c === "string") {
     return `${a}.${b}.${c}` as StudentErrorKey;
+  }
+  if (a === "experiences" && b === undefined) return "experiences";
+  if (a === "experiences" && typeof b === "number" && typeof c === "string" && (EXPERIENCE_PARTS as readonly string[]).includes(c)) {
+    return `experiences.${b}.${c}` as StudentErrorKey;
   }
   return typeof a === "string" ? camel[a] : undefined;
 }

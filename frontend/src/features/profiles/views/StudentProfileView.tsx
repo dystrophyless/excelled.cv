@@ -11,7 +11,7 @@ import { AnalysisHeaderAction, AnalysisMobileLink, type AnalysisLinkProps } from
 import { useCompact } from "@/features/skills/views/parts";
 import { formatDate, optionLabel, studyHeadline, type LoadState, type ProfileCatalog, type StudentProfile } from "../model";
 import {
-  AboutBlock, ContactList, EducationEntry, LanguageList, LinesSkeleton, LookingForEntry, PrivateNote, ProfileChecklist, ProjectList,
+  AboutBlock, ContactList, EducationEntry, ExperienceEmpty, ExperienceList, LanguageList, LinesSkeleton, LookingForEntry, PrivateNote, ProfileChecklist, ProjectList,
   VisibilityBlock, VisibilityStatus, hasContacts, type VisibilityProps,
 } from "./profile-parts";
 import styles from "./profiles.module.css";
@@ -50,12 +50,17 @@ function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: st
   const languages = pr.languages.length > 0 && (
     <Section key="languages" title="Languages"><LanguageList profile={pr} levels={catalog.languageLevels} /></Section>
   );
+  const experiences = pr.experiences;
   const contacts = hasContacts(pr) && <Section key="contacts" title="Contacts"><ContactList profile={pr} /></Section>;
   return [
     <Section key="looking-for" title="Looking for"><LookingForEntry profile={pr} fields={catalog.fields} types={catalog.types} /></Section>,
     <Section key="about" title="About"><AboutBlock profile={pr} editTo={editTo} /></Section>,
     <Section key="education" title="Education"><EducationEntry profile={pr} /></Section>,
     <ProfileSkillsSection key="skills" {...skills} />,
+    // 015: always drawn, between Skills and Projects; empty = one neutral invitation (not counted in "Complete your profile")
+    <Section key="experience" title="Work experience">
+      {experiences.length > 0 ? <ExperienceList experiences={experiences} /> : <ExperienceEmpty editTo={editTo} />}
+    </Section>,
     pr.projects.length > 0 && <Section key="projects" title="Projects"><ProjectList profile={pr} /></Section>,
     languages,
     contacts,

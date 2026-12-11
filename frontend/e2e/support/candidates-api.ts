@@ -116,6 +116,7 @@ export type ApiCandidate = {
   full_name: string; university: string; degree: string; major: string; study_year: number | null; graduated: boolean;
   gpa: string | null; city: string | null; about: string | null; looking_for_fields: string[]; position_types: string[];
   projects: { title: string; description: string | null; url: string | null }[];
+  experiences: { role: string; organisation: string; kind: string; start: string; end: string | null; description: string | null }[];
   languages: { language: string; level: string }[];
   skills: { name: string }[];
   email: string;
@@ -133,6 +134,7 @@ export const candidateFixture = (id = 341, overrides: Partial<ApiCandidate> = {}
   about: "I like turning messy spreadsheets into something a team can act on.",
   looking_for_fields: ["data_analytics"], position_types: ["internship"],
   projects: [{ title: "Bike-share demand dashboard", description: "Weekly demand in Power BI.", url: "https://example.org/bikes" }],
+  experiences: [],
   languages: [{ language: "English", level: "fluent" }],
   skills: [{ name: "Python" }, { name: "SQL" }, { name: "Power BI" }, { name: "Excel" }],
   email: "aru@example.test",

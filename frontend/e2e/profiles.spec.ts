@@ -1547,3 +1547,195 @@ test.describe("011 visibility", () => {
     }
   });
 });
+
+/* ── 015 work experience (S1 My profile, S2 Edit profile) ─────────────────── */
+
+test.describe("015 work experience", () => {
+  const Y = new Date().getFullYear();
+  const exp = (role: string, start: string, end: string | null, extra: Record<string, unknown> = {}) =>
+    ({ role, organisation: "Brightline Soft", kind: "internship", start, end, description: null, ...extra });
+  const WITH_EXPERIENCE = { ...FULL, experiences: [] as unknown[] };
+  const row = (page: Page, i: number) => page.getByTestId("experience-row").nth(i);
+
+  /** Pick a month and a year in the Start / End group of one entry. */
+  async function period(page: Page, i: number, group: "Start" | "End", month: string, year: string) {
+    await choose(page, `${group} month`, month, row(page, i));
+    await choose(page, `${group} year`, year, row(page, i));
+  }
+
+  async function addEntry(page: Page, i: number, role: string) {
+    await page.getByTestId("add-experience").click();
+    await expect(row(page, i).getByLabel("Role")).toBeFocused();
+    await row(page, i).getByLabel("Role").fill(role);
+    await row(page, i).getByLabel("Organisation").fill("Brightline Soft");
+    await choose(page, "Kind", "Internship", row(page, i));
+  }
+
+  test.beforeEach(async ({ page }) => {
+    await signedInAs(page, "student", EMAIL);
+    await mockProfileCatalog.ok(page);
+  });
+
+  test("S1 empty section shows the invitation; its action opens the editor section; axe", async ({ page }) => {
+    await mockStudentProfile.ok(page, studentProfileFixture({ ...WITH_EXPERIENCE }));
+    await page.goto("/app/profile");
+    const empty = page.getByTestId("profile-experience-empty");
+    await expect(empty).toContainText("Internships, part-time jobs, volunteering and freelance work go here, if you have any.");
+    await expectNoA11yViolations(page);
+    await empty.getByRole("button", { name: "Add work experience" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/edit#experience$/);
+  });
+
+  test("S1 filled: entries current-first with the period text; axe", async ({ page }) => {
+    await mockStudentProfile.ok(page, studentProfileFixture({
+      ...FULL,
+      experiences: [
+        exp("QA intern", `${Y - 1}-09`, null, { description: "Wrote regression checks." }),
+        exp("Support volunteer", `${Y - 2}-06`, `${Y - 2}-08`, { kind: "volunteering" }),
+      ],
+    }));
+    await page.goto("/app/profile");
+    const entries = page.getByTestId("experience-entry");
+    await expect(entries).toHaveCount(2);
+    await expect(entries.nth(0)).toContainText("QA intern");
+    await expect(entries.nth(0)).toContainText(`Sep ${Y - 1} – present`);
+    await expect(entries.nth(0)).toContainText("Wrote regression checks.");
+    await expect(entries.nth(1)).toContainText(`Jun ${Y - 2} – Aug ${Y - 2}`);
+    await expect(entries.nth(1)).toContainText("Volunteering");
+    await expectNoA11yViolations(page);
+  });
+
+  test("add two entries (one current) → Save → My profile shows them current-first; remove one → Save → gone", async ({ page }) => {
+    test.slow(); // about ten select pickers and two saves: ~20 s on a quiet machine, over the 30 s default when the machine is busy
+    const server = await studentServer(page, studentProfileFixture({ ...WITH_EXPERIENCE }));
+    await page.goto(EDIT);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await expect(page.getByTestId("experience-rows")).toContainText("No work experience added.");
+
+    // the older, finished entry first; the current one second: the saved order must flip them
+    await addEntry(page, 0, "Support volunteer");
+    await period(page, 0, "Start", "June", String(Y - 2));
+    await period(page, 0, "End", "August", String(Y - 2));
+    await addEntry(page, 1, "QA intern");
+    await period(page, 1, "Start", "September", String(Y - 1));
+    await row(page, 1).getByRole("checkbox", { name: "I currently work here" }).check();
+    await barSave(page).click();
+
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(server.puts).toHaveLength(1);
+    expect(server.puts[0].experiences).toEqual([
+      { role: "Support volunteer", organisation: "Brightline Soft", kind: "internship", start: `${Y - 2}-06`, end: `${Y - 2}-08`, description: null },
+      { role: "QA intern", organisation: "Brightline Soft", kind: "internship", start: `${Y - 1}-09`, end: null, description: null },
+    ]);
+    const entries = page.getByTestId("experience-entry");
+    await expect(entries.nth(0)).toContainText("QA intern");
+    await expect(entries.nth(0)).toContainText(`Sep ${Y - 1} – present`);
+    await expect(entries.nth(1)).toContainText(`Jun ${Y - 2} – Aug ${Y - 2}`);
+
+    await page.goto(EDIT);
+    await expect(page.getByTestId("experience-row")).toHaveCount(2);
+    await expect(row(page, 0).getByLabel("Role")).toHaveValue("QA intern"); // the editor shows the saved order
+    await page.getByRole("button", { name: "Remove Support volunteer" }).click();
+    await barSave(page).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(server.puts[1].experiences).toHaveLength(1);
+    await expect(page.getByTestId("experience-entry")).toHaveCount(1);
+    await expect(page.getByTestId("profile-experience")).not.toContainText("Support volunteer");
+  });
+
+  test("a profile read without the experiences key is saved without it", async ({ page }) => {
+    const server = await studentServer(page, studentProfileFixture({ ...FULL }));
+    await page.goto(EDIT);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await page.getByLabel("Full name").fill("Maya A.");
+    await barSave(page).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(server.puts).toHaveLength(1);
+    expect(server.puts[0]).not.toHaveProperty("experiences");
+  });
+
+  test("a conflict does not make a form that never saw the entries send them (first read had no experiences key)", async ({ page }) => {
+    const server = await studentServer(page, studentProfileFixture({ ...FULL }));
+    await page.goto(EDIT);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    server.elsewhere({ experiences: [exp("QA intern", `${Y - 1}-03`, null)] });
+    await page.getByLabel("Full name").fill("Maya A.");
+    await barSave(page).click();
+    await expect(page.getByTestId("conflict-alert")).toBeVisible();
+    await barSave(page).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(server.puts).toHaveLength(2);
+    expect(server.puts[0]).not.toHaveProperty("experiences");
+    expect(server.puts[1]).not.toHaveProperty("experiences");
+    expect(server.current().experiences).toHaveLength(1);
+  });
+
+  test("10 entries: no Add button, the limit line instead", async ({ page }) => {
+    const ten = Array.from({ length: 10 }, (_, i) => exp(`Role ${i + 1}`, `${Y - 3}-0${(i % 9) + 1}`, `${Y - 2}-0${(i % 9) + 1}`));
+    await studentServer(page, studentProfileFixture({ ...FULL, experiences: ten }));
+    await page.goto(EDIT);
+    await expect(page.getByTestId("experience-row")).toHaveCount(10);
+    await expect(page.getByTestId("add-experience")).toHaveCount(0);
+    await expect(page.getByTestId("experience-limit")).toContainText("You've added 10, the maximum. Remove one to add another.");
+  });
+
+  test("a saved month outside the year list still shows in its select", async ({ page }) => {
+    await studentServer(page, studentProfileFixture({ ...FULL, experiences: [exp("Lab assistant", "2005-03", "2005-09")] }));
+    await page.goto(EDIT);
+    await expect(row(page, 0).getByRole("combobox", { name: "Start year" })).toContainText("2005");
+    await expect(row(page, 0).getByRole("combobox", { name: "End year" })).toContainText("2005");
+  });
+
+  test("S2 validation: empty entry shows field messages and the Experience summary; axe", async ({ page }) => {
+    const server = await studentServer(page, studentProfileFixture({ ...WITH_EXPERIENCE }));
+    await page.goto(EDIT);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await page.getByTestId("add-experience").click();
+    await page.getByTestId("add-experience").click();
+    await barSave(page).click();
+    await expect(page.getByText("Enter your role")).toHaveCount(2);
+    await expect(page.getByText("Enter the organisation")).toHaveCount(2);
+    for (const i of [0, 1]) {
+      await expect(row(page, i).getByText("Choose a start month and year").first()).toBeVisible();
+      await expect(row(page, i).getByText("Choose an end month and year").first()).toBeVisible();
+    }
+    await expect(page.getByTestId("error-summary")).toContainText("Experience 1 · Experience 2");
+    await expect(row(page, 0).getByLabel("Role")).toBeFocused();
+    await expectNoA11yViolations(page);
+    expect(server.puts).toHaveLength(0);
+  });
+
+  test("422 at an entry shows the field message; 422 at the section shows the section message", async ({ page }) => {
+    const server = await studentServer(page, studentProfileFixture({ ...WITH_EXPERIENCE, experiences: [exp("QA intern", `${Y - 1}-03`, null)] }));
+    await page.goto(EDIT);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await row(page, 0).getByLabel("Role").fill("QA engineer");
+    server.failNext("validation", ["body", "experiences", 0, "organisation"]);
+    await barSave(page).click();
+    await expect(row(page, 0).getByText("Enter the organisation")).toBeVisible();
+    server.failNext("validation", ["body", "experiences"]);
+    await row(page, 0).getByLabel("Role").fill("QA engineer 2");
+    await barSave(page).click();
+    await expect(page.getByTestId("experience-section-error")).toContainText("up to 10");
+  });
+
+  test("409: Load latest version keeps the entry another tab added", async ({ page }) => {
+    const server = await studentServer(page, studentProfileFixture({ ...WITH_EXPERIENCE }));
+    await page.goto(EDIT);
+    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    server.elsewhere({ experiences: [exp("Data intern", `${Y - 1}-04`, `${Y - 1}-08`)] });
+    await page.getByLabel("Full name").fill("Maya Akhmetova-Sultan");
+    await barSave(page).click();
+    const conflict = page.getByTestId("conflict-alert");
+    await expect(conflict).toBeVisible();
+    await conflict.getByRole("button", { name: "Load latest version" }).click();
+    await expect(page.getByTestId("experience-row")).toHaveCount(1);
+    await expect(row(page, 0).getByLabel("Role")).toHaveValue("Data intern");
+    await expect(page.getByLabel("Full name")).toHaveValue("Maya Akhmetova");
+    // and a later save still carries the key (the 409 profile had it)
+    await page.getByLabel("Full name").fill("Maya A.");
+    await barSave(page).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    expect(server.current().experiences).toHaveLength(1);
+  });
+});

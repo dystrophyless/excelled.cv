@@ -16,6 +16,8 @@ CARD_COUNT_CHECKS = {
         f"jsonb_array_length(improvements) >= 1 AND jsonb_array_length(improvements) <= {RECOMMENDATION_LIMIT}"
     ),
     "ck_profile_analyses_hidden_length": f"jsonb_array_length(hidden) <= {RECOMMENDATION_LIMIT}",
+    # An analysis with no strengths is valid (015 owner decision); the upgrade replaces the old 1..5 check.
+    "ck_profile_analyses_strengths_length": "jsonb_array_length(strengths) <= 5",
 }
 
 
@@ -24,7 +26,6 @@ class ProfileAnalysis(Base):
     __table_args__ = (
         CheckConstraint("format = 2", name="ck_profile_analyses_format"),
         CheckConstraint("jsonb_array_length(notes) <= 3", name="ck_profile_analyses_notes_length"),
-        CheckConstraint("jsonb_array_length(strengths) BETWEEN 1 AND 5", name="ck_profile_analyses_strengths_length"),
         *(CheckConstraint(condition, name=name) for name, condition in CARD_COUNT_CHECKS.items()),
     )
 

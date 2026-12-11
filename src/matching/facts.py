@@ -1,7 +1,7 @@
 """Scoped match facts and the allowlist for the AI request (FR-015, research R10)."""
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import func, select
@@ -63,7 +63,13 @@ async def build_ai_input(db: AsyncSession, profile_id: int, opportunities: Itera
     masked with the profile analysis masking, from the same stored private values (research R3).
     """
     from src.cv.models import StudentCv
-    from src.profiles.models import StudentProfile, StudentProject
+    from src.profiles.models import (
+        StudentExperience,
+        StudentProfile,
+        StudentProject,
+        experience_order,
+        experience_period,
+    )
     from src.users.models import User
 
     p = StudentProfile
@@ -82,14 +88,26 @@ async def build_ai_input(db: AsyncSession, profile_id: int, opportunities: Itera
         .where(StudentProject.profile_id == profile_id)
         .order_by(StudentProject.position)
     )).all()
+    experiences = [
+        (e.role, e.organisation, experience_period(e.start_month, e.end_month), e.description)
+        for e in (await db.execute(
+            select(StudentExperience.role, StudentExperience.organisation, StudentExperience.start_month,
+                   StudentExperience.end_month, StudentExperience.description)
+            .where(StudentExperience.profile_id == profile_id).order_by(*experience_order())
+        )).all()
+    ]
     opportunities = tuple(opportunities)
     # Masking is CPU work on up to 10 descriptions of 5000 characters: keep the event loop free.
     return await asyncio.to_thread(
         build_ai_payload, profile, projects, opportunities, private=row_private_values(profile),
+        experiences=experiences,
     )
 
 
-def build_ai_payload(profile, projects, opportunities: Iterable[AiOpportunity], *, private=None) -> dict:
+def build_ai_payload(
+    profile, projects, opportunities: Iterable[AiOpportunity], *, private=None,
+    experiences: Sequence[tuple[str, str, str, str | None]] = (),
+) -> dict:
     """Build the allowlisted request from ordered snapshot rows (or invented wire-check data).
 
     Source IDs are local to the request and deterministic for the same facts. Only the references,
@@ -107,6 +125,11 @@ def build_ai_payload(profile, projects, opportunities: Iterable[AiOpportunity], 
         student_record("about", about=clean(profile.about))
     for title, description in projects:
         student_record("project", title=clean(title), description=clean(description) if description is not None else None)
+    for role, organisation, period, description in experiences:  # canonical order, after the projects
+        student_record(
+            "experience", role=clean(role), organisation=clean(organisation), period=period,
+            description=clean(description) if description is not None else None,
+        )
     student_record(
         "education", degree=clean(LABELS[profile.degree]), university=clean(profile.university),
         major=clean(profile.major), study_year=profile.study_year, graduated=profile.graduated,

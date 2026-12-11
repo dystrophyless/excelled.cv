@@ -175,6 +175,27 @@ class LanguageLevel(enum.StrEnum):
     basic = "basic"
 
 
+class ExperienceKind(enum.StrEnum):
+    """Kinds of work experience in a student profile (015)."""
+
+    job = "job"
+    internship = "internship"
+    part_time = "part_time"
+    volunteering = "volunteering"
+    freelance = "freelance"
+
+
+# A separate map: `ExperienceKind.part_time == VacancyType.part_time` as a StrEnum key, so putting these in `LABELS`
+# would overwrite the "Part-time" vacancy type label.
+EXPERIENCE_KIND_LABELS: dict[ExperienceKind, str] = {
+    ExperienceKind.job: "Job",
+    ExperienceKind.internship: "Internship",
+    ExperienceKind.part_time: "Part-time job",
+    ExperienceKind.volunteering: "Volunteering",
+    ExperienceKind.freelance: "Freelance",
+}
+
+
 class Currency(enum.StrEnum):
     """Salary currencies (004 research R12); tenge is the default."""
 
@@ -298,5 +319,6 @@ city_enum = Enum(City, name="city")
 industry_enum = Enum(Industry, name="industry")
 company_size_enum = Enum(CompanySize, name="company_size", values_callable=_values)
 degree_enum = Enum(Degree, name="degree")
+experience_kind_enum = Enum(ExperienceKind, name="experience_kind")
 language_level_enum = Enum(LanguageLevel, name="language_level")
 currency_enum = Enum(Currency, name="currency")

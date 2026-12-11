@@ -15,7 +15,7 @@ from src.profile_analysis.schemas import WireDatetime
 from src.vacancies.schemas import UtcDatetime
 
 _BODY_LIMIT = 1024
-EvidenceSource = Literal["answers", "project", "studies", "skill", "about"]
+EvidenceSource = Literal["answers", "project", "experience", "studies", "skill", "about"]
 
 
 class MutationIn(BaseModel):

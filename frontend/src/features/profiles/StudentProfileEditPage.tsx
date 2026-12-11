@@ -66,8 +66,8 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
     loaded,
     toValues: toStudentValues,
     validate: validateStudent,
-    save: async (values, version) => {
-      const saved = await updateStudent(values, version);
+    save: async (values, version, base) => {
+      const saved = await updateStudent(values, version, base.experiencesLoaded);
       queryClient.setQueryData(studentProfileKey(accountId), saved);
       // 008: the analysis may now be out of date (or the profile incomplete): drop it, the page reads it again
       dropAnalysis(queryClient, accountId);
@@ -82,6 +82,8 @@ function EditForm({ loaded, catalog }: { loaded: StudentProfile; catalog: Profil
       dropOpportunities(queryClient);
       return p;
     },
+    // "experiences not loaded" stays so after a conflict: a form that never saw the entries must not send (and so replace) them
+    baseAfterConflict: (current, base) => ({ ...current, experiencesLoaded: !!current.experiencesLoaded && !!base.experiencesLoaded }),
     serverErrors: studentErrorsFrom,
     onSaved: (_before, _after, leave) => {
       // from an analysis step: one toast "Saved" and back to the step, with the section marked as edited (even without changes)

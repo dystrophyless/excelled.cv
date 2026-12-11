@@ -13,7 +13,7 @@ from src.applications.models import ApplicationStage
 from src.candidates.schemas import CandidateContacts, CandidateSkill, CandidateVacancy
 from src.catalog.enums import City, Degree, VacancyField, VacancyType
 from src.matching.match_out import MatchOut
-from src.profiles.schemas import LanguageOut, ProjectOut
+from src.profiles.schemas import ExperienceOut, LanguageOut, ProjectOut
 from src.vacancies.schemas import UtcDatetime
 
 LiveStage = Literal[
@@ -204,6 +204,7 @@ class ApplicantOut(_Applicant):
     looking_for_fields: list[VacancyField]
     position_types: list[VacancyType]
     projects: list[ProjectOut]
+    experiences: list[ExperienceOut]
     languages: list[LanguageOut]
     skills: list[CandidateSkill]
     email: str

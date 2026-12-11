@@ -14,7 +14,7 @@
       "items": {
         "$ref": "#/$defs/field_note"
       },
-      "description": "One entry per supplied target field, in input order; empty when none are supplied."
+      "description": "One per target field, in input order; [] when none."
     },
     "strengths": {
       "type": "array",
@@ -31,7 +31,7 @@
       "items": {
         "$ref": "#/$defs/card"
       },
-      "description": "Every substantial, non-redundant edit, at most 10, ordered as the instructions rank them. Do not fill a quota: stop when the next is weak or repeats one already given."
+      "description": "At most 10, ordered by value; no quota."
     }
   },
   "$defs": {
@@ -61,7 +61,7 @@
         },
         "assessment": {
           "$ref": "#/$defs/copy",
-          "description": "Usually one sentence, about 200 characters (at most 280), addressed to the student: how clearly and convincingly the whole profile communicates practical experience in this field. Name kinds of work; no project list, counts, results, advice or score. Positive, mixed or limited evidence; never a lack of skill.",
+          "description": "One sentence, about 200 characters (at most 280).",
           "maxLength": 280
         }
       }
@@ -80,7 +80,7 @@
         },
         "observation": {
           "$ref": "#/$defs/observation",
-          "description": "At most 200 characters. A concrete supplied statement that already communicates well and, in plain words, why it works, accurately attributed, relevant where possible. No invented praise or disputed facts."
+          "description": "One sentence, at most 200 characters."
         },
         "evidence": {
           "$ref": "#/$defs/evidence"
@@ -115,16 +115,16 @@
         },
         "observation": {
           "$ref": "#/$defs/observation",
-          "description": "Why the edit improves clarity, specificity, credibility or professional communication; one or two short sentences, at most 200 characters."
+          "description": "Why the edit helps; one or two short sentences, at most 200 characters."
         },
         "actionable_recommendation": {
           "$ref": "#/$defs/copy",
           "maxLength": 230,
-          "description": "The one edit the student makes, addressed to them: which text and what to change, at most 230 characters. For a conflict check, both fix paths."
+          "description": "The one edit, addressed to the student, at most 230 characters. For a conflict, both fix paths."
         },
         "suggested_rewrite": {
           "$ref": "#/$defs/copy",
-          "description": "Paste-ready copy, at most 300 characters, in the language of the text it changes. It restates only facts the profile states, each with its own subject, numbers, dates and qualifiers.",
+          "description": "Paste-ready copy, at most 300 characters.",
           "maxLength": 300
         },
         "suggested_template": {
@@ -137,7 +137,7 @@
           "items": {
             "$ref": "#/$defs/question"
           },
-          "description": "One or two initial questions for optional interactive refinement; not a complete interview."
+          "description": "One or two initial questions, not a complete interview."
         }
       },
       "allOf": [
@@ -199,11 +199,11 @@
     },
     "text_path": {
       "type": "string",
-      "pattern": "^/student_data/profile/(?:about|projects/(?:0|[1-9][0-9]*)/(?:title|description))$"
+      "pattern": "^/student_data/profile/(?:about|projects/(?:0|[1-9][0-9]*)/(?:title|description)|experience/(?:0|[1-9][0-9]*)/description)$"
     },
     "editor": {
       "type": "object",
-      "description": "One actual editor address. Use replace_field for a whole existing text field, including a manual check without paste-ready copy.",
+      "description": "One editor address. A conflict check on a text field uses replace_field without copy.",
       "oneOf": [
         {
           "additionalProperties": false,
@@ -258,8 +258,8 @@
             },
             "path": {
               "type": "string",
-              "pattern": "^(?:/target_fields|/student_data/profile/(?:projects|languages(?:/(?:0|[1-9][0-9]*))?|university|degree|major|study_year|graduated|gpa))$",
-              "description": "Choose fields, Add project, language/level, or a Studies control."
+              "pattern": "^(?:/target_fields|/student_data/profile/(?:projects|(?:languages|experience)(?:/(?:0|[1-9][0-9]*))?|university|degree|major|study_year|graduated|gpa))$",
+              "description": "Choose fields, Add project, language/level, a Studies control, or review existing work experience (the section or one entry)."
             }
           }
         },
@@ -293,7 +293,7 @@
             "name": {
               "$ref": "#/$defs/copy",
               "maxLength": 40,
-              "description": "The tool, language or method as the profile names it, which the profile shows the student using and Skills does not list."
+              "description": "A tool, language or method as the profile names it, shown in use and not listed in Skills."
             }
           }
         },
@@ -328,7 +328,7 @@
           },
           "excerpt": {
             "$ref": "#/$defs/copy",
-            "description": "Exact clause with its qualifiers, at most 220 characters. When the card changes existing text, one item quotes the part it changes; that is the quote the student sees. Omit for an empty or non-text value.",
+            "description": "Exact clause, at most 220 characters. When the card changes existing text, one item quotes that part: the quote the student sees. Omit for an empty or non-text value.",
             "maxLength": 220
           }
         }
@@ -344,7 +344,7 @@
       "properties": {
         "question": {
           "$ref": "#/$defs/copy",
-          "description": "One fact, one line, at most 200 characters; assumes only what the profile states.",
+          "description": "One fact, one line, at most 200 characters.",
           "maxLength": 200
         },
         "dimension": {
@@ -372,7 +372,7 @@
           },
           "uniqueItems": true,
           "maxItems": 3,
-          "description": "Only for a short closed set where every honest answer fits exactly one option; at most 40 characters each."
+          "description": "Only for a short closed set; at most 40 characters each."
         }
       }
     },
@@ -412,7 +412,7 @@
         "text": {
           "type": "string",
           "minLength": 1,
-          "description": "Fixed text: only facts the profile states; anything unknown is a blank. At most 300 characters.",
+          "description": "Fixed text of stated facts; anything unknown is a blank. At most 300 characters.",
           "maxLength": 300
         }
       }
@@ -433,7 +433,7 @@
         },
         "example": {
           "$ref": "#/$defs/copy",
-          "description": "A value that reads naturally when inserted, at most 100 characters; made up unless from_profile is true.",
+          "description": "Reads naturally when inserted, at most 100 characters; made up unless from_profile is true.",
           "maxLength": 100
         },
         "from_profile": {

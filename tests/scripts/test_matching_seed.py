@@ -20,7 +20,8 @@ from src.database import SessionMaker
 from src.matching.repository import read_matches
 from src.matching.score import score
 from src.opportunities.read_model import active
-from src.profiles.models import CompanyProfile, StudentLanguage, StudentProfile, StudentProject
+from src.profiles.models import (
+    CompanyProfile, StudentExperience, StudentLanguage, StudentProfile, StudentProject, experience_order)
 from src.scripts import matching_seed as seed
 from src.skills.normalize import skill_key
 from src.student_skills.models import StudentSkill
@@ -43,6 +44,29 @@ async def _count(model, *where):
 
 def _candidate_email(slug):
     return f"{slug}@{seed.CANDIDATES_DOMAIN}"
+
+
+async def test_candidates_seed_writes_demo_work_experience_once():
+    await _run(seed.seed_candidates)
+    result = await _run(seed.seed_candidates)  # a rerun replaces, never duplicates
+    expected = {p.slug: p.experience for p in seed.PORTFOLIOS if p.experience}
+    assert len(expected) == 3 and sum(map(len, expected.values())) == 4
+    async with SessionMaker() as db:
+        rows = (await db.execute(
+            select(StudentExperience, StudentProfile.id).join(StudentProfile, StudentProfile.id == StudentExperience.profile_id)
+            .order_by(*experience_order()))).all()
+    by_profile = {}
+    for entry, profile_id in rows:
+        by_profile.setdefault(profile_id, []).append(entry)
+    assert len(rows) == 4
+    for slug, entries in expected.items():
+        stored = by_profile[result.students[_candidate_email(slug)]]
+        assert {(e.role, e.organisation, e.kind, e.start_month, e.end_month) for e in stored} == {
+            (e.role, e.organisation, e.kind, e.start, e.end) for e in entries}
+    # the volunteer entry has no description; the current part-time job comes first
+    interviewer = by_profile[result.students[_candidate_email("fit-25")]]
+    assert interviewer[0].end_month is None and interviewer[1].description is None
+    assert "\n" in by_profile[result.students[_candidate_email("aruzhan-imer")]][0].description
 
 
 async def test_candidates_seed_counts_and_is_idempotent(make_user):

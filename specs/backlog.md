@@ -33,6 +33,7 @@ acceptance criteria). The QA sheets are the acceptance tests for each story. Las
 
 Not in the sheet, added by the owner on 2026-11-29: a Work experience section in the student profile, and an AI writing
 coach that rates project, About and experience texts, asks the student questions and suggests a stronger text (009).
+Done: the Work experience section shipped in 015-work-experience (0.15.0). The "AI Writing Coach" is 008 Profile Analysis plus this feature.
 
 Added by the owner on 2026-12-07: applications as their own feature after 011 (and 012): Apply on an opportunity (CV +
 optional note), My applications for the student, the applicants pipeline for the employer (New → Shortlisted →
@@ -61,3 +62,11 @@ profiles, 004 student opportunities with the research type, 005 landing and role
 ## Tech debt
 
 - **Test suite cleanup** (after 012): ✅ audited all 13 frontend/e2e specs; removed 8 tests and merged 9 groups; mobile runs only `@mobile` tests. Desktop: 956 → 939 tests; mobile: 956 → 58.
+
+## AI residue (found by the AI checks, not fixed in 0.15.0)
+
+- Match and career sentences can repeat an employer name the student wrote in About or in a project.
+- Matching quote-copy failures: about 3 of 64 bridges are hidden by grounding.
+- Weak neighbouring match links.
+- Career recommendations sometimes have an empty second sentence.
+- Profile Analysis questions and actions sometimes presuppose findings (about 1 run in 2).

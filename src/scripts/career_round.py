@@ -12,7 +12,7 @@ import os
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -23,7 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
-from src.scripts.career_profiles import GATE, OPPORTUNITIES, TUNE, Profile
+from src.scripts.career_profiles import EXPERIENCE, GATE, OPPORTUNITIES, TUNE, Profile
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -86,11 +86,16 @@ async def _isolated_database(schema: str):
             await async_engine.dispose()
 
 
+def _month(value: str) -> date:
+    year, month = value.split('-')
+    return date(int(year), int(month), 1)
+
+
 async def _seed(db: 'AsyncSession', profiles: tuple[Profile, ...], *, timing: bool) -> list[Seeded]:
     from src.auth.sessions import create_session
     from src.career.answers import save
-    from src.catalog.enums import CompanySize, Degree, Industry, VacancyType, WorkFormat
-    from src.profiles.models import CompanyProfile, StudentProfile, StudentProject
+    from src.catalog.enums import CompanySize, Degree, ExperienceKind, Industry, VacancyType, WorkFormat
+    from src.profiles.models import CompanyProfile, StudentExperience, StudentProfile, StudentProject
     from src.skills.normalize import skill_key
     from src.student_skills.models import StudentSkill
     from src.users.models import User, UserRole
@@ -128,6 +133,10 @@ async def _seed(db: 'AsyncSession', profiles: tuple[Profile, ...], *, timing: bo
                    for i, (title, description) in enumerate(case.projects))
         db.add_all(StudentSkill(profile_id=profile.id, position=i, name=name, key=skill_key(name))
                    for i, name in enumerate(case.skills))
+        db.add_all(StudentExperience(
+            profile_id=profile.id, position=i, role=role, organisation=organisation, kind=ExperienceKind(kind),
+            start_month=_month(start), end_month=_month(end) if end else None, description=description,
+        ) for i, (role, organisation, kind, start, end, description) in enumerate(case.experiences))
         await save(db, profile.id, case.picks, case.not_sure, expected_revision=None, clock=lambda: now)
         cookie = (await create_session(db, user, 'career-round'))[1] if timing else None
         seeded.append(Seeded(user.id, profile.id, cookie))
@@ -254,6 +263,13 @@ def _write(path: Path, value) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
+def _accepted_evidence(actual: list, item) -> list:
+    """The expected pairs, or the observed ones when they only add allowed extras to the required pairs."""
+    required = set(item.evidence)
+    observed = {tuple(pair) for pair in actual}
+    return actual if required <= observed <= required | set(item.extra_evidence) else sorted(required)
+
+
 def _compare(case: Profile, shown: dict) -> tuple[list[dict], list[str]]:
     observed = [dict(id=item['id'], evidence=sorted({(e['kind'], e['source']) for e in item['evidence']}),
                      worth_exploring=item['worth_exploring'], openings_state=item['openings']['state'],
@@ -271,7 +287,7 @@ def _compare(case: Profile, shown: dict) -> tuple[list[dict], list[str]]:
         if (row := by_id.get(item.id)) is None:
             continue
         for key, actual, expected in (
-            ('evidence', row['evidence'], sorted(set(item.evidence))),
+            ('evidence', row['evidence'], _accepted_evidence(row['evidence'], item)),
             ('worth_exploring', row['worth_exploring'], item.worth_exploring),
             ('openings_state', row['openings_state'], item.openings_state),
             ('opening_titles', row['opening_titles'], list(item.opening_titles)),
@@ -369,7 +385,8 @@ async def _run(args, profiles: tuple[Profile, ...], schema: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, required=True, help='fresh scratchpad directory')
-    parser.add_argument('--profiles', choices=('gate', 'tune', 'all'), help='profile set (default: gate without --cases)')
+    parser.add_argument('--profiles', choices=('gate', 'tune', 'all', 'experience'),
+                        help='profile set (default: gate without --cases); experience = the 015 T022 work-experience fixtures')
     parser.add_argument('--cases', metavar='ID,ID', help='run only these case slugs, in the given order')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--dry-run', action='store_true', help='write masked requests without making any HTTP calls')
@@ -378,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.timing and (args.cases is not None or args.profiles not in (None, 'gate')):
         parser.error('--timing requires the complete gate set')
     profile_set = args.profiles or ('all' if args.cases is not None else 'gate')
-    profiles = {'gate': GATE, 'tune': TUNE, 'all': GATE + TUNE}[profile_set]
+    profiles = {'gate': GATE, 'tune': TUNE, 'all': GATE + TUNE, 'experience': EXPERIENCE}[profile_set]
     if args.cases is not None:
         slugs = [slug.strip() for slug in args.cases.split(',')]
         if not all(slugs) or len(slugs) != len(set(slugs)):

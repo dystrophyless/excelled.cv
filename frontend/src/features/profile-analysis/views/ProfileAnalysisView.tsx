@@ -38,6 +38,8 @@ export type ProfileAnalysisViewProps = {
    * "req-project" (checklist row), "note-{field}" (one blank field note) or "notes" (the shared action of 2+ blank notes).
    */
   onEditProjects: (source: string) => void;
+  /** 015: Edit profile at Work experience, returning to the analysis; the readiness row offers it beside "Add a project" (same `source` rule) */
+  onEditExperience?: (source: string) => void;
   onHide: (step: ShownStep) => void;
   /** Opens the AI questions of a step ("Answer AI questions"); the step offers it only when it has questions */
   onRefine?: (step: ShownStep) => void;
@@ -165,10 +167,12 @@ function ReadyBody({ p, data: d, compact }: { p: ProfileAnalysisViewProps; data:
           <IncompletePanel
             count={d.skillsCount}
             projectsCount={d.projectsCount}
+            experiencesCount={d.experiencesCount}
             hasSaved={d.hasSaved}
             compact={compact}
             onAddSkills={() => p.onGoTo(p.routes.skills)}
             onAddProject={() => p.onEditProjects("req-project")}
+            onAddExperience={p.onEditExperience && (() => p.onEditExperience!("req-project"))}
           />
         </Tray>
       </>

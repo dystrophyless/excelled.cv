@@ -1,4 +1,5 @@
 import { degreeShort, ordinal, type Option, type StudentProfile } from "@/features/profiles/model";
+import type { StudentExperience } from "@/features/profiles/experience";
 
 /*
  * 011 — recommended candidates (employer side). Shapes follow contracts/candidates-api.md, in the SPA's camelCase.
@@ -68,6 +69,8 @@ export type CandidateProfile = {
   lookingForFields: string[];
   positionTypes: string[];
   projects: { title: string; description: string | null; url: string | null }[];
+  /** 015: canonical order, present first; empty = the section is not drawn */
+  experiences: StudentExperience[];
   languages: { language: string; level: string }[];
   /** saved skills, in the student's order */
   skills: string[];
@@ -104,7 +107,7 @@ export function asStudentProfile(c: CandidateProfile): StudentProfile {
   return {
     fullName: c.fullName, university: c.university, degree: c.degree, major: c.major, studyYear: c.studyYear, graduated: c.graduated,
     gpa: c.gpa, lookingForFields: c.lookingForFields, positionTypes: c.positionTypes, city: c.city, about: c.about,
-    contacts: c.contacts, projects: c.projects, languages: c.languages, version: 0, updatedAt: "",
+    contacts: c.contacts, projects: c.projects, experiences: c.experiences, languages: c.languages, version: 0, updatedAt: "",
   };
 }
 

@@ -93,6 +93,7 @@ export const STUDENT: StudentProfile = {
     { language: "Russian", level: "fluent" },
     { language: "English", level: "intermediate" },
   ],
+  experiences: [],
   version: 2,
   updatedAt: "2026-11-20T08:15:00Z",
 };

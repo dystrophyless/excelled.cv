@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import text
 
 from src.career.catalogue import CATALOGUE
-from src.career.inputs import answers_fp, answers_payload, build_context, build_records, profile_fp, read_inputs
+from src.career.inputs import CareerInputs, answers_fp, answers_payload, build_context, build_records, profile_fp, read_inputs
 from src.catalog.enums import City, Degree, LanguageLevel, VacancyField, VacancyType
 from src.cv.models import CvFormat, StudentCv
 from src.profile_analysis.inputs import compact_json
@@ -136,3 +136,55 @@ async def test_all_free_text_in_provider_payload_masks_phone_variants(db, snapsh
     wire = json.dumps(claim.payload()["student"])
     assert wire.count("[phone]") == 7, wire
     assert "707" not in wire and "123.456" not in wire
+
+
+# 015: a profile without work experience keeps its 0.14.1 fingerprint, so no saved career result goes stale on release.
+# Pinned from the code of commit 514a265 (git archive of src; profile_fp on exactly these inputs, catalogue version 7).
+PINNED_0141_PROFILE_FP = "90ff9af9fc869bbfab449e068b0a7131c87cddeb0e0115cebd3ca6e9a71c3145"
+
+
+def _fixed_inputs(**changes):
+    return CareerInputs(
+        "Invented Academy", Degree.bachelor, "Interaction Design", 3, False, (VacancyField.backend,),
+        (VacancyType.internship,), ("Figma", "React"),
+        (("Campus dashboard", "I designed the screens in Figma."), ("Notes", None)),
+        (("English", LanguageLevel.fluent),), "My work is mostly visual design.",
+    ) if not changes else replace(_fixed_inputs(), **changes)
+
+
+def test_profile_without_experience_keeps_its_0141_profile_fingerprint():
+    assert profile_fp(_fixed_inputs(), 7) == PINNED_0141_PROFILE_FP
+    assert profile_fp(_fixed_inputs(experiences=()), 7) == PINNED_0141_PROFILE_FP
+
+
+async def test_experience_records_are_masked_ordered_and_change_the_fingerprint(db, snapshot):
+    from datetime import date
+
+    from src.catalog.enums import ExperienceKind
+    from src.profiles.models import StudentExperience
+
+    profile_id, _ = snapshot
+    before = await read_inputs(db, profile_id)
+    db.add_all([
+        StudentExperience(profile_id=profile_id, position=0, role=f"Intern for {FULL_NAME}", kind=ExperienceKind.internship,
+                          organisation=f"Studio {EMAIL}", start_month=date(2024, 6, 1), end_month=date(2024, 8, 1),
+                          description=f"Called {PHONE}; asked {FULL_NAME}."),
+        StudentExperience(profile_id=profile_id, position=1, role="Library helper", kind=ExperienceKind.volunteering,
+                          organisation="Riverside Library", start_month=date(2025, 1, 1), end_month=None,
+                          description=None),
+    ])
+    await db.commit()
+    inputs = await read_inputs(db, profile_id)
+    records, sources = build_records(inputs)
+    assert [r["kind"] for r in records] == ["about", "project", "experience", "experience", "studies", "skill"]
+    assert records[2] == {
+        "source_id": "s3", "kind": "experience", "role": "Library helper", "organisation": "Riverside Library",
+        "kind_label": "Volunteering", "period": "Jan 2025 – present", "description": None}
+    assert records[3] == {
+        "source_id": "s4", "kind": "experience", "role": "Intern for [redacted]", "organisation": "Studio [email]",
+        "kind_label": "Internship", "period": "Jun 2024 – Aug 2024", "description": "Called [phone]; asked [redacted]."}
+    assert sources["s3"].label == "Library helper, Riverside Library"
+    assert sources["s4"].label == "Intern for [redacted], Studio [email]" and sources["s4"].source == "experience"
+    wire = json.dumps(records)
+    assert not any(private in wire for private in (PHONE, FULL_NAME, EMAIL))
+    assert profile_fp(inputs, CATALOGUE.version) != profile_fp(before, CATALOGUE.version)

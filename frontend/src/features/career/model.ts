@@ -21,7 +21,7 @@ export const NOT_SURE = "not-sure";
 
 /** ✓ done: the profile says the student did it · ○ related: knowledge or interest the profile shows · ♡ picked: the student said they would enjoy it */
 export type EvidenceKind = "picked" | "done" | "related";
-export type EvidenceSource = "answers" | "project" | "studies" | "skill" | "about";
+export type EvidenceSource = "answers" | "project" | "experience" | "studies" | "skill" | "about";
 export type Evidence = { kind: EvidenceKind; source: EvidenceSource; label: string; quote: string };
 
 export type OpeningItem = {

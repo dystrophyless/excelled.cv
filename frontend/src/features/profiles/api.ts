@@ -2,7 +2,8 @@ import { api } from "@/lib/api";
 import type { FieldGroup } from "@/lib/field-groups";
 import { currenciesOrKnown, type CurrencyOption } from "@/lib/money";
 import type { CompanyProfile, CompanyValues, Option, ProfileCatalog, StudentProfile, StudentValues } from "./model";
-import { toStudentIn } from "./model";
+import type { StudentExperience } from "./experience";
+import { toExperiencesIn, toStudentIn } from "./model";
 
 /* Typed calls for specs/003-profiles/contracts/profiles-api.md + pure API <-> view-model mapping. */
 
@@ -13,6 +14,17 @@ export type ApiContacts = {
   linkedin_url: string | null;
   github_url: string | null;
   website_url: string | null;
+};
+
+export type ApiExperience = {
+  role: string;
+  organisation: string;
+  kind: StudentExperience["kind"];
+  /** "YYYY-MM" */
+  start: string;
+  /** "YYYY-MM"; null = present */
+  end: string | null;
+  description: string | null;
 };
 
 export type ApiStudentProfile = {
@@ -30,6 +42,8 @@ export type ApiStudentProfile = {
   contacts: ApiContacts;
   projects: { title: string; description: string | null; url: string | null }[];
   languages: { language: string; level: string }[];
+  /** 015: absent in an answer from an older server (research R3) */
+  experiences?: ApiExperience[];
   version: number;
   created_at: string;
   updated_at: string;
@@ -108,6 +122,8 @@ export const toStudentProfile = (p: ApiStudentProfile): StudentProfile => ({
   },
   projects: p.projects.map((x) => ({ title: x.title, description: x.description, url: x.url })),
   languages: p.languages.map((x) => ({ language: x.language, level: x.level })),
+  experiences: (p.experiences ?? []).map((x) => ({ role: x.role, organisation: x.organisation, kind: x.kind, start: x.start, end: x.end, description: x.description })),
+  experiencesLoaded: p.experiences !== undefined,
   version: p.version,
   updatedAt: p.updated_at,
   visibleToEmployers: p.visible_to_employers ?? true,
@@ -171,8 +187,15 @@ export const setVisibility = (visible: boolean): Promise<ApiVisibility> =>
 /** "OK" in the notice: marks it seen, changes nothing else. */
 export const markVisibilityNoticeSeen = (): Promise<ApiVisibility> => api<ApiVisibility>(`${STUDENT}/visibility/notice`, { method: "POST" });
 
-export const updateStudent = async (values: StudentValues, version: number): Promise<StudentProfile> =>
-  toStudentProfile(await api<ApiStudentProfile>(STUDENT, { method: "PUT", json: { ...toStudentIn(values), version } }));
+/**
+ * PUT. `experiencesLoaded` = the profile the form is based on carried the `experiences` key (GET or the 409 reload); only then
+ * the key is sent. Without it the server keeps the stored entries (research R3).
+ */
+export const updateStudent = async (values: StudentValues, version: number, experiencesLoaded = false): Promise<StudentProfile> =>
+  toStudentProfile(await api<ApiStudentProfile>(STUDENT, {
+    method: "PUT",
+    json: { ...toStudentIn(values), ...(experiencesLoaded ? { experiences: toExperiencesIn(values) } : {}), version },
+  }));
 
 export const getCompany = async (): Promise<CompanyProfile> => toCompanyProfile(await api<ApiCompanyProfile>(COMPANY));
 

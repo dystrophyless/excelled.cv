@@ -45,7 +45,7 @@ async def test_no_project_refuses_runs_without_inserting(make_analyst, runner, d
     assert state['analysis'] is None and state['has_saved'] is False
     assert state['run']['remaining'] == 5
     detail = error(await analyst.start(), 409, 'profile_incomplete', state=True)
-    assert detail['message'] == 'Save at least five skills and one project before analyzing your profile.'
+    assert detail['message'] == 'Save at least five skills and one project or work experience before analyzing your profile.'
     assert detail['state'] == state
     assert await db.scalar(select(func.count()).select_from(ProfileAnalysisRun)) == 0
     assert await db.scalar(select(func.count()).select_from(ProfileAnalysis)) == 0

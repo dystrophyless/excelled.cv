@@ -15,7 +15,7 @@ from src.profile_analysis.models import (
     ProfileRefinementCall,
 )
 from src.profile_analysis.models import ProfileAnalysisOutcome as Outcome
-from src.profiles.models import StudentProfile, StudentProject
+from src.profiles.models import StudentExperience, StudentProfile, StudentProject
 from src.student_skills.models import StudentSkill
 
 MIN_SKILLS = 5
@@ -30,16 +30,20 @@ async def lock_profile(db: AsyncSession, profile_id: int) -> bool:
     return await db.scalar(select(StudentProfile.id).where(StudentProfile.id == profile_id).with_for_update()) is not None
 
 
-def meets_requirements(skills_count: int, projects_count: int) -> bool:
-    return skills_count >= MIN_SKILLS and projects_count >= MIN_PROJECTS
+def meets_requirements(skills_count: int, evidence_count: int) -> bool:
+    """`evidence_count` = projects + work experience entries (015 FR-009): both are equal evidence."""
+    return skills_count >= MIN_SKILLS and evidence_count >= MIN_PROJECTS
 
 
 async def is_complete(db: AsyncSession, profile_id: int) -> bool:
     """Check saved children of an existing, locked profile."""
     skills = select(func.count()).select_from(StudentSkill).where(StudentSkill.profile_id == profile_id)
     projects = select(func.count()).select_from(StudentProject).where(StudentProject.profile_id == profile_id)
-    skills_count, projects_count = (await db.execute(select(skills.scalar_subquery(), projects.scalar_subquery()))).one()
-    return meets_requirements(skills_count, projects_count)
+    experiences = select(func.count()).select_from(StudentExperience).where(StudentExperience.profile_id == profile_id)
+    skills_count, projects_count, experiences_count = (await db.execute(
+        select(skills.scalar_subquery(), projects.scalar_subquery(), experiences.scalar_subquery())
+    )).one()
+    return meets_requirements(skills_count, projects_count + experiences_count)
 
 
 async def allowance(db: AsyncSession, profile_id: int, now: datetime) -> tuple[int, datetime | None]:
@@ -73,7 +77,8 @@ async def read_state(profile_id: int, *, account_id: int, available: bool, clock
             return None
         skills_count = len(inputs.raw_skills)
         projects_count = len(inputs.payload['projects'])
-        complete = meets_requirements(skills_count, projects_count)
+        experiences_count = len(inputs.payload.get('experience', []))
+        complete = meets_requirements(skills_count, projects_count + experiences_count)
         saved = await db.get(ProfileAnalysis, profile_id)
         analysis = None if saved is None or not complete else dict(
             made_at=saved.made_at.astimezone(UTC), out_of_date=saved.fingerprint != inputs.fingerprint,
@@ -98,7 +103,7 @@ async def read_state(profile_id: int, *, account_id: int, available: bool, clock
         refinements, refinement_reset = await refinement_allowance(db, profile_id, now)
         return dict(
             account_id=account_id, complete=complete, skills_count=skills_count, projects_count=projects_count,
-            has_saved=saved is not None,
+            experiences_count=experiences_count, has_saved=saved is not None,
             fields=[field for field in ACCEPTED_FIELDS if FIELD_LABELS[field] in inputs.payload['fields']], analysis=analysis,
             run=dict(available=available, running=running, last=last, remaining=remaining, resets_at=resets_at),
             refinements=dict(remaining=refinements, resets_at=refinement_reset),

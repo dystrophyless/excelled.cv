@@ -5,6 +5,34 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-12
+
+### Upgrade order
+1. Back up the database.
+2. Run `uv run python -m src.scripts.create_tables` with the new image before it takes traffic (`deploy/pull-release.sh` does this, runs the smoke check, and rolls back to the previous image by itself if the smoke check fails). It adds the enum `experience_kind`, the table `student_experiences`, and relaxes `ck_profile_analyses_strengths_length` to `<= 5`. There is no backfill and no column changes.
+3. Switch traffic to the new API and SPA. No new secret is needed.
+
+### Rollback
+Rollback to 0.14.1, after the database backup, with 0.14.1 running:
+
+1. Count the analyses 0.14.1 cannot read (every such student gets a 500 on the analysis state until step 2):
+   `SELECT count(*) FROM profile_analyses WHERE improvements @> '[{"section":"experience"}]';`
+2. Delete them: `DELETE FROM profile_analyses WHERE improvements @> '[{"section":"experience"}]';`
+3. Repeat step 1: expect 0. The rows of `profile_analysis_runs`, `profile_refinement_calls`, `career_results`, `match_reasons` and `student_experiences` are not changed.
+4. `GET /api/student/profile-analysis` for an affected student now returns 200 with `has_saved: false` and `analysis: null`, and the daily quotas are unchanged; the student runs a new analysis.
+
+Career results lose their experience evidence and show as out of date; stored match reasons still show. The relaxed strengths check stays, and 0.14.1 handles an analysis with no strengths. The table `student_experiences` stays unused. To upgrade again, start 0.15.0 and run `create_tables`; it changes nothing, and the experience entries come back.
+
+### Added
+- Students can add work experience in their profile: role, organisation, kind (job, internship, part-time, volunteering, freelance), start and end month or "current", and a description. Entries are ordered by dates automatically, current first. The section is optional: nothing in the product asks for it or penalises its absence. It is shown on My profile and, to employers, on candidate and active-applicant details.
+- Profile Analysis reads work experience: readiness is five skills and one project or work experience, cards can improve an experience description, and guided steps open Edit profile at Work experience.
+- Career recommendations and match reasons cite experience as evidence of the same standing as projects. Organisation and other private values are masked before any AI call.
+
+### Changed
+- The Profile Analysis prompt is rewritten from a rule list into a few principles, about half the length. An analysis with no strengths is now valid (empty improvements still fails). A card whose ready-made text is dropped as invalid is dropped whole.
+- Career recommendations count as "done" only descriptions of what the student did; a project title or role is "related" at most. Matching wording names the opening's title rule precisely.
+- Saving a profile without the `experiences` key keeps the stored entries; a list (including an empty one) replaces them.
+
 ## [0.14.1] - 2026-12-10
 
 ### Fixed
@@ -337,7 +365,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.0...v0.13.1

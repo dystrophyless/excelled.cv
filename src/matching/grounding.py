@@ -25,12 +25,13 @@ class GroundingOutcome:
 
 
 _FREE_TEXT = {
-    "about": {"about"}, "project": {"title", "description"}, "education": {"university", "major"},
+    "about": {"about"}, "project": {"title", "description"}, "experience": {"role", "description"},
+    "education": {"university", "major"},
     "description": {"description"},
 }
 
 _STRUCTURED = {"education": {"degree", "study_year", "graduated"}}
-_STUDENT_KINDS = {"about", "project", "education"}
+_STUDENT_KINDS = {"about", "project", "experience", "education"}
 # What the masking puts in place of private text (src/profile_analysis/inputs.py). A reason cannot repeat it.
 _MASK_TOKENS = ("[link]", "[phone]", "[email]", "[redacted]")
 _MIN_QUOTE_WORDS, _MIN_QUOTE_CHARS = 3, 12

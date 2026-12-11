@@ -238,6 +238,17 @@ test.describe("S2 Result", () => {
     await expectNoA11yViolations(page);
   });
 
+  test("an experience evidence row shows its label like a project done row", async ({ page }) => {
+    const withExperience = { ...FRONTEND, evidence: [{ source: "experience" as const, label: "Frontend intern, Northwind Labs", quote: "Built the booking form in React", kind: "done" as const }] };
+    await open(page, withResult([withExperience]));
+    const row = trays(page).first().getByTestId("evidence-item");
+    await expect(row).toHaveCount(1);
+    await expect(row).toHaveAttribute("data-source", "experience");
+    await expect(row).toHaveAttribute("data-kind", "done");
+    await expect(row).toContainText("Frontend intern, Northwind Labs");
+    await expect(row).toContainText("“Built the booking form in React”");
+  });
+
   for (const [n, list] of [[1, [UIUX]], [2, [UIUX, FRONTEND]]] as const) {
     test(`${n} direction${n > 1 ? "s" : ""}: ${n} tray${n > 1 ? "s" : ""}, never padded`, async ({ page }) => {
       await open(page, withResult([...list]));

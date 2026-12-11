@@ -14,6 +14,8 @@ export type Rec = {
   id: number; version: number; stage: StageName; full_name: string; applied_at: string; stage_changed_at: string; withdrawn_at: string | null;
   match: null | { status: "scored"; percent: number; field_match: boolean; required: { have: string[]; lack: string[] } | null; nice: { have: string[]; lack: string[] } | null; reason: null };
   note: string | null; interview: { at: string; location: string; note: string | null } | null;
+  /** 015: work experience in canonical order; none by default */
+  experiences?: { role: string; organisation: string; kind: string; start: string; end: string | null; description: string | null }[];
 };
 
 const MATCH = { status: "scored" as const, percent: 83, field_match: true, required: { have: ["Python", "SQL"], lack: ["Airflow"] }, nice: { have: ["Excel"], lack: [] }, reason: null };
@@ -35,7 +37,7 @@ const detailOf = (r: Rec) =>
         study_year: 3, graduated: false, city: "almaty", applied_at: r.applied_at, stage_changed_at: r.stage_changed_at, match: r.match,
         profile_id: 300 + r.id, vacancy: { id: VACANCY_ID, title: "Junior Data Analyst" }, gpa: "3.62", about: "I like tidy data.",
         looking_for_fields: ["data_analytics"], position_types: ["internship"],
-        projects: [{ title: "Bike-share dashboard", description: "Weekly demand.", url: null }], languages: [{ language: "English", level: "fluent" }],
+        projects: [{ title: "Bike-share dashboard", description: "Weekly demand.", url: null }], experiences: r.experiences ?? [], languages: [{ language: "English", level: "fluent" }],
         skills: [{ name: "Python" }, { name: "SQL" }], email: `student${r.id}@example.test`,
         contacts: { phone: null, whatsapp: null, telegram: "student_example", linkedin_url: null, github_url: null, website_url: null },
         note: r.note, interview: r.interview, cv: { file_name: `Student_${r.id}_CV.pdf`, size_bytes: 182344, copied_at: r.applied_at },

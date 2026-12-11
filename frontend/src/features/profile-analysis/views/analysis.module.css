@@ -318,8 +318,11 @@
   color: var(--color-text);
 }
 
-.reqButton {
-  justify-self: end;
+.reqActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-8);
 }
 
 /* Phone: the button sits under its row, full width */
@@ -329,9 +332,10 @@
     align-items: start;
   }
 
-  .reqButton {
+  .reqActions {
+    display: grid;
+    justify-content: stretch;
     grid-column: 1 / -1;
-    justify-self: stretch;
   }
 }
 

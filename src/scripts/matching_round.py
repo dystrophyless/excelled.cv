@@ -25,9 +25,11 @@ from src.matching.facts import AiOpportunity, build_ai_payload
 from src.matching.grounding import judge_reasons, summarize_grounding
 from src.matching.openrouter import CompletionAssets, OpenRouterClient, OpenRouterError
 from src.matching.score import MAX_MATCHES
-from src.scripts.matching_seed import LIVE_STUDENTS, OPPS, Student, shown_matches
+from src.scripts.matching_seed import EXPERIENCE_STUDENTS, LIVE_STUDENTS, OPPS, Student, shown_matches
 
-_STUDENTS = {student.slug.rsplit("-", 1)[1]: student for student in LIVE_STUDENTS}
+_LIVE = {student.slug.rsplit("-", 1)[1]: student for student in LIVE_STUDENTS}
+_EXPERIENCE = {student.slug.rsplit("-", 1)[1]: student for student in EXPERIENCE_STUDENTS}  # 015 T022, ids 11-16
+_STUDENTS = _LIVE | _EXPERIENCE
 
 
 class _RoundSettings(BaseSettings):
@@ -48,9 +50,9 @@ def _round_input(student: Student) -> tuple[dict, list[dict]]:
                       "grounding": "not_run", "reason": None, "evidence": None})
     profile = SimpleNamespace(
         full_name=student.name, degree=student.degree, university=student.university, major=student.major,
-        study_year=student.year, graduated=student.year is None, about=student.about,
+        study_year=student.year, graduated=student.year is None, about=student.about or None,
     )
-    payload = build_ai_payload(profile, list(student.projects), opportunities)
+    payload = build_ai_payload(profile, list(student.projects), opportunities, experiences=list(student.experiences))
     return payload, pairs
 
 
@@ -121,7 +123,7 @@ async def run_round(
     assets = CompletionAssets.load()
     client = None if dry_run else OpenRouterClient(api_key=api_key, transport=transport, keep_raw=True, assets=assets)
     students, calls = [], 0
-    for student_id in (_STUDENTS if student_ids is None else dict.fromkeys(student_ids)):
+    for student_id in (_LIVE if student_ids is None else dict.fromkeys(student_ids)):
         payload, pairs = _round_input(_STUDENTS[student_id])
         folder = out / student_id
         folder.mkdir(parents=True, exist_ok=True)
@@ -166,7 +168,7 @@ async def run_round(
 def _student_ids(value: str) -> tuple[str, ...]:
     ids = tuple(dict.fromkeys(part.strip() for part in value.split(",")))
     if any(student_id not in _STUDENTS for student_id in ids):
-        raise argparse.ArgumentTypeError("--students expects comma-separated live-set IDs (01 through 10)")
+        raise argparse.ArgumentTypeError("--students expects comma-separated IDs: 01 through 10 (live set), 11 through 16 (experience set)")
     return ids
 
 
@@ -174,8 +176,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a matching prompt round on invented seed data.")
     parser.add_argument("--out", type=Path, required=True, help="directory for requests, responses and summary")
     parser.add_argument("--students", type=_student_ids, help="comma-separated live student IDs, e.g. 01,03")
+    parser.add_argument("--experience", action="store_true",
+                        help="run the 015 T022 work-experience set (students 11-16) instead of the live set")
     parser.add_argument("--dry-run", action="store_true", help="write requests without calling OpenRouter")
     args = parser.parse_args(argv)
+    if args.experience:
+        if args.students is not None:
+            parser.error("--experience cannot be combined with --students")
+        args.students = tuple(_EXPERIENCE)
     settings = _RoundSettings()
     kwargs = {"loop_factory": lambda: asyncio.SelectorEventLoop(selectors.SelectSelector())} if sys.platform == "win32" else {}
     try:

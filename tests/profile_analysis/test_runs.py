@@ -39,13 +39,23 @@ async def test_assessment_at_schema_limit_serializes_through_api(analyst, runner
     assert state['analysis']['notes'][0]['assessment'] == assessment
 
 
-@pytest.mark.parametrize('optional_part', [
+@pytest.mark.parametrize('copy', [
     {'suggested_rewrite': 'x' * 301},
     {'suggested_template': {'parts': [{'text': 'x' * 301},
                                      {'hint': 'users', 'example': 'classmates', 'from_profile': False}]}},
+])
+async def test_overlong_ready_copy_discards_its_card_and_fails_when_it_was_the_only_one(analyst, runner, copy):
+    core = {key: value for key, value in PROFILE_STEP.items()
+            if key not in {'refinement_questions', 'suggested_template'}}
+    runner.handler = lambda _: reply(ARGUMENTS | {'recommendations': [core | copy]})
+    _, state = await run_once(analyst, runner)
+    assert state['run']['last']['outcome'] == 'failed'
+
+
+@pytest.mark.parametrize('optional_part', [
     {'refinement_questions': [{'question': 'x' * 200 + '?', 'dimension': 'context'}]},
 ])
-async def test_overlong_optional_copy_does_not_discard_only_recommendation(analyst, runner, optional_part):
+async def test_overlong_optional_question_does_not_discard_only_recommendation(analyst, runner, optional_part):
     core = {key: value for key, value in PROFILE_STEP.items()
             if key not in {'refinement_questions', 'suggested_template'}}
     runner.handler = lambda _: reply(ARGUMENTS | {'recommendations': [core | optional_part]})
@@ -54,6 +64,26 @@ async def test_overlong_optional_copy_does_not_discard_only_recommendation(analy
     step, = state['analysis']['improvements']
     assert step['id'] == core['id'] and step['action'] == core['actionable_recommendation']
     assert step['example'] is step['template'] is step['refinement'] is None
+
+
+@pytest.mark.parametrize('strengths', [
+    [],
+    [{'title': 'Inventory API', 'observation': 'x' * 201, 'evidence': ARGUMENTS['strengths'][0]['evidence']}],
+])
+async def test_analysis_without_strengths_is_saved_and_served(analyst, runner, db, strengths):
+    runner.handler = lambda _: reply(ARGUMENTS | {'strengths': strengths})
+    _, state = await run_once(analyst, runner)
+    assert state['run']['last']['outcome'] == 'done'
+    saved = await db.get(ProfileAnalysis, analyst.profile_id)
+    assert saved.strengths == [] and len(saved.improvements) == 1
+    assert state['analysis']['strengths'] == []
+    assert (await analyst.get())['analysis']['strengths'] == []
+
+
+async def test_analysis_without_steps_still_fails(analyst, runner):
+    runner.handler = lambda _: reply(ARGUMENTS | {'recommendations': []})
+    _, state = await run_once(analyst, runner)
+    assert state['run']['last']['outcome'] == 'failed' and state['analysis'] is None
 
 
 @pytest.mark.parametrize(('status', 'outcome'), [

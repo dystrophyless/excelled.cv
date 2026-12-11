@@ -6,9 +6,12 @@ import {
   Alert, Button, Checkbox, ChoiceGroup, Combobox, Modal, type ComboboxOption, SelectField, Skeleton, TextareaField, TextField,
   Tooltip,
 } from "@/components/ui";
+import {
+  EXPERIENCE_KINDS, EXPERIENCE_LIMITS, MAX_EXPERIENCES, MONTH_OPTIONS, currentMonth, yearOptions, type ExperienceValues,
+} from "../experience";
 import { MAJORS, UNIVERSITIES, findUniversity } from "../universities";
 import {
-  GRADUATED, LANGUAGES, LIMITS, MAX_FIELDS, MAX_ROWS, emptyLanguage, emptyProject, studyYearOptions,
+  GRADUATED, LANGUAGES, LIMITS, MAX_FIELDS, MAX_ROWS, emptyExperience, emptyLanguage, emptyProject, studyYearOptions,
   type CompanyErrors, type CompanyValues, type LanguageValues, type Option, type ProfileCatalog, type ProfileFormAlert,
   type ProjectValues, type StudentErrors, type StudentValues,
 } from "../model";
@@ -312,6 +315,159 @@ export function ProjectRows({ values, errors, onChange }: StudentFieldsProps) {
         </div>
       )}
       <AddRow label="Add project" count={rows.length} onClick={() => onChange({ projects: [...rows, emptyProject()] })} testId="add-project" />
+    </Stack>
+  );
+}
+
+/**
+ * 015: a month and a year as two SelectFields (no new kit component; a calendar is wrong for "Jun 2026"). One group: legend,
+ * one error line for both (the second select keeps the error edge, its own message is hidden), nothing later than this month.
+ */
+function MonthField({ legend, value, onChange, error, disabled, placeholder, testId }: {
+  legend: string;
+  value: { month: string; year: string };
+  onChange: (next: { month: string; year: string }) => void;
+  error?: string;
+  disabled?: boolean;
+  /** shown in the month select while disabled ("Present") */
+  placeholder?: string;
+  testId: string;
+}) {
+  const now = currentMonth();
+  const thisYear = now.slice(0, 4);
+  // the current year offers months up to now only
+  const months = value.year === thisYear ? MONTH_OPTIONS.map((m) => ({ ...m, disabled: `${thisYear}-${m.value}` > now })) : MONTH_OPTIONS;
+  // a saved year older than the picker's list still shows (the server accepts it): it is added as the last option
+  const years = yearOptions();
+  if (value.year && !years.some((y) => y.value === value.year)) years.push({ value: value.year, label: value.year });
+  return (
+    <fieldset className={styles.monthGroup} data-testid={testId} data-invalid={error ? "" : undefined} disabled={disabled}>
+      <legend className={styles.monthLegend}>{legend}</legend>
+      <div className={styles.monthRow}>
+        <SelectField
+          label={`${legend} month`}
+          hideLabel
+          options={months}
+          value={value.month}
+          placeholder={placeholder ?? "Month"}
+          error={error}
+          disabled={disabled}
+          onChange={(month) => onChange({ ...value, month })}
+        />
+        <SelectField
+          label={`${legend} year`}
+          hideLabel
+          options={years}
+          value={value.year}
+          placeholder={disabled ? "—" : "Year"}
+          error={error}
+          disabled={disabled}
+          onChange={(year) => onChange({ ...value, year })}
+        />
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * 015 Work experience editor. Same recipe as Projects: a hairline-separated list of entries, a ghost "Remove" per entry, "Add work
+ * experience" under the list until 10 (then one line says why it is gone). Entries stay where they are while the student edits;
+ * saving sorts them by date (current first), so there is no manual ordering. A new entry focuses its first field.
+ */
+export function ExperienceRows({ values, errors, onChange }: StudentFieldsProps) {
+  const rows = values.experiences;
+  const box = useRowFocus(rows.length);
+  const set = (i: number, patch: Partial<ExperienceValues>) => onChange({ experiences: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  return (
+    <Stack ref={box} gap={16} data-testid="experience-rows">
+      {errors?.experiences && <Alert tone="error" data-testid="experience-section-error">{errors.experiences}</Alert>}
+      {rows.length === 0 && <p className={styles.rowMeta}>No work experience added.</p>}
+      {rows.length > 0 && (
+        <div className={styles.rowList}>
+          {rows.map((r, i) => {
+            const err = (part: string) => errors?.[`experiences.${i}.${part}` as keyof StudentErrors];
+            return (
+              <div key={r.id} className={styles.rowItem} data-row data-testid="experience-row">
+                <div className={styles.rowHead}>
+                  <span className={styles.rowTitle}>{r.role.trim() || `Experience ${i + 1}`}</span>
+                  <RemoveRow label={`Remove ${r.role.trim() || `experience ${i + 1}`}`} onClick={() => onChange({ experiences: rows.filter((_, j) => j !== i) })} />
+                </div>
+                <Grid min={200} gap={14}>
+                  <TextField
+                    label="Role"
+                    value={r.role}
+                    maxLength={EXPERIENCE_LIMITS.role}
+                    placeholder="e.g. QA intern"
+                    error={err("role")}
+                    onChange={(e) => set(i, { role: e.target.value })}
+                  />
+                  <TextField
+                    label="Organisation"
+                    value={r.organisation}
+                    maxLength={EXPERIENCE_LIMITS.organisation}
+                    placeholder="e.g. Brightline Soft"
+                    hint="Your own name is fine for freelance"
+                    error={err("organisation")}
+                    onChange={(e) => set(i, { organisation: e.target.value })}
+                  />
+                </Grid>
+                <SelectField
+                  label="Kind"
+                  value={r.kind}
+                  placeholder="Choose a kind"
+                  options={EXPERIENCE_KINDS}
+                  error={err("kind")}
+                  onChange={(kind) => set(i, { kind: kind as ExperienceValues["kind"] })}
+                />
+                <Grid min={260} gap={14}>
+                  <MonthField
+                    legend="Start"
+                    testId="experience-start"
+                    value={{ month: r.startMonth, year: r.startYear }}
+                    error={err("start")}
+                    onChange={(v) => set(i, { startMonth: v.month, startYear: v.year })}
+                  />
+                  <MonthField
+                    legend="End"
+                    testId="experience-end"
+                    value={r.current ? { month: "", year: "" } : { month: r.endMonth, year: r.endYear }}
+                    error={r.current ? undefined : err("end")}
+                    disabled={r.current}
+                    placeholder={r.current ? "Present" : undefined}
+                    onChange={(v) => set(i, { endMonth: v.month, endYear: v.year })}
+                  />
+                </Grid>
+                <Checkbox
+                  label="I currently work here"
+                  checked={r.current}
+                  onChange={(e) => set(i, { current: e.target.checked })}
+                  data-testid="experience-current"
+                />
+                <TextareaField
+                  label="What you did"
+                  optional
+                  rows={4}
+                  value={r.description}
+                  maxLength={EXPERIENCE_LIMITS.description}
+                  placeholder="What you worked on, with what, and what you did yourself. Lines starting with “- ” make a list."
+                  hint={charCount(r.description, EXPERIENCE_LIMITS.description)}
+                  error={err("description")}
+                  onChange={(e) => set(i, { description: e.target.value })}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {rows.length >= MAX_EXPERIENCES ? (
+        <p className={styles.rowMeta} data-testid="experience-limit">{`You've added ${MAX_EXPERIENCES}, the maximum. Remove one to add another.`}</p>
+      ) : (
+        <div>
+          <Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => onChange({ experiences: [...rows, emptyExperience()] })} data-add data-testid="add-experience">
+            Add work experience
+          </Button>
+        </div>
+      )}
     </Stack>
   );
 }

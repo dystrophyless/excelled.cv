@@ -43,8 +43,8 @@ def test_analysis_keeps_model_order_and_drops_only_overlong_copy():
     assert result['notes'] == [{'field': VacancyField.backend, 'assessment': None}]
     assert result['strengths']
     assert [(s['id'], s['priority'], s['example']) for s in result['improvements']] == [
-        ('r3', 'high', None), ('r4', 'medium', rewrite), ('r2', 'medium', None),
-    ]
+        ('r4', 'high', rewrite), ('r2', 'medium', None),
+    ]  # r3 lost its over-limit copy, so the whole card is dropped
 
 
 def test_manual_text_target_enables_questions_and_keeps_the_bounded_exact_quote():

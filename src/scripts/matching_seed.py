@@ -46,6 +46,7 @@ from src.catalog.enums import City, CompanySize, Degree, Industry, LanguageLevel
 from src.catalog.enums import VacancyField as F
 from src.catalog.enums import VacancyType as T
 from src.matching.score import MIN_PERCENT, match_rank_key, score
+from src.profiles.models import experience_period
 from src.scripts import applications_seed_data as app_data
 from src.scripts.candidates_seed_data import OTHER_POSTING, PORTFOLIOS, POSTINGS, Portfolio, Posting
 from src.skills.normalize import skill_key
@@ -89,6 +90,8 @@ class Student:
     degree: Degree = Degree.bachelor
     best: str = ""  # live set only: key of the labelled best-fit opportunity
     why: str = ""
+    # (role, organisation, period text as shown to the AI, description); the 015 experience set only, never seeded
+    experiences: tuple[tuple[str, str, str, str | None], ...] = ()
 
     @property
     def email(self) -> str:
@@ -976,6 +979,44 @@ LIVE_STUDENTS = (
             why="User interviews and prioritisation are the core of the product intern role."),
 )
 
+# 015 T022: invented work-experience students (ids 11-16 in matching_round; slug suffix = id), used by
+# `matching_round --experience`. They are not written to the database and not part of the live-set reference.
+# In 11-13 the experience description is the only description of that work; 16 is the holdout.
+EXPERIENCE_STUDENTS = (
+    Student("experience-student-11", "Xenia Sample", "Northern Plains University", "Information Systems", 3,
+            (F.qa,), (T.internship,), ("Manual Testing", "Jira", "SQL", "Git", "English"),
+            "", (), best="qa-intern", why="Manual regression testing in a QA internship.",
+            experiences=(("QA intern", "Orbitly Labs", experience_period(date(2026, 6, 1), date(2026, 8, 1)),
+                          "Ran manual regression test cases for the checkout flow and filed reproducible bug reports in Jira."),)),
+    Student("experience-student-12", "Yerlan Sample", "Eastern Ridge University", "Computer Science", 3,
+            (F.backend, F.frontend), (T.internship,), ("Python", "FastAPI", "PostgreSQL", "SQL", "Git", "React"),
+            "", (("Booking page", "I built a React page where visitors pick a time slot and see a confirmation."),),
+            best="backend-python", why="Freelance Python API work.",
+            experiences=(("Backend developer", "a local bakery", experience_period(date(2026, 3, 1), date(2026, 5, 1)),
+                          "Built a FastAPI order endpoint and a PostgreSQL table for pickup orders."),)),
+    Student("experience-student-13", "Zarina Sample", "Lakeshore Technical Institute", "Translation Studies", 3,
+            (F.other,), (T.part_time, T.internship), ("English", "Documentation", "Markdown", "Git"),
+            "", (), best="tech-writer", why="Translated and edited user manuals; writing for users.",
+            experiences=(("Translator and editor", "freelance clients", experience_period(date(2026, 1, 1), None),
+                          "Translated user manuals for small appliances into English and kept the terminology consistent across them."),)),
+    Student("experience-student-14", "Alua Sample", "Northern Plains University", "Software Engineering", 3,
+            (F.backend,), (T.internship, T.full_time), ("Java", "SQL", "Git", "Spring Boot"),
+            "", (("Coursework API", "I implemented a Java REST API for reserving lab equipment in a coursework assignment."),),
+            best="backend-java", why="Java API coursework, no work experience."),
+    Student("experience-student-15", "Bolat Sample", "Northern Plains University", "Computer Science", 2,
+            (F.mobile,), (T.internship,), ("Kotlin", "Android SDK", "Git", "English"),
+            ("I write small Android apps to try the language. I have no work experience yet and want to learn from "
+             "people who do this every day."),
+            (("Budget Buddy", "I built an Android app in Kotlin that tracks small expenses and shows a monthly summary by category."),),
+            best="android-intern", why="Kotlin Android project; the About states a lack of experience."),
+    Student("experience-student-16", "Dina Sample", "Lakeshore Technical Institute", "Business Informatics", 4,
+            (F.data_analytics,), (T.internship,), ("SQL", "Excel", "Python"),
+            "", (("Attendance dashboard", "I cleaned weekly attendance data in Excel and built a dashboard that compares attendance by workshop."),),
+            best="bi-intern", why="Holdout: one piece of work written down twice (project and experience entry).",
+            experiences=(("Reporting assistant", "a language school", experience_period(date(2026, 2, 1), None),
+                          "Cleaned weekly attendance data in Excel and built a dashboard comparing attendance by workshop."),)),
+)
+
 # 10 more students of the same shape (broad skill overlap with the live set). Nobody opens Matches for them before SC-006.
 COLD_STUDENTS = (
     Student("cold-student-01", "Kamila Cold", "Northern Plains University", "Information Systems", 3,
@@ -1280,7 +1321,7 @@ async def _candidate_student(
     application_fixture: bool = False, load_profile: bool = False,
 ) -> int:
     from src.cv.models import CvFormat, StudentCv
-    from src.profiles.models import StudentLanguage
+    from src.profiles.models import StudentExperience, StudentLanguage
 
     slug = portfolio.slug
     job = next(post for post in POSTINGS if post.field == portfolio.field)
@@ -1316,6 +1357,10 @@ async def _candidate_student(
             "visibility_changed_at": now if slug == "hidden" else None, **contacts,
         },
     )
+    for position, entry in enumerate(portfolio.experience, start=1):
+        db.add(StudentExperience(
+            profile_id=profile_id, position=position, role=entry.role, organisation=entry.organisation,
+            kind=entry.kind, start_month=entry.start, end_month=entry.end, description=entry.description))
     db.add(StudentLanguage(profile_id=profile_id, position=1, language="Kazakh",
                            level=LanguageLevel.native if order % 4 else LanguageLevel.fluent))
     if order % 3 != 0:

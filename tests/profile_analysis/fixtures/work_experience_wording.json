@@ -1,0 +1,9 @@
+[
+  {
+    "id": "guided-experience",
+    "profile_id": "qa-confidential",
+    "experience": 0,
+    "target_text": "Tested the app",
+    "answer": "I manually checked the expiration message on password-reset links in the Orbitly app (please keep the app name private); the team fixed it, not me. We didn't measure impact."
+  }
+]

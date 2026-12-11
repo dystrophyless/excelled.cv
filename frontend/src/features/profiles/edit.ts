@@ -18,9 +18,11 @@ export type EditFormOptions<P extends Versioned, V extends object, E extends obj
   toValues: (p: P) => V;
   validate: (v: V) => E;
   /** PUT; resolves with the stored profile */
-  save: (values: V, version: number) => Promise<P>;
+  save: (values: V, version: number, base: P) => Promise<P>;
   /** The server's current profile carried by a 409 `version_conflict` (`detail.profile`) */
   conflictProfile: (error: unknown) => P | undefined;
+  /** What the form is based on after a 409: the 409's profile, unless something about the original base must stay (default: as is) */
+  baseAfterConflict?: (current: P, base: P) => P;
   /** A 422 → field errors (undefined: show the save-error alert) */
   serverErrors: (error: unknown, values: V, clientErrors: E) => E | undefined;
   /** After a successful save (toast, navigation); `leave()` lets the next navigation pass the blocker */
@@ -35,6 +37,8 @@ export function useEditForm<P extends Versioned, V extends object, E extends obj
   const [alert, setAlert] = useState<ProfileFormAlert | undefined>();
   const [saving, setSaving] = useState(false);
   const latest = useRef(values);
+  // the 409's profile as the server sent it: "Load latest version" loads this one (the base may keep parts of the old copy)
+  const conflict = useRef<P | undefined>(undefined);
 
   const dirty = !sameValues(values, o.toValues(base));
 
@@ -80,7 +84,7 @@ export function useEditForm<P extends Versioned, V extends object, E extends obj
     setAlert(undefined);
     setSaving(true);
     try {
-      const saved = await o.save(v, base.version);
+      const saved = await o.save(v, base.version, base);
       const before = base;
       setBase(saved);
       latest.current = o.toValues(saved);
@@ -92,7 +96,10 @@ export function useEditForm<P extends Versioned, V extends object, E extends obj
       if (isApiError(error, "version_conflict")) {
         const current = o.conflictProfile(error);
         // keep what the user typed; a second Save goes against the newest version and replaces it
-        if (current) setBase(current);
+        if (current) {
+          conflict.current = current;
+          setBase(o.baseAfterConflict ? o.baseAfterConflict(current, base) : current);
+        }
         setAlert("conflict");
         focusHeading();
         return;
@@ -114,8 +121,8 @@ export function useEditForm<P extends Versioned, V extends object, E extends obj
     onChange,
     onSave: () => void onSave(),
     onDiscard: () => reset(base),
-    /** The base is already the 409's profile: load it into the form */
-    onLoadLatest: () => { reset(base); toast(PROFILE_TOASTS.latestLoaded); },
+    /** Load the 409's profile into the form */
+    onLoadLatest: () => { reset(conflict.current ?? base); toast(PROFILE_TOASTS.latestLoaded); },
     onLeaveCancel: () => { if (blocker.state === "blocked") blocker.reset(); },
     onLeaveConfirm: () => { if (blocker.state === "blocked") blocker.proceed(); },
   };

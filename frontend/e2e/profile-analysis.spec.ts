@@ -645,6 +645,26 @@ test.describe("the round trip", () => {
     await expect(step(page, "s1")).toHaveAttribute("data-state", "edited");
   });
 
+  test("an experience card: Edit work experience → Edit profile #experience → Save → back with 'Work experience edited'", async ({ page }) => {
+    const exp = apiStep({
+      id: "s9", kind: "profile", section: "experience", skill: null, priority: "high",
+      title: "Say what you tested as a QA intern", reason: "A reader needs the result of your work.",
+      evidence: "Tested the app", issue: "It names a task, not an outcome.", action: "Add what you checked and what you found.",
+    });
+    const { profile } = await open(page, withAnalysis({ analysis: analysisFixture({ improvements: [exp] }) }));
+    await expect(step(page, "s9")).toBeVisible();
+    await step(page, "s9").getByRole("button", { name: "Edit work experience" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#experience$/);
+    expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?step=s9&made=${MADE_MS}`);
+    await expect(page.locator("#experience")).toBeVisible();
+    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
+    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(step(page, "s9")).toHaveAttribute("data-state", "edited");
+    await expect(step(page, "s9")).toContainText("Work experience edited");
+    expect(profile.puts).toHaveLength(1);
+  });
+
   test("Back from Edit profile without saving: no marker", async ({ page }) => {
     await open(page, withAnalysis());
     await page.getByRole("button", { name: "Edit About" }).click();
@@ -1050,12 +1070,31 @@ test.describe("incomplete data (US3)", () => {
     await expect(req(page, "skills")).toHaveAttribute("data-state", "open");
   });
 
+  test("at phone width each requirement button is as wide as its row", { tag: "@mobile" }, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, { complete: false, skills_count: 2, projects_count: 0, analysis: null });
+    for (const [key, name] of [["skills", "Add skills"], ["project", "Add a project"]] as const) {
+      const row = req(page, key);
+      const button = row.getByRole("button", { name });
+      await expect(button).toBeVisible();
+      const [r, b, pad] = await Promise.all([
+        row.boundingBox(),
+        button.boundingBox(),
+        row.evaluate((el) => {
+          const c = getComputedStyle(el);
+          return parseFloat(c.paddingLeft) + parseFloat(c.paddingRight) + parseFloat(c.borderLeftWidth) + parseFloat(c.borderRightWidth);
+        }),
+      ]);
+      expect(Math.abs(b!.width - (r!.width - pad))).toBeLessThanOrEqual(1);
+    }
+  });
+
   test("only skills saved: the checklist shows 6 saved, Add a project is offered", async ({ page }) => {
     const { server } = await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: null });
     await expect(req(page, "skills")).toHaveAttribute("data-state", "done");
     await expect(req(page, "skills")).toContainText("6 saved");
     await expect(req(page, "project")).toHaveAttribute("data-state", "open");
-    await expect(req(page, "project")).toContainText("No projects added");
+    await expect(req(page, "project")).toContainText("Nothing added");
     await expect(page.getByRole("button", { name: "Add skills" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Add a project" })).toBeVisible();
     await expect(send(page)).toHaveCount(0);
@@ -1067,7 +1106,7 @@ test.describe("incomplete data (US3)", () => {
     await open(page, { complete: false, skills_count: 2, projects_count: 0, analysis: null, has_saved: true });
     await expect(page.getByTestId("analysis-incomplete")).toHaveAttribute("data-missing", "both");
     await expect(req(page, "skills")).toContainText("2 of 5 saved");
-    await expect(req(page, "project")).toContainText("No projects added");
+    await expect(req(page, "project")).toContainText("Nothing added");
     const add = req(page, "skills").getByRole("button", { name: "Add skills" });
     const proj = req(page, "project").getByRole("button", { name: "Add a project" });
     await expect(add).toBeVisible();
@@ -1076,6 +1115,28 @@ test.describe("incomplete data (US3)", () => {
     const bg = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(await bg(add)).not.toBe(await bg(proj));
     await expectNoA11yViolations(page);
+  });
+
+  test("skills and one work experience, no project: the readiness row is met", async ({ page }) => {
+    await open(page, { complete: false, skills_count: 6, projects_count: 0, experiences_count: 1, analysis: null, has_saved: true });
+    await expect(req(page, "project")).toHaveAttribute("data-state", "done");
+    await expect(req(page, "project")).toContainText("At least 1 project or work experience");
+    await expect(req(page, "project")).toContainText("1 added");
+    await expect(page.getByRole("button", { name: "Add work experience" })).toHaveCount(0);
+  });
+
+  test("the incomplete tray with both buttons: Add work experience opens Edit profile #experience and returns", async ({ page }) => {
+    await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: null });
+    await expect(page.getByRole("button", { name: "Add a project" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add work experience" })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Add work experience" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#experience$/);
+    expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?focus=req-project`);
+    await expect(page.locator("#experience")).toBeVisible();
+    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(req(page, "project")).toBeFocused();
   });
 
   test("Add a project → Edit profile #projects → Save returns, then the stored analysis shows; nothing starts", async ({ page }) => {

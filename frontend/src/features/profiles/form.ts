@@ -69,9 +69,16 @@ export function studentErrorsFrom(error: unknown, values: StudentValues, clientE
 
 function fallbackMessage(key: keyof StudentErrors, values: StudentValues): string {
   const max = DEGREE_MAX_YEAR[values.degree];
+  if (key === "experiences") return "You can add up to 10 work experience entries. Remove one to save";
   if (key.startsWith("projects.")) {
     return key.endsWith(".url") ? "Enter a link like github.com/you/project"
       : key.endsWith(".description") ? "Use 300 characters or fewer" : "Enter the project title";
+  }
+  if (key.startsWith("experiences.")) {
+    const part = key.split(".")[2];
+    return part === "role" ? "Enter your role" : part === "organisation" ? "Enter the organisation" : part === "kind" ? "Choose a kind"
+      : part === "start" ? "Choose a start month and year" : part === "end" ? "Choose an end month and year, not later than this month"
+      : "Use 1500 characters or fewer";
   }
   if (key.startsWith("languages.")) return key.endsWith(".level") ? "Choose a level" : "Choose or enter a language";
   switch (key) {

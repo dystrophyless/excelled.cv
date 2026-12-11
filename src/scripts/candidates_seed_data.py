@@ -1,8 +1,9 @@
 """Handwritten, entirely fictional 011 postings and portfolio briefs. No ranking or database access."""
 
 from dataclasses import dataclass
+from datetime import date
 
-from src.catalog.enums import City, VacancyField as F, VacancyType as T, WorkFormat as W
+from src.catalog.enums import City, ExperienceKind as K, VacancyField as F, VacancyType as T, WorkFormat as W
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,18 @@ Conditions: Paid ten-week placement on site in Astana, twenty hours a week. The 
 
 
 @dataclass(frozen=True)
+class Experience:
+    """One invented work-experience entry (015); months are first days, end None means present."""
+
+    role: str
+    organisation: str
+    kind: K
+    start: date
+    end: date | None
+    description: str | None = None
+
+
+@dataclass(frozen=True)
 class Portfolio:
     slug: str
     name: str
@@ -142,6 +155,7 @@ class Portfolio:
     second: tuple[str, str]
     skills: tuple[str, ...]
     field: F = F.data_analytics
+    experience: tuple[Experience, ...] = ()
 
 
 # The first 19 analytics portfolios have >38%; the next two have 38% and share an edit timestamp.
@@ -150,7 +164,11 @@ PORTFOLIOS = (
     Portfolio("aruzhan-imer", "Aruzhan Imer", "I want to build reports that an operations team can use during a shift handover.",
               ("Parcel handover dashboard", "Joined 18,400 mock order and scan rows, resolved repeated scans and published on-time rates by depot in Power BI."),
               ("Returns audit", "Reconciled disputed returns in Excel against a SQL extract and wrote a checklist for explaining unmatched records."),
-              ("Python", "SQL", "Excel", "Power BI", "Statistics", "Pandas", "Git", "Google Sheets")),
+              ("Python", "SQL", "Excel", "Power BI", "Statistics", "Pandas", "Git", "Google Sheets"),
+              experience=(
+                  Experience("Reporting intern", "Northwind Parcel Demo Ltd", K.internship, date(2026, 6, 1), date(2026, 8, 1),
+                             "Prepared the weekly depot on-time summary in Excel.\nChecked scan counts against the shift log before each handover."),
+              )),
     Portfolio("dias-tolen", "Dias Tolen", "I like figuring out why two apparently identical metrics tell different stories.",
               ("Bike station downtime", "Grouped 8,100 fictional trip records by station, checked outliers against simulated weather and charted confidence intervals in Tableau."),
               ("Parts queue report", "Prototyped a tracker in Google Sheets and built a Power BI page separating missing maintenance logs from overdue work."),
@@ -234,11 +252,20 @@ PORTFOLIOS = (
     Portfolio("fit-25", "Amina Barys", "I am transitioning from survey work into data analytics and looking for an internship.",
               ("Language club survey", "Cleaned 190 invented response rows with Pandas, kept the notebook in Git and tracked corrections in Google Sheets."),
               ("Meeting time poll", "Summarized preferences for students with evening class blocks and shared a reusable spreadsheet."),
-              ("Pandas", "Git", "Google Sheets")),
+              ("Pandas", "Git", "Google Sheets"),
+              experience=(
+                  Experience("Survey interviewer", "Example Field Research Studio", K.part_time, date(2025, 9, 1), None,
+                             "Ran 15-minute street interviews and entered each answer sheet the same day.\nFlagged unclear answers for the supervisor."),
+                  Experience("Event volunteer", "Sample City Book Fair", K.volunteering, date(2025, 4, 1), date(2025, 4, 1)),
+              )),
     Portfolio("askar-kulen", "Askar Kulen", "Most of my experience is with small reporting workbooks.",
               ("Computer room ledger", "Used Excel to compare sample booking records against a sign-in sheet and flagged repeated no-shows."),
               ("Peer tutor register", "Set up a Google Sheets table with a term filter and a check for mismatched session lengths."),
-              ("Excel", "Google Sheets")),
+              ("Excel", "Google Sheets"),
+              experience=(
+                  Experience("Barista", "Demo Corner Cafe", K.part_time, date(2025, 2, 1), date(2026, 5, 1),
+                             "Served up to 120 guests per shift and counted the till at closing."),
+              )),
     Portfolio("adina-tas", "Adina Tas", "I like collecting messy records and making them usable by others.",
               ("Archive inventory", "Used SQL to find missing shelf codes across three invented accession tables."),
               ("Reading room traffic", "Used Tableau to mark peak weeks and included days when front-desk records were not collected."),

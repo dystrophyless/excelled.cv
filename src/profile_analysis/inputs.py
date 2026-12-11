@@ -5,8 +5,9 @@ import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 from urllib.parse import unquote, urlsplit
 
 from sqlalchemy import func, select
@@ -15,14 +16,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.catalog.enums import (
     ACCEPTED_FIELDS,
+    EXPERIENCE_KIND_LABELS,
     FIELD_LABELS,
     LABELS,
     Degree,
+    ExperienceKind,
     LanguageLevel,
     VacancyField,
 )
 from src.cv.models import StudentCv
-from src.profiles.models import StudentLanguage, StudentProfile, StudentProject
+from src.profiles.models import (
+    StudentExperience,
+    StudentLanguage,
+    StudentProfile,
+    StudentProject,
+    experience_order,
+    experience_period,
+)
 from src.student_skills.models import StudentSkill
 from src.users.models import User
 
@@ -78,6 +88,14 @@ class ProjectInput(TypedDict):
     has_link: bool
 
 
+class ExperienceInput(TypedDict):
+    role: str
+    organisation: str
+    kind: str
+    period: str
+    description: str | None
+
+
 class AnalysisPayload(TypedDict):
     university: str
     degree: str
@@ -90,6 +108,7 @@ class AnalysisPayload(TypedDict):
     projects: list[ProjectInput]
     languages: list[str]
     about: str | None
+    experience: NotRequired[list[ExperienceInput]]  # only when the student has entries (015 R5)
 
 
 @dataclass(frozen=True)
@@ -113,7 +132,10 @@ PROFILE_KEYS = (
 
 
 def profile_snapshot(payload: AnalysisPayload) -> dict:
-    return {'student_data': {'profile': {key: payload[key] for key in PROFILE_KEYS}}}
+    profile = {key: payload[key] for key in PROFILE_KEYS}
+    if payload.get('experience'):  # absent without entries: a profile without experience keeps its 0.14.1 fingerprint
+        profile['experience'] = payload['experience']
+    return {'student_data': {'profile': profile}}
 
 
 def analysis_request(payload: AnalysisPayload) -> dict:
@@ -245,6 +267,7 @@ def build_inputs(
     languages: Sequence[tuple[str, LanguageLevel]], about: str | None,
     private: Mapping[str, Sequence[str | None]] | None = None,
     full_name: str | None = None,
+    experiences: Sequence[Mapping] = (),
 ) -> AnalysisInputs:
     pattern = _mask_pattern(private or {}, full_name) if private or full_name else _CONTACTS
     payload: AnalysisPayload = {
@@ -261,6 +284,15 @@ def build_inputs(
             for project in projects
         ],
     }
+    if experiences:
+        payload['experience'] = [
+            {'role': _mask(entry['role'], pattern), 'organisation': _mask(entry['organisation'], pattern),
+             'kind': EXPERIENCE_KIND_LABELS[ExperienceKind(entry['kind'])],
+             'period': experience_period(date.fromisoformat(entry['start_month']),
+                                         date.fromisoformat(entry['end_month']) if entry['end_month'] else None),
+             'description': _mask(entry['description'], pattern) if entry['description'] is not None else None}
+            for entry in experiences
+        ]
     fingerprint = hashlib.sha256(compact_json(analysis_request(payload), sort_keys=True).encode('utf-8')).hexdigest()
     return AnalysisInputs(payload, fingerprint, tuple(skills), pattern)
 
@@ -303,6 +335,12 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | Non
     projects = select(func.jsonb_agg(aggregate_order_by(
         func.jsonb_build_object(*project_fields), StudentProject.position,
     ))).where(StudentProject.profile_id == p.id)
+    experience_fields = ['role', StudentExperience.role, 'organisation', StudentExperience.organisation,
+                         'kind', StudentExperience.kind, 'start_month', StudentExperience.start_month,
+                         'end_month', StudentExperience.end_month, 'description', StudentExperience.description]
+    experiences = select(func.jsonb_agg(aggregate_order_by(
+        func.jsonb_build_object(*experience_fields), *experience_order(),
+    ))).where(StudentExperience.profile_id == p.id)
     languages = select(func.jsonb_agg(aggregate_order_by(
         func.jsonb_build_array(StudentLanguage.language, StudentLanguage.level), StudentLanguage.position,
     ))).where(StudentLanguage.profile_id == p.id)
@@ -311,6 +349,7 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | Non
         p.looking_for_fields.label('fields'), p.about,
         skills.scalar_subquery().label('skills'), projects.scalar_subquery().label('projects'),
         languages.scalar_subquery().label('languages'),
+        experiences.scalar_subquery().label('experiences'),
         p.full_name, p.city, p.phone, p.whatsapp, p.telegram, p.linkedin_url, p.github_url, p.website_url,
         select(User.email).where(User.id == p.user_id).scalar_subquery().label('email'),
         select(StudentCv.file_name).where(StudentCv.profile_id == p.id).scalar_subquery().label('cv_name'),
@@ -323,7 +362,7 @@ async def read_inputs(db: AsyncSession, profile_id: int) -> AnalysisInputs | Non
         graduated=row.graduated, gpa=row.gpa, fields=row.fields,
         skills=row.skills or [], projects=row.projects or [],
         languages=[(name, LanguageLevel(level)) for name, level in row.languages or []],
-        about=row.about,
+        about=row.about, experiences=row.experiences or [],
         full_name=row.full_name,
         private=row_private_values(row),
     )

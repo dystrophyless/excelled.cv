@@ -1,14 +1,25 @@
 """Database access for profiles. Writes are versioned (research R1); child lists are replaced as a whole."""
 
+from datetime import date
+
 from sqlalchemy import case, exists, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.profiles.models import CompanyProfile, StudentLanguage, StudentProfile, StudentProject
+from src.profiles.models import (
+    CompanyProfile,
+    StudentExperience,
+    StudentLanguage,
+    StudentProfile,
+    StudentProject,
+    experience_sort_key,
+)
 from src.profiles.schemas import (
     CompanyProfileIn,
     CompanyProfileOut,
     Contacts,
+    ExperienceIn,
+    ExperienceOut,
     LanguageOut,
     ProjectOut,
     StudentProfileIn,
@@ -68,6 +79,45 @@ def _children(data: StudentProfileIn | StudentProfileUpdate) -> tuple[list[Stude
     return projects, languages
 
 
+def _month_start(value: str) -> date:
+    """"YYYY-MM" (already validated) to the first day of that month."""
+    return date(int(value[:4]), int(value[5:7]), 1)
+
+
+def _month_text(value: date) -> str:
+    return f"{value:%Y-%m}"
+
+
+def experiences_out(entries) -> list[ExperienceOut]:
+    """Stored entries as the wire shape, in the canonical order (015 research R2)."""
+    return [
+        ExperienceOut(
+            role=e.role,
+            organisation=e.organisation,
+            kind=e.kind,
+            start=_month_text(e.start_month),
+            end=None if e.end_month is None else _month_text(e.end_month),
+            description=e.description,
+        )
+        for e in sorted(entries, key=experience_sort_key)
+    ]
+
+
+def _experience_rows(entries: list[ExperienceIn]) -> list[StudentExperience]:
+    return [
+        StudentExperience(
+            position=i,
+            role=e.role,
+            organisation=e.organisation,
+            kind=e.kind,
+            start_month=_month_start(e.start),
+            end_month=None if e.end is None else _month_start(e.end),
+            description=e.description,
+        )
+        for i, e in enumerate(entries)
+    ]
+
+
 async def get_student(db: AsyncSession, user_id: int) -> StudentProfile | None:
     return await db.scalar(
         select(StudentProfile).where(StudentProfile.user_id == user_id).execution_options(populate_existing=True)
@@ -76,7 +126,13 @@ async def get_student(db: AsyncSession, user_id: int) -> StudentProfile | None:
 
 async def create_student(db: AsyncSession, user_id: int, data: StudentProfileIn) -> StudentProfile:
     projects, languages = _children(data)
-    profile = StudentProfile(user_id=user_id, **_student_columns(data), projects=projects, languages=languages)
+    profile = StudentProfile(
+        user_id=user_id,
+        **_student_columns(data),
+        projects=projects,
+        languages=languages,
+        experiences=_experience_rows(data.experiences or []),
+    )
     if data.visibility_line_shown:
         profile.visibility_told_at = func.now()
     db.add(profile)
@@ -105,9 +161,13 @@ async def update_student(db: AsyncSession, user_id: int, version: int, data: Stu
     # (profile_id, lower(language)) index when a language is kept.
     profile.projects.clear()
     profile.languages.clear()
+    if data.experiences is not None:  # a missing key leaves the stored entries alone (015 research R3)
+        profile.experiences.clear()
     await db.flush()
     profile.projects = projects
     profile.languages = languages
+    if data.experiences is not None:
+        profile.experiences = _experience_rows(data.experiences)
     await db.commit()
     return await get_student(db, user_id)
 
@@ -166,6 +226,7 @@ def student_out(profile: StudentProfile) -> StudentProfileOut:
         ),
         projects=[ProjectOut(title=p.title, description=p.description, url=p.url) for p in profile.projects],
         languages=[LanguageOut(language=lang.language, level=lang.level) for lang in profile.languages],
+        experiences=experiences_out(profile.experiences),
         version=profile.version,
         created_at=profile.created_at,
         updated_at=profile.updated_at,

@@ -1,6 +1,7 @@
 """Request / response bodies for the profiles API (contracts/profiles-api.md, research R6)."""
 
 import re
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -13,6 +14,7 @@ from src.catalog.enums import (
     City,
     CompanySize,
     Degree,
+    ExperienceKind,
     Industry,
     LanguageLevel,
     VacancyField,
@@ -130,6 +132,54 @@ class LanguageIn(BaseModel):
     level: LanguageLevel
 
 
+_MONTH_RE = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
+_FIRST_YEAR = 1950
+_LATEST_ZONE = timezone(timedelta(hours=14))
+
+
+def _current_month() -> str:
+    """"YYYY-MM" of now in UTC+14, the latest time zone: a student whose local month has turned is never refused."""
+    return datetime.now(UTC).astimezone(_LATEST_ZONE).strftime("%Y-%m")
+
+
+def _month(value: str) -> str:
+    """A real month from 1950-01, "YYYY-MM". The regex alone lets `0000-01` through."""
+    match = _MONTH_RE.match(value) if isinstance(value, str) else None
+    if match is None or int(match.group(1)) < _FIRST_YEAR:
+        raise ValueError("Choose a month and year, from 1950")
+    return value
+
+
+class ExperienceIn(BaseModel):
+    role: Required(2, 80)
+    organisation: Required(2, 120)
+    kind: ExperienceKind
+    start: str
+    end: str | None  # a required key: null means "present"
+    description: Optional(1500) = None
+
+    @field_validator("start", mode="after")
+    @classmethod
+    def _start_is_a_past_month(cls, value: str) -> str:
+        _month(value)
+        if value > _current_month():
+            raise ValueError("Choose a month that isn't in the future")
+        return value
+
+    @field_validator("end", mode="after")
+    @classmethod
+    def _end_follows_start(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None:
+            return None
+        _month(value)
+        if value > _current_month():
+            raise ValueError("Choose a month that isn't in the future")
+        start = info.data.get("start")  # absent when the start itself failed; its own error is enough
+        if start is not None and value < start:
+            raise ValueError("The end is before the start. Choose a later month")
+        return value
+
+
 class _StudentProfileFields(BaseModel):
     full_name: Required(2, 80)
     university: Required(2, 120)
@@ -147,6 +197,8 @@ class _StudentProfileFields(BaseModel):
     contacts: Contacts = Field(default_factory=Contacts)
     projects: list[ProjectIn] = Field(default_factory=list, max_length=10)
     languages: list[LanguageIn] = Field(default_factory=list, max_length=10)
+    # None = the key was not sent: create stores none, update keeps the stored entries (015 research R3).
+    experiences: list[ExperienceIn] | None = Field(default=None, max_length=10)
 
     # Field validators (not model validators) so a 422 points at the field: loc ["body", "study_year"].
     @field_validator("study_year", mode="after")
@@ -187,6 +239,15 @@ class ProjectOut(BaseModel):
     url: str | None
 
 
+class ExperienceOut(BaseModel):
+    role: str
+    organisation: str
+    kind: ExperienceKind
+    start: str
+    end: str | None
+    description: str | None
+
+
 class LanguageOut(BaseModel):
     language: str
     level: LanguageLevel
@@ -217,6 +278,7 @@ class StudentProfileOut(VisibilityOut):
     contacts: Contacts
     projects: list[ProjectOut]
     languages: list[LanguageOut]
+    experiences: list[ExperienceOut]
     version: int
     created_at: UtcDatetime
     updated_at: UtcDatetime

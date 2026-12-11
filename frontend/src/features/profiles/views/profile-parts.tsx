@@ -4,6 +4,7 @@ import { Stack } from "@/components/layout";
 import { BrandIcon, Icon } from "@/components/icons";
 import { Button, ExternalLink, Skeleton } from "@/components/ui";
 import { contactRows, formatGpa, optionLabel, projectLinkLabel, type Option, type StudentContacts, type StudentProfile } from "../model";
+import { experienceKindLabel, formatPeriod, type StudentExperience } from "../experience";
 import { findUniversity } from "../universities";
 import styles from "./profiles.module.css";
 
@@ -121,6 +122,46 @@ export function ProjectList({ profile: pr }: { profile: StudentProfile }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * 015 Work experience: one block per entry, in the order given (the server's canonical order: current first, then newest).
+ * Same shape as a project: tile beside the role (h3); the period sits on the right of the role line like the GPA in Education
+ * (under it on phones); organisation and kind on the next line; the description as Prose. A missing description takes no space.
+ */
+export function ExperienceList({ experiences }: { experiences: StudentExperience[] }) {
+  return (
+    <ul className={styles.experiences} data-testid="profile-experience">
+      {experiences.map((x, i) => (
+        <li key={i} className={styles.experience} data-testid="experience-entry">
+          <span className={styles.projectTile} aria-hidden="true"><Icon name="experience" size={20} /></span>
+          <div className={styles.experienceHead}>
+            <h3 className={styles.experienceRole}>{x.role}</h3>
+            <span className={styles.experiencePeriod}>{formatPeriod(x.start, x.end)}</span>
+          </div>
+          <p className={styles.experienceMeta}>
+            {x.organisation}
+            <span className={styles.experienceKind}> · {experienceKindLabel(x.kind)}</span>
+          </p>
+          {x.description && <Prose className={styles.experienceText} text={x.description} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The empty section on My profile: one neutral sentence and one secondary action, like About. It names what counts, never says
+ * that something is missing, and is not part of "Complete your profile".
+ */
+export function ExperienceEmpty({ editTo }: { editTo: string }) {
+  const navigate = useNavigate();
+  return (
+    <div className={styles.emptyPrompt} data-testid="profile-experience-empty">
+      <p className={styles.emptyText}>Internships, part-time jobs, volunteering and freelance work go here, if you have any.</p>
+      <Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => navigate(`${editTo}#experience`)}>Add work experience</Button>
+    </div>
   );
 }
 

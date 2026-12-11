@@ -280,7 +280,7 @@ export function StudentProfilePrototype() {
 
 /* ── Shared edit behaviour (dirty · validation · conflict · leave dialog) ── */
 
-function useEditForm<V extends object, E extends object>(opts: {
+export function useEditForm<V extends object, E extends object>(opts: {
   state: EditState;
   loaded: V;
   newer: V;
@@ -351,7 +351,7 @@ export function StudentEditPrototype() {
 }
 
 /** The profile page's "Add" buttons open `edit#<section>`: scroll there and focus its first field (the real page does the same). */
-function useSectionFromHash() {
+export function useSectionFromHash() {
   const { hash } = useLocation();
   useEffect(() => {
     if (!hash) return;
