@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { StateSwitcher, useViewState } from "@/components/dev";
 import { toast } from "@/components/ui";
-import { CATALOG, ROUTES as PROFILE_ROUTES, STUDENT, STUDENT_MINIMAL } from "@/features/profiles/mocks";
+import { CATALOG, ROUTES as PROFILE_ROUTES, STUDENT, STUDENT_MINIMAL, protoAddTo, protoSectionTo, sectionScreen } from "@/features/profiles/mocks";
 import type { StudentProfile } from "@/features/profiles/model";
 import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
 import { SAVED } from "@/features/skills/mocks";
@@ -10,8 +10,7 @@ import { hasSkill } from "@/features/skills/model";
 import {
   ANALYSIS, ANALYSIS_ASSESSMENTS, ANALYSIS_ASSESSMENT_LIMITED, ANALYSIS_ASSESSMENT_LONG, ANALYSIS_EMPTY_NOTE, ANALYSIS_FEW, ANALYSIS_GENERIC, ANALYSIS_LONG, ANALYSIS_MANY, ANALYSIS_NO_FIELDS, ANALYSIS_RU, ANALYSIS_TEMPLATE, RESETS_AT, RUN_IDLE, data, regenerate, type Changes,
 } from "@/features/profile-analysis/mocks";
-import {
-  SECTION_TARGET, canAutoStart, entryStarts,
+import { canAutoStart, entryStarts,
   type AnalysisData, type AnalysisLoadState, type ProfileAnalysis, type AnalysisNotice, type AnalysisRun, type AnalysisSection, type ShownStep,
 } from "@/features/profile-analysis/model";
 import { ProfileAnalysisView } from "@/features/profile-analysis/views/ProfileAnalysisView";
@@ -23,7 +22,7 @@ import { RefinementDialog } from "@/features/profile-analysis/views/RefinementDi
 /*
  * Prototype wiring for 008-profile-analysis (round 4), clickable end to end. The "server" is a timer plus sessionStorage, so
  * the loop survives leaving the page:
- *   Edit projects → Edit profile (003 prototype) with `?back=` → Save → back here at the step, "edited", out of date.
+ *   Edit projects → the Projects page of the 016 prototype (`?back=analysis`, which leads to the 015 analysis prototype).
  *   Review Docker in Skills → Skills (007 prototype) with Docker waiting unsaved and the CV suggestions kept → Save → back here.
  *   Update analysis → a new analysis made from exactly those changes (mocks.regenerate); nothing else moves.
  */
@@ -285,7 +284,7 @@ function AnalysisInner({ state }: { state: AnalysisPreviewState }) {
   const back = encodeURIComponent(here);
   const incompleteStart = state.startsWith("incomplete");
   // Add skills / Add a project open the editors with the counts this page shows; `focus` names where the student comes back to
-  const editProjects = (source: string) => navigate(`${PROFILE_ROUTES.edit}?back=${encodeURIComponent(`${here}&focus=${source}`)}&projects=${m.data.projectsCount}#projects`);
+  const editProjects = () => navigate(sectionScreen("projects", { back: "analysis" }));
   return (
     <ProfileAnalysisView
       state={m.load}
@@ -300,10 +299,10 @@ function AnalysisInner({ state }: { state: AnalysisPreviewState }) {
         profile: `${BASE}/profile${m.data.analysis?.outOfDate ? "?state=changed" : ""}`,
         signIn: "/prototypes/001-user-auth/sign-in",
         skills: `/prototypes/007-cv-skills/skills?state=cv-ready-skills&back=${encodeURIComponent(`${here}&focus=req-skills`)}${incompleteStart ? `&saved=${m.skills.length}` : ""}`,
-        chooseFields: `${PROFILE_ROUTES.edit}?back=${back}#looking-for`,
+        chooseFields: sectionScreen("looking-for", { back: "analysis" }),
       }}
       onAnalyze={() => analyze()}
-      onEdit={(step) => navigate(`${PROFILE_ROUTES.edit}?back=${back}&projects=${m.data.projectsCount}${step.section ? `#${SECTION_TARGET[step.section].anchor}` : ""}`)}
+      onEdit={(step) => navigate(sectionScreen(step.section ?? "profile", { back: "analysis" }))}
       onReview={(step) => navigate(`/prototypes/007-cv-skills/skills?state=suggestions&add=${encodeURIComponent(step.skill!)}&back=${back}`)}
       onEditProjects={editProjects}
       onHide={hide}
@@ -351,7 +350,7 @@ function ProfileInner({ state }: { state: ProfilePreviewState }) {
       state="ready"
       profile={profile}
       catalog={CATALOG}
-      routes={{ edit: PROFILE_ROUTES.edit }}
+      routes={{ edit: PROFILE_ROUTES.edit }} sectionTo={protoSectionTo} addTo={protoAddTo}
       cv={cv}
       skills={{ state: "ready", skills: state === "incomplete" ? SAVED.slice(0, 2) : SAVED, suggestionCount: 0, hasCv: true, routes: { skills: "/prototypes/007-cv-skills/skills" } }}
       analysis={{
@@ -461,8 +460,7 @@ function RefineInner({ state }: { state: RefineState }) {
       ? { ...item, section: generic ? null : item.section, refinementId: "p1", refinementDescription: "About what you built", refinementOriginal: original, refinementQuestions: start.questions }
       : item),
   };
-  const here = `${BASE}/refine?state=${state}`;
-  const edit = () => navigate(`${PROFILE_ROUTES.edit}?back=${encodeURIComponent(here)}${generic ? "" : "#projects"}`);
+  const edit = () => navigate(sectionScreen(generic ? "profile" : "projects", { back: "analysis" }));
   return (
     <>
       <ProfileAnalysisView
@@ -474,7 +472,7 @@ function RefineInner({ state }: { state: RefineState }) {
         notice={null}
         starting={false}
         focusStep={null}
-        routes={{ profile: `${BASE}/profile`, signIn: "/prototypes/001-user-auth/sign-in", skills: "", chooseFields: PROFILE_ROUTES.edit }}
+        routes={{ profile: `${BASE}/profile`, signIn: "/prototypes/001-user-auth/sign-in", skills: "", chooseFields: sectionScreen("looking-for", { back: "analysis" }) }}
         onRefine={() => setOpen(true)}
         onAnalyze={() => undefined}
         onEdit={edit}
@@ -498,7 +496,7 @@ function RefineInner({ state }: { state: RefineState }) {
         resetsAt={flow.state.resetsAt}
         unavailable={flow.state.unavailable}
         copy={flow.state.copy}
-        editLabel={generic ? "Edit profile" : "Edit projects"}
+        editLabel={generic ? "Open profile" : "Edit projects"}
         onDraftChange={flow.setDraft}
         onBack={flow.back}
         onNext={flow.next}

@@ -14,7 +14,7 @@ import { CandidatesView } from "@/features/candidates/views/CandidatesView";
 import { CATALOG as VACANCY_CATALOG, routesFor } from "@/features/company-vacancies/mocks";
 import type { VacancyItem } from "@/features/company-vacancies/model";
 import { VacancyPageView } from "@/features/company-vacancies/views/VacancyPageView";
-import { CATALOG as PROFILE_CATALOG, ROUTES as PROFILE_ROUTES, STUDENT } from "@/features/profiles/mocks";
+import { CATALOG as PROFILE_CATALOG, ROUTES as PROFILE_ROUTES, STUDENT, protoAddTo, protoSectionTo } from "@/features/profiles/mocks";
 import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
 import { SAVED } from "@/features/skills/mocks";
 import { VisibilityNoticeView } from "@/features/profiles/views/VisibilityNoticeView";
@@ -236,7 +236,7 @@ function ProfileInner({ state }: { state: ProfileStateName }) {
       state={state === "loading" ? "loading" : "ready"}
       profile={STUDENT}
       catalog={PROFILE_CATALOG}
-      routes={{ edit: PROFILE_ROUTES.edit }}
+      routes={{ edit: PROFILE_ROUTES.edit }} sectionTo={protoSectionTo} addTo={protoAddTo}
       cv={cv}
       skills={{ state: "ready", skills: SAVED, suggestionCount: 0, hasCv: true, routes: { skills: "/prototypes/007-cv-skills/skills" } }}
       visibility={{
@@ -308,7 +308,7 @@ function NoticeInner({ state }: { state: NoticeStateName }) {
         state="ready"
         profile={STUDENT}
         catalog={PROFILE_CATALOG}
-        routes={{ edit: PROFILE_ROUTES.edit }}
+        routes={{ edit: PROFILE_ROUTES.edit }} sectionTo={protoSectionTo} addTo={protoAddTo}
         cv={cv}
         skills={{ state: "ready", skills: SAVED, suggestionCount: 0, hasCv: true, routes: { skills: "/prototypes/007-cv-skills/skills" } }}
       />

@@ -544,3 +544,10 @@
     padding-top: var(--space-8);
   }
 }
+
+/* 016: Skills' Edit button, same placement as the other sections of My profile (see profiles.module.css `.editAction`) */
+.editAction {
+  display: inline-flex;
+  margin-block: calc((var(--leading-h3) - var(--control-sm)) / 2);
+  margin-right: calc(-1 * var(--space-12));
+}

@@ -12,7 +12,7 @@ export function RequireRole({ role, allowNoProfile = false, children }: { role: 
   const { data: account, isPending } = useMe();
   const location = useLocation();
   if (isPending) return null;
-  const next = encodeURIComponent(location.pathname + location.search);
+  const next = encodeURIComponent(location.pathname + location.search + location.hash);
   if (!account) return <Navigate to={`/sign-in?next=${next}`} replace />;
   if (account.role !== role) return <Navigate to={homeFor(account.role)} replace />;
   if (!account.has_profile && !allowNoProfile) return <Navigate to={`${profileHomeFor(role)}?next=${next}`} replace />;
@@ -28,7 +28,7 @@ export function RequireOnboarding({ role, children }: { role: Role; children: Re
   const location = useLocation();
   if (isPending) return null;
   if (!account) {
-    const next = encodeURIComponent(location.pathname + location.search);
+    const next = encodeURIComponent(location.pathname + location.search + location.hash);
     return <Navigate to={`/sign-in?next=${next}`} replace />;
   }
   if (account.role !== role) return <Navigate to={homeFor(account.role)} replace />;

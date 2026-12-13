@@ -23,7 +23,7 @@ export const DETAILS_PATH = `${BASE}/details`;
 const back = encodeURIComponent(CAREER_PATH);
 /** Edit links use the allowlisted `?back=` pattern of 008 */
 export const SKILLS_HREF = `/prototypes/007-cv-skills/skills?back=${back}`;
-export const PROJECTS_HREF = `/prototypes/003-profiles/edit?back=${back}#projects`;
+export const PROJECTS_HREF = `/prototypes/016-profile-section-edit/projects?back=career`;
 export const fieldHref = (value: string) => `/prototypes/004-student-opportunities/list?field=${value}`;
 
 export const MADE_AT = "2026-11-20T09:05:00Z";

@@ -6,7 +6,16 @@ from decimal import Decimal, InvalidOperation
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints, ValidationInfo, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 
 from src.catalog.enums import (
     ACCEPTED_FIELDS,
@@ -47,7 +56,12 @@ def _url(value: str | None) -> str | None:
         return None
     if not re.match(r"^[a-z][a-z0-9+.-]*://", value, re.IGNORECASE):
         value = f"https://{value}"
-    parts = urlsplit(value)
+    if len(value) > 200:
+        raise ValueError("Web address must be at most 200 characters including https://")
+    try:
+        parts = urlsplit(value)
+    except ValueError as error:
+        raise ValueError("Enter a web address like example.com or https://example.com") from error
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname or "." not in parts.hostname or " " in value:
         raise ValueError("Enter a web address like example.com or https://example.com")
     return value
@@ -89,9 +103,13 @@ def _gpa(value):
         number = Decimal(str(value).strip().replace(",", "."))
     except InvalidOperation as error:
         raise ValueError("Enter a GPA from 0.00 to 4.00") from error
-    if not (Decimal("0") <= number <= Decimal("4")) or number.as_tuple().exponent < -2:
-        raise ValueError("Enter a GPA from 0.00 to 4.00, with at most two decimals")
-    return number.quantize(Decimal("0.01"))
+    message = "Enter a GPA from 0.00 to 4.00, with at most two decimals"
+    if not number.is_finite() or not (Decimal("0") <= number <= Decimal("4")) or number.as_tuple().exponent < -2:
+        raise ValueError(message)
+    try:
+        return number.quantize(Decimal("0.01"))
+    except InvalidOperation as error:
+        raise ValueError(message) from error
 
 
 Gpa = Annotated[Decimal | None, BeforeValidator(_gpa)]
@@ -121,9 +139,12 @@ class Contacts(BaseModel):
     website_url: Url = None
 
 
+EntryDescription = Optional(1500)
+
+
 class ProjectIn(BaseModel):
     title: Required(2, 80)
-    description: Optional(1500) = None
+    description: EntryDescription = None
     url: Url = None
 
 
@@ -156,7 +177,7 @@ class ExperienceIn(BaseModel):
     kind: ExperienceKind
     start: str
     end: str | None  # a required key: null means "present"
-    description: Optional(1500) = None
+    description: EntryDescription = None
 
     @field_validator("start", mode="after")
     @classmethod
@@ -180,49 +201,61 @@ class ExperienceIn(BaseModel):
         return value
 
 
+FullName = Required(2, 80)
+University = Required(2, 120)
+Major = Required(2, 120)
+About = Optional(2000)
+LookingForFields = Annotated[
+    list[VacancyField], Field(max_length=3), AfterValidator(_distinct), AfterValidator(_accepted_fields)
+]
+PositionTypes = Annotated[list[VacancyType], Field(min_length=1, max_length=4), AfterValidator(_distinct)]
+
+
+def _year_fits_the_degree(value: int | None, info: ValidationInfo) -> int | None:
+    if info.data.get("graduated"):
+        if value is not None:
+            raise ValueError("Leave the year of study empty for a graduate")
+        return None
+    degree = info.data.get("degree")
+    if degree is None:  # the degree itself failed; its own error is enough
+        return value
+    top = DEGREE_MAX_YEAR[degree]
+    if value is None or not (1 <= value <= top):
+        raise ValueError(f"Choose a year from 1 to {top}, or Graduated")
+    return value
+
+
+# Field validators (not model validators) keep 422 locations on the fields themselves.
+StudyYear = Annotated[int | None, AfterValidator(_year_fits_the_degree)]
+
+
+def _each_language_once(value: list[LanguageIn]) -> list[LanguageIn]:
+    seen = [language.language.casefold() for language in value]
+    if len(set(seen)) != len(seen):
+        raise ValueError("Each language can be listed once")
+    return value
+
+
+type Languages[T: LanguageIn] = Annotated[list[T], Field(max_length=10), AfterValidator(_each_language_once)]
+
+
 class _StudentProfileFields(BaseModel):
-    full_name: Required(2, 80)
-    university: Required(2, 120)
+    full_name: FullName
+    university: University
     degree: Degree
-    major: Required(2, 120)
+    major: Major
     graduated: bool = False  # before study_year: its validator reads it
-    study_year: int | None = Field(default=None, validate_default=True)
+    study_year: StudyYear = Field(default=None, validate_default=True)
     gpa: Gpa = None
-    looking_for_fields: Annotated[
-        list[VacancyField], Field(max_length=3), AfterValidator(_distinct), AfterValidator(_accepted_fields)
-    ] = Field(default_factory=list)
-    position_types: Annotated[list[VacancyType], Field(min_length=1, max_length=4), AfterValidator(_distinct)]
+    looking_for_fields: LookingForFields = Field(default_factory=list)
+    position_types: PositionTypes
     city: City | None = None
-    about: Optional(2000) = None
+    about: About = None
     contacts: Contacts = Field(default_factory=Contacts)
     projects: list[ProjectIn] = Field(default_factory=list, max_length=10)
-    languages: list[LanguageIn] = Field(default_factory=list, max_length=10)
+    languages: Languages[LanguageIn] = Field(default_factory=list)
     # None = the key was not sent: create stores none, update keeps the stored entries (015 research R3).
     experiences: list[ExperienceIn] | None = Field(default=None, max_length=10)
-
-    # Field validators (not model validators) so a 422 points at the field: loc ["body", "study_year"].
-    @field_validator("study_year", mode="after")
-    @classmethod
-    def _year_fits_the_degree(cls, value: int | None, info: ValidationInfo) -> int | None:
-        if info.data.get("graduated"):
-            if value is not None:
-                raise ValueError("Leave the year of study empty for a graduate")
-            return None
-        degree = info.data.get("degree")
-        if degree is None:  # the degree itself failed; its own error is enough
-            return value
-        top = DEGREE_MAX_YEAR[degree]
-        if value is None or not (1 <= value <= top):
-            raise ValueError(f"Choose a year from 1 to {top}, or Graduated")
-        return value
-
-    @field_validator("languages", mode="after")
-    @classmethod
-    def _each_language_once(cls, value: list[LanguageIn]) -> list[LanguageIn]:
-        seen = [language.language.casefold() for language in value]
-        if len(set(seen)) != len(seen):
-            raise ValueError("Each language can be listed once")
-        return value
 
 
 class StudentProfileIn(_StudentProfileFields):
@@ -231,6 +264,59 @@ class StudentProfileIn(_StudentProfileFields):
 
 class StudentProfileUpdate(_StudentProfileFields):
     version: int
+
+
+class StudentSectionWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int
+    account_id: int
+
+
+class AboutYouSection(StudentSectionWrite):
+    full_name: FullName
+    city: City | None
+    about: About
+
+
+class StudiesSection(StudentSectionWrite):
+    university: University
+    degree: Degree
+    major: Major
+    graduated: bool  # before study_year: its validator reads it
+    study_year: StudyYear
+    gpa: Gpa
+
+
+class LookingForSection(StudentSectionWrite):
+    position_types: PositionTypes
+    looking_for_fields: LookingForFields
+
+
+class SectionLanguageIn(LanguageIn):
+    model_config = ConfigDict(extra="forbid")
+
+
+class LanguagesSection(StudentSectionWrite):
+    languages: Languages[SectionLanguageIn]
+
+
+class ContactsSection(StudentSectionWrite):
+    phone: Phone
+    whatsapp: Phone
+    telegram: Telegram
+    linkedin_url: Url
+    github_url: Url
+    website_url: Url
+
+
+class ProjectWrite(StudentSectionWrite, ProjectIn):
+    description: EntryDescription
+    url: Url
+
+
+class ExperienceWrite(StudentSectionWrite, ExperienceIn):
+    description: EntryDescription
 
 
 class ProjectOut(BaseModel):
@@ -248,6 +334,14 @@ class ExperienceOut(BaseModel):
     description: str | None
 
 
+class OwnProjectOut(ProjectOut):
+    id: int
+
+
+class OwnExperienceOut(ExperienceOut):
+    id: int
+
+
 class LanguageOut(BaseModel):
     language: str
     level: LanguageLevel
@@ -263,6 +357,16 @@ class VisibilityOut(BaseModel):
     visibility_notice: bool
 
 
+class ContactsOut(BaseModel):
+    # Stored values are read as-is, not revalidated when saving an unrelated section.
+    phone: str | None
+    whatsapp: str | None
+    telegram: str | None
+    linkedin_url: str | None
+    github_url: str | None
+    website_url: str | None
+
+
 class StudentProfileOut(VisibilityOut):
     full_name: str
     university: str
@@ -275,10 +379,10 @@ class StudentProfileOut(VisibilityOut):
     position_types: list[VacancyType]
     city: City | None
     about: str | None
-    contacts: Contacts
-    projects: list[ProjectOut]
+    contacts: ContactsOut
+    projects: list[OwnProjectOut]
     languages: list[LanguageOut]
-    experiences: list[ExperienceOut]
+    experiences: list[OwnExperienceOut]
     version: int
     created_at: UtcDatetime
     updated_at: UtcDatetime

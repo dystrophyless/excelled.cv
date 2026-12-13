@@ -6,7 +6,9 @@ from .helpers import COMPANY_URL, STUDENT_URL, company_body, error_locs, student
 
 
 async def create_student(client, account, **overrides):
-    return (await client.post(STUDENT_URL, json=student_body(**overrides), headers=account.headers)).json()
+    response = await client.post(STUDENT_URL, json=student_body(**overrides), headers=account.headers)
+    assert response.status_code == 201
+    return response.json()
 
 
 async def test_a_student_edits_their_profile_and_lists_are_replaced(client, student):
@@ -173,3 +175,29 @@ async def test_a_stale_company_edit_conflicts(client, employer):
 
     assert stale.status_code == 409
     assert stale.json()["detail"]["profile"]["name"] == "First"
+
+
+async def test_whole_profile_put_preserves_equal_normalized_lists_and_replaces_only_a_changed_list(client, student):
+    projects = [{"title": "Campus bot", "url": "example.com"}, {"title": "AQI dashboard"}]
+    old = {"role": "Tutor", "organisation": "Campus Lab", "kind": "part_time", "start": "2024-01", "end": "2024-06"}
+    current = old | {"role": "Lab assistant", "start": "2025-02", "end": None}
+    first = await create_student(client, student, projects=projects, experiences=[old, current])
+    # The GET order for work experience is by date, not insertion position. IDs in a legacy PUT are ignored.
+    body = student_body(
+        version=first["version"], contacts={"phone": "+7 701 123 45 67"},
+        projects=[projects[0] | {"title": " Campus bot "}, projects[1]], experiences=first["experiences"],
+    )
+    response = await client.put(STUDENT_URL, json=body, headers=student.headers)
+    assert response.status_code == 200
+    saved = response.json()
+    assert saved["contacts"]["phone"] == "+7 701 123 45 67" and saved["updated_at"] != first["updated_at"]
+    assert saved["projects"] == first["projects"] and saved["experiences"] == first["experiences"]
+    assert all(isinstance(entry["id"], int) for entry in saved["projects"] + saved["experiences"])
+
+    body.update(version=saved["version"], projects=[projects[0] | {"title": "New title"}, projects[1]])
+    response = await client.put(STUDENT_URL, json=body, headers=student.headers)
+    assert response.status_code == 200
+    changed = response.json()
+    assert not ({p["id"] for p in saved["projects"]} & {p["id"] for p in changed["projects"]})
+    assert changed["projects"][1] | {"id": saved["projects"][1]["id"]} == saved["projects"][1]
+    assert changed["experiences"] == saved["experiences"]

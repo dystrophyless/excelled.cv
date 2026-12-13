@@ -10,7 +10,7 @@ import { skillsServer, type ApiSkillsState } from "./support/skills-api";
 
 /*
  * Feature 008-profile-analysis, US1 (get feedback on the profile): S1 the entry on My profile, S2 the analysis page
- * /app/profile/analysis, and the round trip through Edit profile and Skills (ui-spec § 2; research R10–R14).
+ * /app/profile/analysis, and the round trip through the section pages of editing (016) and Skills (ui-spec § 2; research R10–R14).
  * The API is mocked with page.route (support/profile-analysis-api.ts); contract: specs/008-profile-analysis/contracts/.
  * Runs on desktop and mobile. The real AI service is never called.
  */
@@ -74,6 +74,14 @@ async function expectNoHorizontalScroll(page: Page) {
 const running = (over: Partial<NonNullable<ApiAnalysisState["run"]["running"]>> = {}) => ({ id: "run-1", started_at: "2026-12-02T09:19:55Z", sent_at: null, ...over });
 const run = (over: Partial<ApiAnalysisState["run"]> = {}): ApiAnalysisState["run"] => ({ available: true, running: null, last: null, remaining: 5, resets_at: null, ...over });
 const withAnalysis = (over: Partial<ApiAnalysisState> = {}): Partial<ApiAnalysisState> => ({ analysis: analysisFixture(), has_saved: true, ...over });
+
+/** Editing the first project of the Projects list: retitle it and Save (a stored change). */
+const changeFirstProject = async (page: Page) => {
+  await page.getByTestId("entry-tile").first().getByRole("link").click();
+  await page.getByLabel("Title").fill("Campus timetable bot 2");
+  await page.getByTestId("form-save").click();
+};
+const PROJECT_PAGE = /\/app\/profile\/edit\/projects\?back=/;
 
 /* ── S1 → S2: the first analysis starts by itself ─────────────────────────────────────────────────────── */
 
@@ -166,7 +174,7 @@ test.describe("the first analysis from My profile", () => {
     await page.goto("/app/profile");
     await expect(page.getByTestId("profile-identity")).toBeVisible();
     await expect(entry(page)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Edit profile" }).or(page.getByRole("link", { name: "Edit profile" }))).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit name and city" })).toBeVisible(); // no general "Edit profile": each section has its own Edit
   });
 });
 
@@ -623,52 +631,75 @@ test.describe("the round trip", () => {
     expect(skills!.puts).toHaveLength(0);
   });
 
-  test("Edit projects → Edit profile #projects → Save → back at the step with 'edited'", async ({ page }) => {
-    const { profile } = await open(page, withAnalysis());
+  test("Edit projects → Projects → a project → Save → back at the step with 'edited'", async ({ page }) => {
+    const { profile } = await open(page, withAnalysis(), { profile: ONE_PROJECT });
     await page.getByRole("button", { name: "Edit projects" }).click();
 
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#projects$/);
+    await expect(page).toHaveURL(PROJECT_PAGE);
     expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?step=s1&made=${MADE_MS}`);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
     await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await changeFirstProject(page);
 
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
-    await expect(toast(page).filter({ hasText: /^Saved$/ })).toHaveCount(1);
+    await expect(toast(page).filter({ hasText: "Changes saved" })).toHaveCount(1);
     await expect(step(page, "s1")).toHaveAttribute("data-state", "edited");
     await expect(step(page, "s1")).toContainText("Projects edited");
     await expect(step(page, "s1")).toBeFocused();
-    expect(profile.puts).toHaveLength(1);
+    expect(profile.writes).toHaveLength(1);
     // the marker lasts for this analysis in this session: it is still there after a reload
     await page.reload();
     await expect(step(page, "s1")).toHaveAttribute("data-state", "edited");
   });
 
-  test("an experience card: Edit work experience → Edit profile #experience → Save → back with 'Work experience edited'", async ({ page }) => {
+  test("the same with Cancel: back at the step, not marked, nothing stored", async ({ page }) => {
+    const { profile } = await open(page, withAnalysis(), { profile: ONE_PROJECT });
+    await page.getByRole("button", { name: "Edit projects" }).click();
+    await page.getByTestId("entry-tile").first().getByRole("link").click();
+    await page.getByTestId("form-cancel").click(); // nothing typed: leaves at once, to the list while the section has entries
+    await expect(page).toHaveURL(PROJECT_PAGE);
+    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(step(page, "s1")).toHaveAttribute("data-state", "open");
+    await expect(step(page, "s1")).toBeFocused();
+    expect(profile.writes).toHaveLength(0);
+  });
+
+  test("a Save without a change goes back to the step with no mark", async ({ page }) => {
+    const { profile } = await open(page, withAnalysis(), { profile: ONE_PROJECT });
+    await page.getByRole("button", { name: "Edit projects" }).click();
+    await page.getByTestId("entry-tile").first().getByRole("link").click();
+    await page.getByTestId("form-save").click();
+    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
+    await expect(step(page, "s1")).toHaveAttribute("data-state", "open");
+    expect(profile.writes).toHaveLength(0);
+  });
+
+  test("an experience card: Edit work experience → Work experience → an entry → Save → back with 'Work experience edited'", async ({ page }) => {
     const exp = apiStep({
       id: "s9", kind: "profile", section: "experience", skill: null, priority: "high",
       title: "Say what you tested as a QA intern", reason: "A reader needs the result of your work.",
       evidence: "Tested the app", issue: "It names a task, not an outcome.", action: "Add what you checked and what you found.",
     });
-    const { profile } = await open(page, withAnalysis({ analysis: analysisFixture({ improvements: [exp] }) }));
+    const { profile } = await open(page, withAnalysis({ analysis: analysisFixture({ improvements: [exp] }) }), {
+      profile: { experiences: [{ id: 21, role: "QA intern", organisation: "Brightline Soft", kind: "internship", start: "2026-06", end: "2026-08", description: null }] },
+    });
     await expect(step(page, "s9")).toBeVisible();
     await step(page, "s9").getByRole("button", { name: "Edit work experience" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#experience$/);
+    await expect(page).toHaveURL(/\/app\/profile\/edit\/experience\?back=/);
     expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?step=s9&made=${MADE_MS}`);
-    await expect(page.locator("#experience")).toBeVisible();
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByTestId("entry-tile").first().getByRole("link").click();
+    await page.getByLabel("Organisation").fill("Brightline Soft Ltd");
+    await page.getByTestId("form-save").click();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
     await expect(step(page, "s9")).toHaveAttribute("data-state", "edited");
     await expect(step(page, "s9")).toContainText("Work experience edited");
-    expect(profile.puts).toHaveLength(1);
+    expect(profile.writes).toHaveLength(1);
   });
 
-  test("Back from Edit profile without saving: no marker", async ({ page }) => {
+  test("Back from a section page without saving: no marker", async ({ page }) => {
     await open(page, withAnalysis());
     await page.getByRole("button", { name: "Edit About" }).click();
-    await expect(page).toHaveURL(/#about$/);
+    await expect(page).toHaveURL(/\/app\/profile\/edit\/about-you\?back=.*#about$/);
     await page.getByRole("link", { name: "Profile analysis" }).click();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
     await expect(step(page, "s2")).toHaveAttribute("data-state", "open");
@@ -688,11 +719,11 @@ test.describe("the round trip", () => {
     await expect(tray(page)).not.toBeFocused();
   });
 
-  test("a foreign `back` is ignored on Edit profile and on Skills", async ({ page }) => {
+  test("a foreign `back` is ignored on a section page and on Skills", async ({ page }) => {
     await open(page, withAnalysis(), { skills: { skills: FIVE_SKILLS }, path: null });
     for (const bad of ["https://evil.example/app/profile/analysis", "//evil.example/app/profile/analysis", "/app/profile", "/app/profile/analysis/x", "javascript:alert(1)"]) {
-      await page.goto(`/app/profile/edit?back=${encodeURIComponent(bad)}#projects`);
-      await expect(page.getByTestId("student-profile-form")).toBeVisible();
+      await page.goto(`/app/profile/edit/projects?back=${encodeURIComponent(bad)}`);
+      await expect(page.getByTestId("add-entry")).toBeVisible();
       await expect(page.getByRole("link", { name: "Profile analysis" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Profile", exact: true })).toHaveAttribute("href", "/app/profile");
       await page.goto(`/app/profile/skills?add=Docker&back=${encodeURIComponent(bad)}`);
@@ -706,7 +737,7 @@ test.describe("the round trip", () => {
     await open(page, { fields: [], analysis: analysisFixture({ notes: [] }), has_saved: true });
     await expect(page.getByTestId("analysis-no-fields")).toContainText("No fields chosen.");
     await page.getByRole("button", { name: "Choose fields" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=%2Fapp%2Fprofile%2Fanalysis#looking-for$/);
+    await expect(page).toHaveURL(/\/app\/profile\/edit\/looking-for\?back=%2Fapp%2Fprofile%2Fanalysis$/);
     await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
   });
 
@@ -821,7 +852,7 @@ test.describe("step cards and the readout", () => {
     await expectNoA11yViolations(page);
   });
 
-  test("a profile step without a section offers Edit profile; the round trip opens the whole form and returns to the step", async ({ page }) => {
+  test("a profile step without a section offers Open profile; it opens My profile and the way back returns to the step", async ({ page }) => {
     await open(page, withAnalysis({
       analysis: analysisFixture({
         improvements: [
@@ -834,15 +865,14 @@ test.describe("step cards and the readout", () => {
       }),
     }));
     const g1 = step(page, "g1");
-    await expect(g1.getByRole("button", { name: "Edit profile" })).toBeVisible();
+    await expect(g1.getByRole("button", { name: "Open profile" })).toBeVisible();
+    await expect(g1.getByRole("button", { name: "Edit profile" })).toHaveCount(0);
     await expect(g1.getByTestId("analysis-clarification")).toHaveCount(0);
-    await g1.getByRole("button", { name: "Edit profile" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=[^#]*$/); // no section: no anchor
-    expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?step=g1&made=${MADE_MS}`);
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await g1.getByRole("button", { name: "Open profile" }).click();
+    await expect(page).toHaveURL(/\/app\/profile$/); // no section: My profile itself, nothing to come back to
+    await expect(page.getByTestId("profile-identity")).toBeVisible();
+    await page.goBack();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
-    await expect(step(page, "g1")).toBeFocused();
     await expect(step(page, "g1")).toHaveAttribute("data-state", "open"); // no section: nothing to mark as edited
     await expectNoA11yViolations(page);
   });
@@ -917,9 +947,9 @@ test.describe("step cards and the readout", () => {
 
 /** Saving the profile or the skills makes the stored analysis out of date on the (mock) server, as the real fingerprint does. */
 async function outdateOnSave(page: Page, server: Awaited<ReturnType<typeof analysisServer>>) {
-  for (const path of ["**/api/student/profile", /\/api\/student\/skills(\?.*)?$/]) {
+  for (const path of [/\/api\/student\/profile\/(about-you|studies|looking-for|languages|contacts|projects|experiences)(\/\d+)?(\?.*)?$/, /\/api\/student\/skills(\?.*)?$/]) {
     await page.route(path, (r) => {
-      if (r.request().method() === "PUT" && server.state.analysis) server.state.analysis.out_of_date = true;
+      if (r.request().method() !== "GET" && server.state.analysis) server.state.analysis.out_of_date = true;
       return r.fallback();
     });
   }
@@ -946,12 +976,11 @@ test.describe("out of date (US2)", () => {
   });
 
   test("editing the profile from a step: back on the page it reads out of date without a reload; Update replaces everything", async ({ page }) => {
-    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ hidden: ["s2"] }) }));
+    const { server } = await open(page, withAnalysis({ analysis: analysisFixture({ hidden: ["s2"] }) }), { profile: ONE_PROJECT });
     await outdateOnSave(page, server);
     await expect(page.getByTestId("analysis-out-of-date")).toHaveCount(0);
     await page.getByRole("button", { name: "Edit projects" }).click();
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await changeFirstProject(page);
 
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
     await expect(page.getByTestId("analysis-out-of-date")).toBeVisible();
@@ -1125,32 +1154,33 @@ test.describe("incomplete data (US3)", () => {
     await expect(page.getByRole("button", { name: "Add work experience" })).toHaveCount(0);
   });
 
-  test("the incomplete tray with both buttons: Add work experience opens Edit profile #experience and returns", async ({ page }) => {
+  test("the incomplete tray with both buttons: Add work experience opens Work experience and returns", async ({ page }) => {
     await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: null });
     await expect(page.getByRole("button", { name: "Add a project" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Add work experience" })).toBeVisible();
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: "Add work experience" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#experience$/);
+    await expect(page).toHaveURL(/\/app\/profile\/edit\/experience\?back=/);
     expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?focus=req-project`);
-    await expect(page.locator("#experience")).toBeVisible();
+    await expect(page.getByTestId("add-entry")).toBeVisible();
     await page.getByRole("link", { name: "Profile analysis" }).click();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
     await expect(req(page, "project")).toBeFocused();
   });
 
-  test("Add a project → Edit profile #projects → Save returns, then the stored analysis shows; nothing starts", async ({ page }) => {
+  test("Add a project → Projects → a new project → Save returns, then the stored analysis shows; nothing starts", async ({ page }) => {
     const { server, profile } = await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: analysisFixture(), has_saved: true });
     await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
     await page.getByRole("button", { name: "Add a project" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#projects$/);
+    await expect(page).toHaveURL(PROJECT_PAGE);
     expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?focus=req-project`);
     await expect(page.getByRole("link", { name: "Profile analysis" })).toBeVisible();
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
+    await page.getByTestId("add-entry").click();
+    await page.getByLabel("Title").fill("Air quality dashboard");
     server.elsewhere({ complete: true, projects_count: 1 });
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByTestId("form-save").click();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
-    expect(profile.puts).toHaveLength(1);
+    expect(profile.writes).toHaveLength(1);
     await expect(page.getByTestId("analysis-readout")).toBeVisible();
     await expect(page.getByTestId("analysis-incomplete")).toHaveCount(0);
     expect(server.posts).toHaveLength(0);
@@ -1159,9 +1189,10 @@ test.describe("incomplete data (US3)", () => {
   test("Add a project → Save returns to the intro when there is no stored analysis; no auto-start", async ({ page }) => {
     const { server } = await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: null });
     await page.getByRole("button", { name: "Add a project" }).click();
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
+    await page.getByTestId("add-entry").click();
+    await page.getByLabel("Title").fill("Air quality dashboard");
     server.elsewhere({ complete: true, projects_count: 1 });
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByTestId("form-save").click();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
     await expect(page.getByTestId("analysis-intro")).toBeVisible();
     await expect(send(page)).toHaveText("Analyze profile");
@@ -1171,7 +1202,7 @@ test.describe("incomplete data (US3)", () => {
   test("Back with still no project: focus returns to the requirement row, no marker", async ({ page }) => {
     await open(page, { complete: false, skills_count: 6, projects_count: 0, analysis: null });
     await page.getByRole("button", { name: "Add a project" }).click();
-    await expect(page).toHaveURL(/#projects$/);
+    await expect(page).toHaveURL(PROJECT_PAGE);
     await page.getByRole("link", { name: "Profile analysis" }).click();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
     await expect(req(page, "project")).toBeFocused();
@@ -1211,7 +1242,7 @@ test.describe("incomplete data (US3)", () => {
     const note = page.locator("#note-backend");
     await expect(note).toContainText("No feedback for this field yet. If you've done a project in this area, describe what you built.");
     await note.getByRole("button", { name: /Edit projects for/ }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#projects$/);
+    await expect(page).toHaveURL(PROJECT_PAGE);
     expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?focus=note-backend`);
     await page.getByRole("link", { name: "Profile analysis" }).click();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
@@ -1421,7 +1452,17 @@ async function holdAnalysisReads(page: Page) {
     release: () => { gate = null; release(); },
   };
 }
-const saveEdit = (page: Page) => page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+/** Removing a project is its own stored change: open it, press Remove; `saveEdit` confirms (the change is stored there). */
+const startRemovingFirstProject = async (page: Page) => {
+  await page.getByTestId("entry-tile").first().getByRole("link").click();
+  await page.getByTestId("remove-entry").click();
+};
+const saveEdit = (page: Page) => page.getByTestId("confirm-remove").click();
+const expectLastProjectRemoved = (profile: { writes: { method: string; target: string }[]; current: () => Record<string, unknown> }) => {
+  expect(profile.writes).toHaveLength(1);
+  expect(profile.writes[0]).toMatchObject({ method: "DELETE", target: "projects" });
+  expect(profile.current().projects).toEqual([]);
+};
 const actions = (page: Page) => page.getByRole("button", { name: /^Edit |^Review |Update analysis|Analyze profile/ });
 
 test.describe("a save that makes the profile incomplete (stale snapshot)", () => {
@@ -1430,13 +1471,12 @@ test.describe("a save that makes the profile incomplete (stale snapshot)", () =>
     const reads = await holdAnalysisReads(page);
     await expect(page.getByTestId("analysis-readout")).toBeVisible();
     await page.getByRole("button", { name: "Edit projects" }).click();
-    await page.getByRole("button", { name: "Remove project 1" }).click();
+    await startRemovingFirstProject(page);
     server.elsewhere({ complete: false, projects_count: 0 });
     reads.hold();
     await saveEdit(page);
     await expect(page).toHaveURL(/\/app\/profile\/analysis(\?.*)?$/);
-    expect(profile.puts).toHaveLength(1);
-    expect(profile.puts[0].projects).toEqual([]);
+    expectLastProjectRemoved(profile);
     await expect(page.getByTestId("analysis-loading")).toBeVisible();
     await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
     await expect(page.getByTestId("analysis-steps")).toHaveCount(0);
@@ -1450,12 +1490,12 @@ test.describe("a save that makes the profile incomplete (stale snapshot)", () =>
   test("the return read fails: the load error with Try again, then the checklist", async ({ page }) => {
     const { server, profile } = await open(page, withAnalysis(), { profile: ONE_PROJECT });
     await page.getByRole("button", { name: "Edit projects" }).click();
-    await page.getByRole("button", { name: "Remove project 1" }).click();
+    await startRemovingFirstProject(page);
     server.elsewhere({ complete: false, projects_count: 0 });
     server.failGet("server", "server"); // the query retries once
     await saveEdit(page);
     await expect(page).toHaveURL(/\/app\/profile\/analysis(\?.*)?$/);
-    expect(profile.puts[0].projects).toEqual([]);
+    expectLastProjectRemoved(profile);
     await expect(page.getByTestId("analysis-load-error")).toBeVisible();
     await expect(page.getByTestId("analysis-readout")).toHaveCount(0);
     await expect(actions(page)).toHaveCount(0);
@@ -1495,12 +1535,12 @@ test.describe("a delayed answer after a save (generation)", () => {
     await page.getByRole("button", { name: "Hide suggestion: Docker isn't listed in your skills" }).click();
     await expect.poll(() => server.puts.length).toBe(1);
     await page.getByRole("button", { name: "Edit projects" }).click();
-    await page.getByRole("button", { name: "Remove project 1" }).click();
+    await startRemovingFirstProject(page);
     server.elsewhere({ complete: false, projects_count: 0 });
     reads.hold();
     await saveEdit(page);
     await expect(page).toHaveURL(/\/app\/profile\/analysis(\?.*)?$/);
-    expect(profile.puts[0].projects).toEqual([]);
+    expectLastProjectRemoved(profile);
     await expect(page.getByTestId("analysis-loading")).toBeVisible();
     releaseHide(); // the old answer (complete = true) arrives while the return read is in flight
     await page.waitForTimeout(300);
@@ -2445,20 +2485,19 @@ test.describe("AI questions: the flow outlives the dialog, not the analysis", ()
 
 test.describe("AI questions: Edit and back", () => {
   test("Edit projects → Save returns to the step with focus", async ({ page }) => {
-    const { profile } = await open(page, withAnalysis());
+    const { profile } = await open(page, withAnalysis(), { profile: ONE_PROJECT });
     await openFlow(page);
     await answerAll(page);
     await nextButton(page).click();
     await page.getByTestId("refinement-edit").click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=.*#projects$/);
+    await expect(page).toHaveURL(PROJECT_PAGE);
     expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?step=s1&made=${MADE_MS}`);
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await changeFirstProject(page);
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
     await expect(step(page, "s1")).toHaveAttribute("data-state", "edited");
     await expect(step(page, "s1")).toBeFocused();
     await expect(dialog(page)).toHaveCount(0);
-    expect(profile.puts).toHaveLength(1);
+    expect(profile.writes).toHaveLength(1);
   });
 
   test("Edit projects → Cancel (the back link) returns to the step with focus and no marker", async ({ page }) => {
@@ -2467,18 +2506,18 @@ test.describe("AI questions: Edit and back", () => {
     await answerAll(page);
     await nextButton(page).click();
     await page.getByTestId("refinement-edit").click();
-    await expect(page).toHaveURL(/#projects$/);
+    await expect(page).toHaveURL(PROJECT_PAGE);
     await page.getByRole("link", { name: "Profile analysis" }).click();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
     await expect(step(page, "s1")).toHaveAttribute("data-state", "open");
     await expect(step(page, "s1")).toBeFocused();
-    expect(profile.puts).toHaveLength(0);
+    expect(profile.writes).toHaveLength(0);
     await ask(page).click();
     await expect(dialog(page)).toHaveAttribute("data-stage", "result");
     await expect(page.getByTestId("refinement-after")).toHaveText(AFTER_ALL);
   });
 
-  test("Edit profile → Cancel keeps a half-answered flow: the same question and answers", async ({ page }) => {
+  test("Edit projects → the back link keeps a half-answered flow: the same question and answers", async ({ page }) => {
     await open(page, withAnalysis());
     await openFlow(page);
     await tap(page, "10–30", "Question 2 of 3");
@@ -2515,19 +2554,18 @@ test.describe("AI questions: Edit and back", () => {
     await expect(radio(page, "10–30")).not.toBeChecked();
   });
 
-  test("a step without a section: the action is 'Edit profile' and it opens the whole form", async ({ page }) => {
+  test("a step without a section: the action is 'Open profile' and it opens My profile", async ({ page }) => {
     await open(page, genericAnalysis());
     await openFlow(page, "g1");
     await tap(page, "10–30");
     await nextButton(page).click();
-    await expect(page.getByTestId("refinement-edit")).toHaveText("Edit profile");
+    await expect(page.getByTestId("refinement-edit")).toHaveText("Open profile");
     await page.getByTestId("refinement-edit").click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=[^#]*$/);
-    expect(new URL(page.url()).searchParams.get("back")).toBe(`${ANALYSIS}?step=g1&made=${MADE_MS}`);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    await page.getByRole("link", { name: "Profile analysis" }).click();
+    await expect(page).toHaveURL(/\/app\/profile$/);
+    await expect(page.getByTestId("profile-identity")).toBeVisible();
+    await page.goBack();
     await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
-    await expect(step(page, "g1")).toBeFocused();
+    await expect(step(page, "g1")).toBeVisible();
   });
 
   test("the section's own label is the action: Edit About", async ({ page }) => {

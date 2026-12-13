@@ -112,7 +112,7 @@ function CareerInner() {
         result: CAREER_PATH,
         change: CHANGE_PATH,
         createProfile: `/onboarding?next=${encodeURIComponent(CAREER_PATH)}`,
-        projects: `/app/profile/edit?back=${BACK}#projects`,
+        projects: `/app/profile/edit/projects?back=${BACK}`,
         skills: `/app/profile/skills?back=${BACK}`,
         opening: (id, directionId) => `/app/opportunities/${id}?from=career&direction=${encodeURIComponent(directionId)}`,
         field: (value) => `/app/opportunities?field=${encodeURIComponent(value)}`,

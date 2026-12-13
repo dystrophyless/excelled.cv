@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { StateSwitcher, useViewState } from "@/components/dev";
 import { toast } from "@/components/ui";
-import { CATALOG, ROUTES, STUDENT } from "@/features/profiles/mocks";
+import { CATALOG, ROUTES, STUDENT, protoAddTo, protoSectionTo } from "@/features/profiles/mocks";
 import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
 import { CV_CYRILLIC, CV_LONG, CV_STORED, PICK_NEW } from "@/features/cv/mocks";
 import { CV_LIMITS, checkCvFile, cvFormatOf, type CvError, type CvFile, type CvLoadState, type CvNotice, type CvPick } from "@/features/cv/model";
@@ -154,7 +154,7 @@ function Inner({ state }: { state: CvPreviewState }) {
       state="ready"
       profile={STUDENT}
       catalog={CATALOG}
-      routes={{ edit: ROUTES.edit }}
+      routes={{ edit: ROUTES.edit }} sectionTo={protoSectionTo} addTo={protoAddTo}
       onRetry={() => navigate(ROUTES.profile)}
       cv={cv}
       skills={{ state: "ready", skills: [], suggestionCount: 0, hasCv: false, routes: { skills: "/app/profile/skills" } }}

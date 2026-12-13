@@ -24,6 +24,11 @@ async def test_detail_lists_experience_in_canonical_order_and_the_list_does_not(
     detail = await client.get(f'{url(vacancy.id)}/{profile_id}', headers=employer.headers)
     assert detail.status_code == 200
     assert detail.json()['experiences'] == EXPERIENCE_JSON
+    assert set(detail.json()['projects'][0]) == {'title', 'description', 'url'}
+    assert all(
+        set(entry) == {'role', 'organisation', 'kind', 'start', 'end', 'description'}
+        for entry in detail.json()['experiences']
+    )
     assert detail.json()['match']['reason'] is None  # 011: employers get no AI reason
     assert (await client.get(f'{url(vacancy.id)}/{plain_id}', headers=employer.headers)).json()['experiences'] == []
     page = await client.get(url(vacancy.id), headers=employer.headers)

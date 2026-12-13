@@ -15,7 +15,7 @@ export type AnalysisLinkProps = {
 export const ENTRY_LABEL = "Profile analysis";
 
 /**
- * S1 — the way to the analysis from My profile. Desktop: a secondary button beside "Edit profile". Below 1024: a short owner-only
+ * S1 — the way to the analysis from My profile. Desktop: the one secondary button in the header (the general "Edit profile" button is gone, 016). Below 1024: a short owner-only
  * text link under the page title.
  */
 export function AnalysisHeaderAction({ to, changed, onGoTo, children }: AnalysisLinkProps & { children?: ReactNode }) {

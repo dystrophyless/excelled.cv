@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { StateSwitcher, useViewState } from "@/components/dev";
 import { toast } from "@/components/ui";
-import { CATALOG, ROUTES as PROFILE_ROUTES, STUDENT } from "@/features/profiles/mocks";
+import { CATALOG, ROUTES as PROFILE_ROUTES, STUDENT, protoAddTo, protoSectionTo } from "@/features/profiles/mocks";
 import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
 import {
   ANALYSIS_LIMIT, ANALYSIS_READY, KNOWN_SKILLS, NOW_ISO, SAVED, SAVED_MAX, SAVED_MAX_LONG, SAVED_NEAR_FULL, SAVED_FEW, SAVED_LONG, SKILLS_CV, SUGGESTED, SUGGESTED_50, SUGGESTED_LOTS, SUGGESTED_MANY, SUGGESTED_NEXT,
@@ -283,7 +283,7 @@ function ProfileInner({ state }: { state: ProfilePreviewState }) {
       state="ready"
       profile={STUDENT}
       catalog={CATALOG}
-      routes={{ edit: PROFILE_ROUTES.edit }}
+      routes={{ edit: PROFILE_ROUTES.edit }} sectionTo={protoSectionTo} addTo={protoAddTo}
       onRetry={() => navigate(ROUTES.profile)}
       cv={cv}
       skills={{

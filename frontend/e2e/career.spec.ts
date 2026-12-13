@@ -716,20 +716,26 @@ test.describe("P0 and the return paths", () => {
     await expect(trays(page)).toHaveCount(1);
   });
 
-  test("Add a project: Edit profile says ← Career, Save returns to Career with no edited marker", async ({ page }) => {
+  test("Add a project: Projects says ← Career; Save in a new project returns to Career with no marker; the list link too", async ({ page }) => {
     await signedInAs(page, "student");
     await studentServer(page, studentProfileFixture());
     await mockProfileCatalog.ok(page);
-    await careerServer(page, withResult([UIUX, FRONTEND]));
+    await careerServer(page, withResult([PM]));
     await page.goto(PATH);
-    await expect(trays(page)).toHaveCount(2);
-    await page.goto("/app/profile/edit?back=%2Fapp%2Fcareer#projects");
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await expect(trays(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "Add a project" }).click();
+    await expect(page).toHaveURL(/\/app\/profile\/edit\/projects\?back=%2Fapp%2Fcareer$/);
     await expect(main(page).getByRole("link", { name: "Career" })).toBeVisible();
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByTestId("add-entry").click();
+    await expect(page).toHaveURL(/\/projects\/new\?back=%2Fapp%2Fcareer$/);
+    await page.getByLabel("Title").fill("Timetable bot");
+    await page.getByTestId("form-save").click();
+    // a stored change with `back`: straight back to Career, no `edited` mark (that is for the analysis only)
     await expect(page).toHaveURL(/\/app\/career$/);
-    await expect(trays(page)).toHaveCount(2);
+    await expect(trays(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "Add a project" }).click();
+    await main(page).getByRole("link", { name: "Career" }).click();
+    await expect(page).toHaveURL(/\/app\/career$/);
   });
 
   test("the thin-profile nudge sends Add a project and Add skills to pages that return to Career", async ({ page }) => {
@@ -747,8 +753,8 @@ test.describe("P0 and the return paths", () => {
     await signedInAs(page, "student");
     await studentServer(page, studentProfileFixture());
     await mockProfileCatalog.ok(page);
-    await page.goto("/app/profile/edit?back=%2Fapp%2Fcareer%2Fx%23projects");
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await page.goto("/app/profile/edit/projects?back=%2Fapp%2Fcareer%2Fx%23projects");
+    await expect(page.getByTestId("add-entry")).toBeVisible();
     await expect(main(page).getByRole("link", { name: "Career" })).toHaveCount(0);
   });
 });

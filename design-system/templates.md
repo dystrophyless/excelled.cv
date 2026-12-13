@@ -126,8 +126,8 @@ no Apply. No filter aside — personal lists are short.
 
 ### Detail (own profile) — `/styleguide/templates/profile`
 States: `default` `loading`; `?preview=1`
-The profile as employers see it + an owner-only panel (strength, CV with upload / replace / download / remove, visibility). Primary action "Edit profile".
-Edit profile → Preview opens `?preview=1`: info Alert "This is what companies see" + "Back to editing", owner panel hidden
+The profile as employers see it + an owner-only panel (strength, CV with upload / replace / download / remove, visibility). Each section has its own Edit button, there is no general "Edit profile"; student profile forms have no StickyBar, Cancel and Save follow the fields.
+`?preview=1` shows the preview: info Alert "This is what companies see" + "Back to editing", owner panel hidden
 (`TwoColumn` without `aside` renders main full width).
 Owner-only AI results read top to bottom (`/app/profile/analysis`, 008) use the same archetype at `Container content`
 without an aside: `PageHeader` (BackLink "My profile") → compact status `Tray` (caveat + readout; the one send action on

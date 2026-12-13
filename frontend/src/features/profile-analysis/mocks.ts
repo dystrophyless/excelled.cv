@@ -236,7 +236,7 @@ export const ANALYSIS_LONG: ProfileAnalysis = {
   })),
 };
 
-/** Revision 17: a profile step the model could not tie to a section (generic "Edit profile") next to a skill step. */
+/** Revision 17: a profile step the model could not tie to a section (generic "Open profile") next to a skill step. */
 export const ANALYSIS_GENERIC: ProfileAnalysis = {
   ...ANALYSIS,
   improvements: [

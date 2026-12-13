@@ -7,13 +7,13 @@ import {
   Tooltip,
 } from "@/components/ui";
 import {
-  EXPERIENCE_KINDS, EXPERIENCE_LIMITS, MAX_EXPERIENCES, MONTH_OPTIONS, currentMonth, yearOptions, type ExperienceValues,
+  EXPERIENCE_KINDS, EXPERIENCE_LIMITS, MONTH_OPTIONS, currentMonth, yearOptions, type ExperiencePart, type ExperienceValues,
 } from "../experience";
 import { MAJORS, UNIVERSITIES, findUniversity } from "../universities";
 import {
-  GRADUATED, LANGUAGES, LIMITS, MAX_FIELDS, MAX_ROWS, emptyExperience, emptyLanguage, emptyProject, studyYearOptions,
+  GRADUATED, LANGUAGES, LIMITS, MAX_FIELDS, MAX_ROWS, emptyLanguage, studyYearOptions,
   type CompanyErrors, type CompanyValues, type LanguageValues, type Option, type ProfileCatalog, type ProfileFormAlert,
-  type ProjectValues, type StudentErrors, type StudentValues,
+  type ProjectPart, type ProjectValues, type StudentErrors, type StudentValues,
 } from "../model";
 import styles from "./profiles.module.css";
 
@@ -263,59 +263,50 @@ function AddRow({ label, count, onClick, testId }: { label: string; count: numbe
   );
 }
 
-export function ProjectRows({ values, errors, onChange }: StudentFieldsProps) {
-  const rows = values.projects;
-  const box = useRowFocus(rows.length);
-  const set = (i: number, patch: Partial<ProjectValues>) => onChange({ projects: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+/**
+ * 016: the fields of ONE project, shared by the rows of the old long form and by the one-entry form (S4). Returns the fields only;
+ * the caller owns the container (a grid row, or a Stack in the form).
+ */
+export function ProjectFields({ value: r, errors, onChange }: {
+  value: ProjectValues;
+  errors?: Partial<Record<ProjectPart, string>>;
+  onChange: (patch: Partial<ProjectValues>) => void;
+}) {
   return (
-    <Stack ref={box} gap={16} data-testid="project-rows">
-      {rows.length === 0 && <p className={styles.rowMeta}>No projects yet.</p>}
-      {rows.length > 0 && (
-        <div className={styles.rowList}>
-          {rows.map((r, i) => (
-            <div key={r.id} className={styles.rowItem} data-row data-testid="project-row">
-              <div className={styles.rowHead}>
-                <span className={styles.rowTitle}>Project {i + 1}</span>
-                <RemoveRow label={`Remove project ${i + 1}`} onClick={() => onChange({ projects: rows.filter((_, j) => j !== i) })} />
-              </div>
-              <TextField
-                label="Title"
-                value={r.title}
-                maxLength={LIMITS.projectTitle}
-                placeholder="e.g. Campus timetable bot"
-                hint={`Up to ${LIMITS.projectTitle} characters`}
-                error={errors?.[`projects.${i}.title`]}
-                onChange={(e) => set(i, { title: e.target.value })}
-              />
-              <TextareaField
-                label="What it does"
-                optional
-                rows={4}
-                value={r.description}
-                maxLength={LIMITS.projectDescription}
-                placeholder="What you built, with what, for whom. Lines starting with “- ” make a list."
-                hint={charCount(r.description, LIMITS.projectDescription)}
-                error={errors?.[`projects.${i}.description`]}
-                onChange={(e) => set(i, { description: e.target.value })}
-              />
-              <TextField
-                label="Link"
-                optional
-                type="url"
-                inputMode="url"
-                value={r.url}
-                maxLength={LIMITS.website}
-                placeholder="e.g. github.com/you/project"
-                hint="Code, demo or write-up · we add https:// if it's missing"
-                error={errors?.[`projects.${i}.url`]}
-                onChange={(e) => set(i, { url: e.target.value })}
-              />
-            </div>
-          ))}
-        </div>
-      )}
-      <AddRow label="Add project" count={rows.length} onClick={() => onChange({ projects: [...rows, emptyProject()] })} testId="add-project" />
-    </Stack>
+    <>
+      <TextField
+        label="Title"
+        value={r.title}
+        maxLength={LIMITS.projectTitle}
+        placeholder="e.g. Campus timetable bot"
+        hint={`Up to ${LIMITS.projectTitle} characters`}
+        error={errors?.title}
+        onChange={(e) => onChange({ title: e.target.value })}
+      />
+      <TextareaField
+        label="What it does"
+        optional
+        rows={4}
+        value={r.description}
+        maxLength={LIMITS.projectDescription}
+        placeholder="What you built, with what, for whom. Lines starting with “- ” make a list."
+        hint={charCount(r.description, LIMITS.projectDescription)}
+        error={errors?.description}
+        onChange={(e) => onChange({ description: e.target.value })}
+      />
+      <TextField
+        label="Link"
+        optional
+        type="url"
+        inputMode="url"
+        value={r.url}
+        maxLength={LIMITS.website}
+        placeholder="e.g. github.com/you/project"
+        hint="Code, demo or write-up · we add https:// if it's missing"
+        error={errors?.url}
+        onChange={(e) => onChange({ url: e.target.value })}
+      />
+    </>
   );
 }
 
@@ -370,105 +361,80 @@ function MonthField({ legend, value, onChange, error, disabled, placeholder, tes
 }
 
 /**
- * 015 Work experience editor. Same recipe as Projects: a hairline-separated list of entries, a ghost "Remove" per entry, "Add work
- * experience" under the list until 10 (then one line says why it is gone). Entries stay where they are while the student edits;
- * saving sorts them by date (current first), so there is no manual ordering. A new entry focuses its first field.
+ * 016: the fields of ONE work experience entry, shared by the rows of the old long form and by the one-entry form (S6).
+ * Fields only; the caller owns the container.
  */
-export function ExperienceRows({ values, errors, onChange }: StudentFieldsProps) {
-  const rows = values.experiences;
-  const box = useRowFocus(rows.length);
-  const set = (i: number, patch: Partial<ExperienceValues>) => onChange({ experiences: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+export function ExperienceFields({ value: r, errors, onChange }: {
+  value: ExperienceValues;
+  errors?: Partial<Record<ExperiencePart, string>>;
+  onChange: (patch: Partial<ExperienceValues>) => void;
+}) {
+  const err = (part: ExperiencePart) => errors?.[part];
   return (
-    <Stack ref={box} gap={16} data-testid="experience-rows">
-      {errors?.experiences && <Alert tone="error" data-testid="experience-section-error">{errors.experiences}</Alert>}
-      {rows.length === 0 && <p className={styles.rowMeta}>No work experience added.</p>}
-      {rows.length > 0 && (
-        <div className={styles.rowList}>
-          {rows.map((r, i) => {
-            const err = (part: string) => errors?.[`experiences.${i}.${part}` as keyof StudentErrors];
-            return (
-              <div key={r.id} className={styles.rowItem} data-row data-testid="experience-row">
-                <div className={styles.rowHead}>
-                  <span className={styles.rowTitle}>{r.role.trim() || `Experience ${i + 1}`}</span>
-                  <RemoveRow label={`Remove ${r.role.trim() || `experience ${i + 1}`}`} onClick={() => onChange({ experiences: rows.filter((_, j) => j !== i) })} />
-                </div>
-                <Grid min={200} gap={14}>
-                  <TextField
-                    label="Role"
-                    value={r.role}
-                    maxLength={EXPERIENCE_LIMITS.role}
-                    placeholder="e.g. QA intern"
-                    error={err("role")}
-                    onChange={(e) => set(i, { role: e.target.value })}
-                  />
-                  <TextField
-                    label="Organisation"
-                    value={r.organisation}
-                    maxLength={EXPERIENCE_LIMITS.organisation}
-                    placeholder="e.g. Brightline Soft"
-                    hint="Your own name is fine for freelance"
-                    error={err("organisation")}
-                    onChange={(e) => set(i, { organisation: e.target.value })}
-                  />
-                </Grid>
-                <SelectField
-                  label="Kind"
-                  value={r.kind}
-                  placeholder="Choose a kind"
-                  options={EXPERIENCE_KINDS}
-                  error={err("kind")}
-                  onChange={(kind) => set(i, { kind: kind as ExperienceValues["kind"] })}
-                />
-                <Grid min={260} gap={14}>
-                  <MonthField
-                    legend="Start"
-                    testId="experience-start"
-                    value={{ month: r.startMonth, year: r.startYear }}
-                    error={err("start")}
-                    onChange={(v) => set(i, { startMonth: v.month, startYear: v.year })}
-                  />
-                  <MonthField
-                    legend="End"
-                    testId="experience-end"
-                    value={r.current ? { month: "", year: "" } : { month: r.endMonth, year: r.endYear }}
-                    error={r.current ? undefined : err("end")}
-                    disabled={r.current}
-                    placeholder={r.current ? "Present" : undefined}
-                    onChange={(v) => set(i, { endMonth: v.month, endYear: v.year })}
-                  />
-                </Grid>
-                <Checkbox
-                  label="I currently work here"
-                  checked={r.current}
-                  onChange={(e) => set(i, { current: e.target.checked })}
-                  data-testid="experience-current"
-                />
-                <TextareaField
-                  label="What you did"
-                  optional
-                  rows={4}
-                  value={r.description}
-                  maxLength={EXPERIENCE_LIMITS.description}
-                  placeholder="What you worked on, with what, and what you did yourself. Lines starting with “- ” make a list."
-                  hint={charCount(r.description, EXPERIENCE_LIMITS.description)}
-                  error={err("description")}
-                  onChange={(e) => set(i, { description: e.target.value })}
-                />
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {rows.length >= MAX_EXPERIENCES ? (
-        <p className={styles.rowMeta} data-testid="experience-limit">{`You've added ${MAX_EXPERIENCES}, the maximum. Remove one to add another.`}</p>
-      ) : (
-        <div>
-          <Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => onChange({ experiences: [...rows, emptyExperience()] })} data-add data-testid="add-experience">
-            Add work experience
-          </Button>
-        </div>
-      )}
-    </Stack>
+    <>
+      <Grid min={200} gap={14}>
+        <TextField
+          label="Role"
+          value={r.role}
+          maxLength={EXPERIENCE_LIMITS.role}
+          placeholder="e.g. QA intern"
+          error={err("role")}
+          onChange={(e) => onChange({ role: e.target.value })}
+        />
+        <TextField
+          label="Organisation"
+          value={r.organisation}
+          maxLength={EXPERIENCE_LIMITS.organisation}
+          placeholder="e.g. Brightline Soft"
+          hint="Your own name is fine for freelance"
+          error={err("organisation")}
+          onChange={(e) => onChange({ organisation: e.target.value })}
+        />
+      </Grid>
+      <SelectField
+        label="Kind"
+        value={r.kind}
+        placeholder="Choose a kind"
+        options={EXPERIENCE_KINDS}
+        error={err("kind")}
+        onChange={(kind) => onChange({ kind: kind as ExperienceValues["kind"] })}
+      />
+      <Grid min={260} gap={14}>
+        <MonthField
+          legend="Start"
+          testId="experience-start"
+          value={{ month: r.startMonth, year: r.startYear }}
+          error={err("start")}
+          onChange={(v) => onChange({ startMonth: v.month, startYear: v.year })}
+        />
+        <MonthField
+          legend="End"
+          testId="experience-end"
+          value={r.current ? { month: "", year: "" } : { month: r.endMonth, year: r.endYear }}
+          error={r.current ? undefined : err("end")}
+          disabled={r.current}
+          placeholder={r.current ? "Present" : undefined}
+          onChange={(v) => onChange({ endMonth: v.month, endYear: v.year })}
+        />
+      </Grid>
+      <Checkbox
+        label="I currently work here"
+        checked={r.current}
+        onChange={(e) => onChange({ current: e.target.checked })}
+        data-testid="experience-current"
+      />
+      <TextareaField
+        label="What you did"
+        optional
+        rows={4}
+        value={r.description}
+        maxLength={EXPERIENCE_LIMITS.description}
+        placeholder="What you worked on, with what, and what you did yourself. Lines starting with “- ” make a list."
+        hint={charCount(r.description, EXPERIENCE_LIMITS.description)}
+        error={err("description")}
+        onChange={(e) => onChange({ description: e.target.value })}
+      />
+    </>
   );
 }
 

@@ -165,7 +165,7 @@ export function DashboardTemplate() {
                 s.profile === "loading" ? <><Skeleton width={130} height={14} /><Skeleton width={84} height={28} radius={10} /></> :
                 <>
                   <span>Next: {firstRun ? "add your skills" : "upload your CV"}</span>
-                  <Button variant={firstRun ? "primary" : "secondary"} size="sm" onClick={() => navigate("/app/profile/edit")}>{firstRun ? "Add skills" : "Upload CV"}</Button>
+                  <Button variant={firstRun ? "primary" : "secondary"} size="sm" onClick={() => navigate("/app/profile")}>{firstRun ? "Add skills" : "Upload CV"}</Button>
                 </>
               }
             >
@@ -239,7 +239,7 @@ export function DashboardTemplate() {
                     ) : s.matches === "empty" ? (
                       <EmptyState icon={<Icon name="skill" size={20} />} title="Add skills to see your matches"
                         description="We compare your skills with every vacancy and rank the best fits here."
-                        actions={<Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => navigate("/app/profile/edit")}>Add skills</Button>} />
+                        actions={<Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => navigate("/app/profile")}>Add skills</Button>} />
                     ) : (
                       <div className={styles.rows}>
                         {top.map((v) => {

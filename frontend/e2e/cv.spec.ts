@@ -311,7 +311,7 @@ test.describe("US1 load", () => {
     await expect(failed).toContainText("Check your connection and try again.");
     await expect(page.getByTestId("cv-none")).toHaveCount(0);
     await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
-    await expect(page.getByRole("button", { name: "Edit profile" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Edit name and city" })).toBeEnabled(); // 016: each section has its own Edit
     await expectNoA11yViolations(page);
     const again = failed.getByRole("button", { name: "Try again" });
     await again.focus();

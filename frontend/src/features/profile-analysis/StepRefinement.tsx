@@ -22,7 +22,7 @@ export const flowKey = (scope: Pick<FlowScope, "accountId" | "madeAt"> & { step:
 type Refusal = { status: 404 | 409 | 429 | 0; resetsAt?: string | null };
 
 export const editLabelOf = (step: ShownStep) =>
-  step.kind === "skill" ? "Review Skills" : step.section ? SECTION_TARGET[step.section].action : "Edit profile";
+  step.kind === "skill" ? "Review Skills" : step.section ? SECTION_TARGET[step.section].action : "Open profile";
 
 type Props = {
   scope: FlowScope;

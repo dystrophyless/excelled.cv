@@ -5,10 +5,10 @@ import { mockCv } from "./support/cv-api";
 import { mockSignIn, mockSignOut, signedInAs, signedOut } from "./support/auth-api";
 import {
   companyServer, mockCompanyCreate, mockProfileCatalog, mockStudentCreate, mockStudentProfile, mockVisibility, newEmployer, newStudent,
-  studentProfileFixture, studentServer, type Sink,
+  studentProfileFixture, type Sink,
 } from "./support/profiles-api";
 import { mockOpportunities } from "./support/opportunities-api";
-import { MADE_AT, analysisFixture, analysisServer, mockAnalysis } from "./support/profile-analysis-api";
+import { mockAnalysis } from "./support/profile-analysis-api";
 import { mockCatalog, mockCompanyProfile, mockSkills } from "./support/vacancies-api";
 
 /*
@@ -243,29 +243,6 @@ test.describe("US1 student profile", () => {
     await expect(step(page)).toContainText("Almaty");
   });
 
-  test("\"I'm not sure yet\" hides the fields, keeps them in memory and sends looking_for_fields: []", async ({ page }) => {
-    const { posted } = await startOnboarding(page);
-    await fillName(page);
-    await fillUniversity(page);
-    await fillMajor(page);
-    await page.getByRole("checkbox", { name: "Internship" }).check();
-    await page.getByRole("radio", { name: "I know which field" }).check();
-    await pickField(page, "Back", /^Backend/);
-    await page.getByRole("radio", { name: "I'm not sure yet" }).check();
-    await expect(page.getByTestId("field-choices")).toHaveCount(0);
-    // switching back shows the ticked field again
-    await page.getByRole("radio", { name: "I know which field" }).check();
-    await expect(page.getByTestId("field-choices")).toContainText("Backend");
-    await page.getByRole("radio", { name: "I'm not sure yet" }).check();
-    await cont(page).click();
-    await expectStep(page, "About");
-    await save(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    await expect(page.getByTestId("profile-looking-for")).toContainText("Open to any field");
-    await expect(page.getByTestId("profile-looking-for")).toContainText("Still exploring · Internship");
-    expect(posted[0]).toMatchObject({ looking_for_fields: [], position_types: ["internship"], city: null });
-  });
-
   test("014: three fields across IT and non-IT sections; at 3 the list closes and the input is read-only, a removed chip frees a slot", async ({ page }) => {
     const { posted } = await startOnboarding(page);
     await fillName(page);
@@ -444,20 +421,13 @@ test.describe("S2 My profile", () => {
     await expect(page.getByTestId("profile-completeness")).toContainText("0 of 6 added");
     await expectNoA11yViolations(page);
     await page.getByRole("button", { name: "Add city" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit#city$/);
+    await expect(page).toHaveURL(/\/app\/profile\/edit\/about-you\?back=%2Fapp%2Fprofile#city$/);
     await page.goBack();
     await page.getByRole("button", { name: "Write about yourself" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit#about$/);
+    await expect(page).toHaveURL(/\/app\/profile\/edit\/about-you\?back=%2Fapp%2Fprofile#about$/);
   });
 
-  test("Edit profile opens the edit page", async ({ page }) => {
-    await mockStudentProfile.ok(page);
-    await page.goto("/app/profile");
-    await page.getByRole("button", { name: "Edit profile" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit$/);
-  });
-
-  test("loading shows the skeleton with Edit disabled", async ({ page }) => {
+  test("loading shows the skeleton with no Edit buttons", async ({ page }) => {
     let release!: () => void;
     const held = new Promise<void>((r) => { release = r; });
     await mockStudentSkills.none(page); // 007: My profile also asks for the skills
@@ -468,7 +438,7 @@ test.describe("S2 My profile", () => {
     });
     await page.goto("/app/profile");
     await expect(page.getByTestId("student-profile")).toHaveAttribute("aria-busy", "true");
-    await expect(page.getByRole("button", { name: "Edit profile" })).toBeDisabled();
+    await expect(page.getByTestId("section-edit")).toHaveCount(0); // 016: nothing to edit until the profile is there
     await expectNoA11yViolations(page);
     release();
     await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
@@ -602,30 +572,6 @@ test.describe("S2 short texts", () => {
     await expectNoA11yViolations(page);
   });
 
-  test("authored breaks survive Save and a reload, and the counters count to 2000 and 1500", async ({ page }) => {
-    const server = await startEdit(page);
-    await page.getByLabel(/^About me/).fill(ABOUT_TEXT);
-    const description = page.getByTestId("project-row").first().getByLabel(/^What it does/);
-    await expect(description).toHaveAttribute("rows", "4");
-    await description.fill(DESCRIPTION_TEXT);
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts[0]).toMatchObject({ about: ABOUT_TEXT, projects: [{ description: DESCRIPTION_TEXT }] });
-    await page.reload();
-    await expect(page.getByTestId("profile-about").locator("p")).toHaveCount(3);
-    await expect(page.getByTestId("profile-about").getByRole("listitem")).toHaveCount(2);
-    await expect(page.getByTestId("profile-projects").locator("> li").filter({ hasText: "daily digests" })).toHaveCount(1);
-
-    await page.goto(EDIT);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    await page.getByLabel(/^About me/).fill("a".repeat(2000));
-    await expect(page.getByText("2000 of 2000 characters")).toBeVisible();
-    await page.getByLabel(/^About me/).pressSequentially("b");
-    await expect(page.getByLabel(/^About me/)).toHaveValue("a".repeat(2000));
-    await page.getByTestId("project-row").first().getByLabel(/^What it does/).fill("c".repeat(1500));
-    await expect(page.getByText("1500 of 1500 characters")).toBeVisible();
-    await expectNoA11yViolations(page);
-  });
 });
 
 /* ── US2 company profile ─────────────────────────────────────────────────── */
@@ -839,266 +785,9 @@ test.describe("US2 company profile", () => {
 
 /* ── US3 edit ────────────────────────────────────────────────────────────── */
 
-const EDIT = "/app/profile/edit";
 const bar = (page: Page) => page.getByTestId("unsaved-bar");
 const barSave = (page: Page) => bar(page).getByRole("button", { name: "Save", exact: true });
 const select = (page: Page, name: string) => page.getByRole("combobox", { name: new RegExp(`^${name}`) });
-
-async function choose(page: Page, combobox: string, option: string | RegExp, within = page.locator("body")) {
-  await within.getByRole("combobox", { name: new RegExp(`^${combobox}`) }).click();
-  await page.getByRole("option", { name: option }).first().click();
-}
-
-/** A signed-in student with the full profile stored on a stateful mock server, on the edit page. */
-async function startEdit(page: Page, path = EDIT) {
-  await signedInAs(page, "student", EMAIL);
-  await mockProfileCatalog.ok(page);
-  const server = await studentServer(page, FULL);
-  await page.goto(path);
-  await expect(page.getByTestId("student-profile-form")).toBeVisible();
-  return server;
-}
-
-test.describe("US3 edit (student)", () => {
-  test("US7QATest 1: the form is prefilled with the stored profile", async ({ page }) => {
-    await startEdit(page);
-    await expect(page.getByLabel("Full name")).toHaveValue("Maya Akhmetova");
-    await expect(page.getByRole("combobox", { name: "University" })).toHaveValue("Suleyman Demirel University");
-    await expect(page.getByRole("combobox", { name: "Major" })).toHaveValue("Computer Science");
-    await expect(select(page, "Degree")).toContainText("Bachelor's");
-    await expect(select(page, "Year of study")).toContainText("3rd year");
-    await expect(page.getByLabel(/GPA/)).toHaveValue("3.45");
-    await expect(page.getByRole("checkbox", { name: "Internship" })).toBeChecked();
-    await expect(page.getByRole("checkbox", { name: "Part-time" })).toBeChecked();
-    await expect(page.getByTestId("fields-input")).toContainText("Backend");
-    await expect(page.getByTestId("project-row")).toHaveCount(1);
-    await expect(page.getByTestId("language-row")).toHaveCount(2);
-    await expect(page.getByLabel(/Telegram/)).toHaveValue("@maya_akh");
-    await expect(bar(page)).toHaveCount(0);
-    await expectNoA11yViolations(page);
-  });
-
-  test("US7QATest 2: change the year, add a project and a language → Save → the profile shows them after a reload", async ({ page }) => {
-    const server = await startEdit(page);
-    await choose(page, "Year of study", "4th year");
-    await expect(bar(page)).toBeVisible();
-
-    await page.getByRole("button", { name: "Add project" }).click();
-    const project = page.getByTestId("project-row").nth(1);
-    await expect(project.getByLabel("Title")).toBeFocused();
-    await project.getByLabel("Title").fill("Almaty air quality dashboard");
-    await project.getByLabel(/^Link/).fill("github.com/maya-akh/aqi");
-
-    await page.getByRole("button", { name: "Add language" }).click();
-    const language = page.getByTestId("language-row").nth(2);
-    await expect(language.getByRole("combobox", { name: "Language 3" })).toBeFocused();
-    await language.getByRole("combobox", { name: "Language 3" }).fill("Turk");
-    await page.getByRole("option", { name: /^Turkish/ }).click();
-    await choose(page, "Level", "Basic", language);
-    await expectNoA11yViolations(page);
-
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    await expect(page.getByTestId("toast").filter({ hasText: "Changes saved" })).toBeVisible();
-    expect(server.puts).toHaveLength(1);
-    expect(server.puts[0]).toMatchObject({
-      version: 2, study_year: 4, graduated: false,
-      projects: [{ title: "Campus timetable bot" }, { title: "Almaty air quality dashboard", url: "https://github.com/maya-akh/aqi" }],
-      languages: [{ language: "Kazakh" }, { language: "English" }, { language: "Turkish", level: "basic" }],
-    });
-
-    await page.reload();
-    await expect(page.getByTestId("profile-identity")).toContainText("Computer Science · Bachelor's, 4th year");
-    await expect(page.getByTestId("profile-projects")).toContainText("Almaty air quality dashboard");
-    await expect(page.getByTestId("profile-languages")).toContainText("Turkish");
-  });
-
-  test("US7QATest 3: clearing the full name is refused on the field; the stored profile is unchanged", async ({ page }) => {
-    const server = await startEdit(page);
-    await page.getByLabel("Full name").fill("");
-    await page.getByLabel(/GPA/).fill("4.5");
-    await barSave(page).click();
-    await expect(page.getByText("Enter your full name")).toBeVisible();
-    await expect(page.getByText("Enter a GPA from 0.00 to 4.00, like 3.45")).toBeVisible();
-    await expect(page.getByTestId("error-summary")).toContainText("Fix 2 fields to save");
-    await expect(page.getByLabel("Full name")).toBeFocused();
-    await expectNoA11yViolations(page);
-    expect(server.puts).toHaveLength(0);
-    expect(server.current().full_name).toBe("Maya Akhmetova");
-    // Discard brings the stored values back
-    await bar(page).getByRole("button", { name: "Discard" }).click();
-    await expect(page.getByLabel("Full name")).toHaveValue("Maya Akhmetova");
-    await expect(bar(page)).toHaveCount(0);
-  });
-
-  test("US7QATest 4: leaving with unsaved changes asks first (router blocker and beforeunload)", async ({ page }) => {
-    await startEdit(page);
-    await page.getByLabel("Full name").fill("Maya A.");
-    await page.getByRole("link", { name: "Profile" }).click();
-    const dialog = page.getByRole("dialog", { name: "Leave without saving?" });
-    await expect(dialog).toBeVisible();
-    await expectNoA11yViolations(page);
-    await dialog.getByRole("button", { name: "Keep editing" }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page).toHaveURL(/\/app\/profile\/edit$/);
-    await expect(page.getByLabel("Full name")).toHaveValue("Maya A.");
-
-    // a reload / tab close asks the browser's question
-    const asked = page.waitForEvent("dialog");
-    await page.close({ runBeforeUnload: true });
-    const beforeUnload = await asked;
-    expect(beforeUnload.type()).toBe("beforeunload");
-    await beforeUnload.dismiss();
-  });
-
-  test("US7QATest 4b: Leave without saving goes on and keeps the stored profile", async ({ page }) => {
-    const server = await startEdit(page);
-    await page.getByLabel("Full name").fill("Maya A.");
-    await page.getByRole("link", { name: "Profile" }).click();
-    await page.getByTestId("confirm-leave").click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    await expect(page.getByTestId("profile-identity")).toContainText("Maya Akhmetova");
-    expect(server.puts).toHaveLength(0);
-  });
-
-  test("US7QATest 5: a save after another tab saved shows the conflict alert; Load latest loads the newer version", async ({ page }) => {
-    const server = await startEdit(page);
-    server.elsewhere({ study_year: 4 });
-    await page.getByLabel("Full name").fill("Maya Akhmetova-Sultan");
-    await barSave(page).click();
-    const conflict = page.getByTestId("conflict-alert");
-    await expect(conflict).toContainText("Your profile was changed elsewhere");
-    await expect(page.getByLabel("Full name")).toHaveValue("Maya Akhmetova-Sultan");
-    await expectNoA11yViolations(page);
-    expect(server.current().full_name).toBe("Maya Akhmetova");
-    await conflict.getByRole("button", { name: "Load latest version" }).click();
-    await expect(page.getByTestId("toast").filter({ hasText: "Loaded the latest version" })).toBeVisible();
-    await expect(select(page, "Year of study")).toContainText("4th year");
-    await expect(page.getByLabel("Full name")).toHaveValue("Maya Akhmetova");
-    await expect(bar(page)).toHaveCount(0);
-  });
-
-  test("conflict → Save again replaces the newer version with the edits (the 409's version is the base)", async ({ page }) => {
-    const server = await startEdit(page);
-    server.elsewhere({ study_year: 4 });
-    await page.getByLabel("Full name").fill("Maya Akhmetova-Sultan");
-    await barSave(page).click();
-    await expect(page.getByTestId("conflict-alert")).toBeVisible();
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts.map((p) => p.version)).toEqual([2, 3]);
-    expect(server.current()).toMatchObject({ full_name: "Maya Akhmetova-Sultan", version: 4 });
-  });
-
-  test("Add buttons on My profile open the section and focus its first field", async ({ page }) => {
-    await startEdit(page, `${EDIT}#gpa`);
-    await expect(page.getByLabel(/GPA/)).toBeFocused();
-    await page.goto(`${EDIT}#contacts`);
-    await expect(page.getByLabel(/^Phone/)).toBeFocused();
-    await page.goto(`${EDIT}#city`);
-    await expect(select(page, "City")).toBeFocused();
-  });
-
-  test("removing a row hands focus to Add; Discard brings it back", async ({ page }) => {
-    await startEdit(page);
-    await page.getByRole("button", { name: "Remove project 1" }).click();
-    await expect(page.getByTestId("project-row")).toHaveCount(0);
-    await expect(page.getByText("No projects yet.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add project" })).toBeFocused();
-    await page.getByRole("button", { name: "Remove language 1" }).click();
-    await expect(page.getByTestId("language-row")).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Add language" })).toBeFocused();
-    await bar(page).getByRole("button", { name: "Discard" }).click();
-    await expect(page.getByTestId("project-row")).toHaveCount(1);
-    await expect(page.getByTestId("language-row")).toHaveCount(2);
-  });
-
-  test("a 422 row error from the API shows on the row", async ({ page }) => {
-    const server = await startEdit(page);
-    server.failNext("validation", ["body", "projects", 0, "url"]);
-    await page.getByTestId("project-row").first().getByLabel(/^Link/).fill("github.com/maya-akh/bot2");
-    await barSave(page).click();
-    await expect(page.getByTestId("project-row").first().getByText("Enter a link like github.com/you/project")).toBeVisible();
-    await expect(page).toHaveURL(/\/app\/profile\/edit$/);
-  });
-
-  test("save error: the alert shows and the edits stay", async ({ page }) => {
-    const server = await startEdit(page);
-    server.failNext("server");
-    await page.getByLabel("Full name").fill("Maya A.");
-    await barSave(page).click();
-    await expect(page.getByTestId("save-error")).toContainText("Couldn't save your profile");
-    await expect(page.getByLabel("Full name")).toHaveValue("Maya A.");
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-  });
-
-  test("\"I'm not sure yet\" keeps the fields in memory; saving it sends looking_for_fields: []", async ({ page }) => {
-    const server = await startEdit(page);
-    const unsure = page.getByRole("checkbox", { name: "I'm not sure yet" });
-    await unsure.check();
-    await expect(page.getByRole("combobox", { name: /^Fields of work/ })).toBeDisabled();
-    await unsure.uncheck();
-    await expect(page.getByTestId("fields-input")).toContainText("Backend");
-    await expect(page.getByTestId("fields-input")).toContainText("Data Engineering");
-    await unsure.check();
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts[0]).toMatchObject({ looking_for_fields: [] });
-  });
-
-  test("the fields Combobox keeps focus when the 3rd field is picked", async ({ page }) => {
-    await startEdit(page);
-    const fields = page.getByRole("combobox", { name: /^Fields of work/ });
-    await fields.click();
-    await fields.fill("Dev");
-    await page.getByRole("option", { name: /^DevOps/ }).click();
-    await expect(page.getByTestId("fields-input")).toContainText("DevOps");
-    await expect(fields).toBeFocused();
-  });
-
-  test("014: the Looking for section replaces Law with Marketing and saves it", async ({ page }) => {
-    await signedInAs(page, "student", EMAIL);
-    await mockProfileCatalog.ok(page);
-    const server = await studentServer(page, { ...FULL, looking_for_fields: ["finance", "law", "backend"] });
-    await page.goto(EDIT);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    const fields = page.getByTestId("fields-input");
-    await expect(fields).toContainText("Finance and Accounting");
-    await expect(fields).toContainText("Law");
-    await page.getByRole("button", { name: "Remove Law" }).click();
-    const box = page.getByRole("combobox", { name: /^Fields of work/ });
-    await box.fill("Market");
-    await page.getByRole("option", { name: /^Marketing/ }).click();
-    await expect(fields).toContainText("Marketing");
-    await expect(fields).not.toContainText("Law");
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts[0]).toMatchObject({ looking_for_fields: ["finance", "backend", "marketing"] });
-    await expect(page.getByTestId("profile-looking-for")).toContainText("Finance and Accounting, Backend, Marketing");
-  });
-
-  test("load error: Try again loads the form", async ({ page }) => {
-    await signedInAs(page, "student", EMAIL);
-    await mockProfileCatalog.ok(page);
-    await mockStudentProfile.ok(page, FULL);
-    await mockStudentProfile.serverError(page, 2);
-    await page.goto(EDIT);
-    await expect(page.getByText("Couldn't load your profile")).toBeVisible();
-    await expectNoA11yViolations(page);
-    await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByLabel("Full name")).toHaveValue("Maya Akhmetova");
-  });
-
-  test("390 px: the edit form does not scroll sideways", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await startEdit(page);
-    await page.getByLabel("Full name").fill("Maya A.");
-    await expect(bar(page)).toBeVisible();
-    await expectNoHorizontalScroll(page);
-    await expectNoA11yViolations(page);
-  });
-});
 
 const COMPANY_STORED = {
   name: "Kaspi.kz", industry: "finance", size: "1000_plus", website: "https://kaspi.kz", city: "almaty",
@@ -1225,74 +914,6 @@ test.describe("account menu", () => {
 /* ── Implicit submit and sticky chrome on the edit forms ─────────────────────────────────────────────── */
 
 test.describe("edit forms: Enter and sticky chrome", () => {
-  test("student: Enter on a clean form does nothing; with changes it saves", async ({ page }) => {
-    const server = await startEdit(page);
-    const name = page.getByLabel("Full name");
-    await name.focus();
-    await page.keyboard.press("Enter");
-    await page.waitForTimeout(300);
-    expect(server.puts).toHaveLength(0);
-    await expect(page).toHaveURL(/\/app\/profile\/edit$/);
-
-    await name.fill("Maya A. Akhmetova");
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts).toHaveLength(1);
-  });
-
-  test("student from Profile analysis: Enter on a clean form neither returns nor marks the step edited", async ({ page }) => {
-    const madeMs = Date.parse(MADE_AT);
-    await signedInAs(page, "student", EMAIL);
-    const server = await studentServer(page, FULL);
-    await mockProfileCatalog.ok(page);
-    await analysisServer(page, { analysis: analysisFixture(), has_saved: true });
-    await page.goto(`${EDIT}?back=${encodeURIComponent(`/app/profile/analysis?step=s1&made=${madeMs}`)}#projects`);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    await page.getByLabel("Full name").focus();
-    await page.keyboard.press("Enter");
-    await page.waitForTimeout(300);
-    expect(server.puts).toHaveLength(0);
-    await expect(page).toHaveURL(/\/app\/profile\/edit\?back=/);
-
-    await page.getByRole("link", { name: "Profile analysis" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/analysis$/);
-    await expect(page.locator("#step-s1")).toHaveAttribute("data-state", "open");
-  });
-
-  test("student at 390 width: tabbing through Studies keeps focus clear of the header and the unsaved bar", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await startEdit(page);
-    await page.getByLabel("Full name").fill("Maya A. Akhmetova");
-    await expect(bar(page)).toBeVisible();
-    // the next control sits just below the bar: the browser scrolls it into view by the least distance
-    await select(page, "Degree").focus();
-    await page.evaluate(() => {
-      const r = document.activeElement!.getBoundingClientRect();
-      const barTop = document.querySelector('[data-testid="unsaved-bar"]')!.getBoundingClientRect().top;
-      window.scrollBy(0, r.bottom - barTop + 1);
-    });
-    let checked = 0;
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press("Tab");
-      await page.waitForTimeout(150);
-      const geo = await page.evaluate(() => {
-        const el = document.activeElement as HTMLElement;
-        const r = el.getBoundingClientRect();
-        const header = document.querySelector("header")!.getBoundingClientRect();
-        const barEl = document.querySelector('[data-testid="unsaved-bar"]')!;
-        return {
-          top: r.top, bottom: r.bottom, headerBottom: header.bottom, barTop: barEl.getBoundingClientRect().top,
-          inBar: barEl.contains(el), inStudies: Boolean(el.closest("#studies")),
-        };
-      });
-      if (geo.inBar || !geo.inStudies) break;
-      expect(geo.top, `control ${i} below the header`).toBeGreaterThanOrEqual(geo.headerBottom);
-      expect(geo.bottom, `control ${i} above the bar`).toBeLessThanOrEqual(geo.barTop);
-      checked++;
-    }
-    expect(checked).toBeGreaterThanOrEqual(2);
-  });
-
   test("company: Enter on a clean form does nothing; with changes it saves", async ({ page }) => {
     const server = await startCompanyEdit(page);
     const name = page.getByLabel("Company name");
@@ -1548,42 +1169,27 @@ test.describe("011 visibility", () => {
   });
 });
 
-/* ── 015 work experience (S1 My profile, S2 Edit profile) ─────────────────── */
+/* ── 015 work experience (S1 My profile; the entry forms are in profile-sections.spec.ts) ─────────────────── */
 
 test.describe("015 work experience", () => {
   const Y = new Date().getFullYear();
   const exp = (role: string, start: string, end: string | null, extra: Record<string, unknown> = {}) =>
     ({ role, organisation: "Brightline Soft", kind: "internship", start, end, description: null, ...extra });
   const WITH_EXPERIENCE = { ...FULL, experiences: [] as unknown[] };
-  const row = (page: Page, i: number) => page.getByTestId("experience-row").nth(i);
-
-  /** Pick a month and a year in the Start / End group of one entry. */
-  async function period(page: Page, i: number, group: "Start" | "End", month: string, year: string) {
-    await choose(page, `${group} month`, month, row(page, i));
-    await choose(page, `${group} year`, year, row(page, i));
-  }
-
-  async function addEntry(page: Page, i: number, role: string) {
-    await page.getByTestId("add-experience").click();
-    await expect(row(page, i).getByLabel("Role")).toBeFocused();
-    await row(page, i).getByLabel("Role").fill(role);
-    await row(page, i).getByLabel("Organisation").fill("Brightline Soft");
-    await choose(page, "Kind", "Internship", row(page, i));
-  }
 
   test.beforeEach(async ({ page }) => {
     await signedInAs(page, "student", EMAIL);
     await mockProfileCatalog.ok(page);
   });
 
-  test("S1 empty section shows the invitation; its action opens the editor section; axe", async ({ page }) => {
+  test("S1 empty section shows the invitation; its action opens a new entry; axe", async ({ page }) => {
     await mockStudentProfile.ok(page, studentProfileFixture({ ...WITH_EXPERIENCE }));
     await page.goto("/app/profile");
     const empty = page.getByTestId("profile-experience-empty");
     await expect(empty).toContainText("Internships, part-time jobs, volunteering and freelance work go here, if you have any.");
     await expectNoA11yViolations(page);
     await empty.getByRole("button", { name: "Add work experience" }).click();
-    await expect(page).toHaveURL(/\/app\/profile\/edit#experience$/);
+    await expect(page).toHaveURL(/\/app\/profile\/edit\/experience\/new\?back=%2Fapp%2Fprofile$/);
   });
 
   test("S1 filled: entries current-first with the period text; axe", async ({ page }) => {
@@ -1605,137 +1211,4 @@ test.describe("015 work experience", () => {
     await expectNoA11yViolations(page);
   });
 
-  test("add two entries (one current) → Save → My profile shows them current-first; remove one → Save → gone", async ({ page }) => {
-    test.slow(); // about ten select pickers and two saves: ~20 s on a quiet machine, over the 30 s default when the machine is busy
-    const server = await studentServer(page, studentProfileFixture({ ...WITH_EXPERIENCE }));
-    await page.goto(EDIT);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    await expect(page.getByTestId("experience-rows")).toContainText("No work experience added.");
-
-    // the older, finished entry first; the current one second: the saved order must flip them
-    await addEntry(page, 0, "Support volunteer");
-    await period(page, 0, "Start", "June", String(Y - 2));
-    await period(page, 0, "End", "August", String(Y - 2));
-    await addEntry(page, 1, "QA intern");
-    await period(page, 1, "Start", "September", String(Y - 1));
-    await row(page, 1).getByRole("checkbox", { name: "I currently work here" }).check();
-    await barSave(page).click();
-
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts).toHaveLength(1);
-    expect(server.puts[0].experiences).toEqual([
-      { role: "Support volunteer", organisation: "Brightline Soft", kind: "internship", start: `${Y - 2}-06`, end: `${Y - 2}-08`, description: null },
-      { role: "QA intern", organisation: "Brightline Soft", kind: "internship", start: `${Y - 1}-09`, end: null, description: null },
-    ]);
-    const entries = page.getByTestId("experience-entry");
-    await expect(entries.nth(0)).toContainText("QA intern");
-    await expect(entries.nth(0)).toContainText(`Sep ${Y - 1} – present`);
-    await expect(entries.nth(1)).toContainText(`Jun ${Y - 2} – Aug ${Y - 2}`);
-
-    await page.goto(EDIT);
-    await expect(page.getByTestId("experience-row")).toHaveCount(2);
-    await expect(row(page, 0).getByLabel("Role")).toHaveValue("QA intern"); // the editor shows the saved order
-    await page.getByRole("button", { name: "Remove Support volunteer" }).click();
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts[1].experiences).toHaveLength(1);
-    await expect(page.getByTestId("experience-entry")).toHaveCount(1);
-    await expect(page.getByTestId("profile-experience")).not.toContainText("Support volunteer");
-  });
-
-  test("a profile read without the experiences key is saved without it", async ({ page }) => {
-    const server = await studentServer(page, studentProfileFixture({ ...FULL }));
-    await page.goto(EDIT);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    await page.getByLabel("Full name").fill("Maya A.");
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts).toHaveLength(1);
-    expect(server.puts[0]).not.toHaveProperty("experiences");
-  });
-
-  test("a conflict does not make a form that never saw the entries send them (first read had no experiences key)", async ({ page }) => {
-    const server = await studentServer(page, studentProfileFixture({ ...FULL }));
-    await page.goto(EDIT);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    server.elsewhere({ experiences: [exp("QA intern", `${Y - 1}-03`, null)] });
-    await page.getByLabel("Full name").fill("Maya A.");
-    await barSave(page).click();
-    await expect(page.getByTestId("conflict-alert")).toBeVisible();
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.puts).toHaveLength(2);
-    expect(server.puts[0]).not.toHaveProperty("experiences");
-    expect(server.puts[1]).not.toHaveProperty("experiences");
-    expect(server.current().experiences).toHaveLength(1);
-  });
-
-  test("10 entries: no Add button, the limit line instead", async ({ page }) => {
-    const ten = Array.from({ length: 10 }, (_, i) => exp(`Role ${i + 1}`, `${Y - 3}-0${(i % 9) + 1}`, `${Y - 2}-0${(i % 9) + 1}`));
-    await studentServer(page, studentProfileFixture({ ...FULL, experiences: ten }));
-    await page.goto(EDIT);
-    await expect(page.getByTestId("experience-row")).toHaveCount(10);
-    await expect(page.getByTestId("add-experience")).toHaveCount(0);
-    await expect(page.getByTestId("experience-limit")).toContainText("You've added 10, the maximum. Remove one to add another.");
-  });
-
-  test("a saved month outside the year list still shows in its select", async ({ page }) => {
-    await studentServer(page, studentProfileFixture({ ...FULL, experiences: [exp("Lab assistant", "2005-03", "2005-09")] }));
-    await page.goto(EDIT);
-    await expect(row(page, 0).getByRole("combobox", { name: "Start year" })).toContainText("2005");
-    await expect(row(page, 0).getByRole("combobox", { name: "End year" })).toContainText("2005");
-  });
-
-  test("S2 validation: empty entry shows field messages and the Experience summary; axe", async ({ page }) => {
-    const server = await studentServer(page, studentProfileFixture({ ...WITH_EXPERIENCE }));
-    await page.goto(EDIT);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    await page.getByTestId("add-experience").click();
-    await page.getByTestId("add-experience").click();
-    await barSave(page).click();
-    await expect(page.getByText("Enter your role")).toHaveCount(2);
-    await expect(page.getByText("Enter the organisation")).toHaveCount(2);
-    for (const i of [0, 1]) {
-      await expect(row(page, i).getByText("Choose a start month and year").first()).toBeVisible();
-      await expect(row(page, i).getByText("Choose an end month and year").first()).toBeVisible();
-    }
-    await expect(page.getByTestId("error-summary")).toContainText("Experience 1 · Experience 2");
-    await expect(row(page, 0).getByLabel("Role")).toBeFocused();
-    await expectNoA11yViolations(page);
-    expect(server.puts).toHaveLength(0);
-  });
-
-  test("422 at an entry shows the field message; 422 at the section shows the section message", async ({ page }) => {
-    const server = await studentServer(page, studentProfileFixture({ ...WITH_EXPERIENCE, experiences: [exp("QA intern", `${Y - 1}-03`, null)] }));
-    await page.goto(EDIT);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    await row(page, 0).getByLabel("Role").fill("QA engineer");
-    server.failNext("validation", ["body", "experiences", 0, "organisation"]);
-    await barSave(page).click();
-    await expect(row(page, 0).getByText("Enter the organisation")).toBeVisible();
-    server.failNext("validation", ["body", "experiences"]);
-    await row(page, 0).getByLabel("Role").fill("QA engineer 2");
-    await barSave(page).click();
-    await expect(page.getByTestId("experience-section-error")).toContainText("up to 10");
-  });
-
-  test("409: Load latest version keeps the entry another tab added", async ({ page }) => {
-    const server = await studentServer(page, studentProfileFixture({ ...WITH_EXPERIENCE }));
-    await page.goto(EDIT);
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
-    server.elsewhere({ experiences: [exp("Data intern", `${Y - 1}-04`, `${Y - 1}-08`)] });
-    await page.getByLabel("Full name").fill("Maya Akhmetova-Sultan");
-    await barSave(page).click();
-    const conflict = page.getByTestId("conflict-alert");
-    await expect(conflict).toBeVisible();
-    await conflict.getByRole("button", { name: "Load latest version" }).click();
-    await expect(page.getByTestId("experience-row")).toHaveCount(1);
-    await expect(row(page, 0).getByLabel("Role")).toHaveValue("Data intern");
-    await expect(page.getByLabel("Full name")).toHaveValue("Maya Akhmetova");
-    // and a later save still carries the key (the 409 profile had it)
-    await page.getByLabel("Full name").fill("Maya A.");
-    await barSave(page).click();
-    await expect(page).toHaveURL(/\/app\/profile$/);
-    expect(server.current().experiences).toHaveLength(1);
-  });
 });

@@ -1,9 +1,10 @@
 import type { FieldGroup } from "@/lib/field-groups";
 import type { CurrencyOption } from "@/lib/money";
 import {
-  EXPERIENCE_PARTS, toExperienceIn, toExperienceValues, validateExperience,
+  EXPERIENCE_PARTS, toExperienceValues, validateExperience,
   type ExperiencePart, type ExperienceValues, type StudentExperience,
 } from "./experience";
+import type { FormSectionId } from "./sections";
 /*
  * 003-profiles: shared types, labels, limits and the client-side validation that mirrors the API (research R6).
  * Used by the Views (labels), the prototypes and the real pages (validation before PUT/POST, 422 mapping).
@@ -147,6 +148,14 @@ export type StudentProfile = {
   /** 011: the one-time notice has not been answered yet */
   visibilityNotice?: boolean;
 };
+
+/**
+ * 016: the signed-in student's OWN profile. Its entries carry the database `id` the section and entry writes address; the shared
+ * `StudentProfile` (employer pages, onboarding, the views) has none, and an own profile is assignable to it.
+ */
+export type OwnProject = StudentProject & { id: number };
+export type OwnExperience = StudentExperience & { id: number };
+export type OwnStudentProfile = Omit<StudentProfile, "projects" | "experiences"> & { projects: OwnProject[]; experiences: OwnExperience[] };
 
 export const STUDENT_FIELD_LABEL: Record<StudentField, string> = {
   fullName: "Full name",
@@ -293,6 +302,17 @@ const text = (v: string, min: number, max: number, empty: string) => {
   return undefined;
 };
 
+/** 016: the rules of one project (title, description, link), also used by the project form on its own. */
+export function validateProject(p: ProjectValues): Partial<Record<ProjectPart, string>> {
+  const e: Partial<Record<ProjectPart, string>> = {};
+  const title = text(p.title, 2, LIMITS.projectTitle, "Enter the project title");
+  if (title) e.title = title;
+  if (p.description.trim().length > LIMITS.projectDescription) e.description = `Use ${LIMITS.projectDescription} characters or fewer`;
+  const url = link(p.url, "github.com/you/project");
+  if (url) e.url = url;
+  return e;
+}
+
 /** Client-side mirror of FR-002 / FR-003 / R6. Keys are built in edit-form order. */
 export function validateStudent(v: StudentValues): StudentErrors {
   const e: StudentErrors = {};
@@ -318,9 +338,7 @@ export function validateStudent(v: StudentValues): StudentErrors {
   else if (v.fieldChoice === "known" && v.fields.length > MAX_FIELDS) e.fields = `Choose up to ${MAX_FIELDS} fields`;
 
   v.projects.forEach((p, i) => {
-    set(`projects.${i}.title`, text(p.title, 2, LIMITS.projectTitle, "Enter the project title"));
-    if (p.description.trim().length > LIMITS.projectDescription) e[`projects.${i}.description`] = `Use ${LIMITS.projectDescription} characters or fewer`;
-    set(`projects.${i}.url`, link(p.url, "github.com/you/project"));
+    for (const [part, msg] of Object.entries(validateProject(p))) e[`projects.${i}.${part as ProjectPart}`] = msg;
   });
   const seen = new Set<string>();
   v.languages.forEach((l, i) => {
@@ -406,6 +424,23 @@ export const toStudentValues = (p: StudentProfile): StudentValues => ({
 const orNull = (s: string) => s.trim() || null;
 const withScheme = (s: string) => { const t = s.trim(); return t ? (/^https?:\/\//i.test(t) ? t : `https://${t}`) : null; };
 
+/**
+ * The GPA as the API stores it: a valid value in one canonical two-decimal form ("3.4", "3,4" and "3.40" are one value);
+ * text that is not a valid GPA stays as typed (trimmed), so validation and the request see what the student wrote.
+ */
+const canonicalGpa = (raw: string): string | null => {
+  const t = raw.trim();
+  if (!t) return null;
+  const dotted = t.replace(",", ".");
+  return GPA.test(t) && Number(dotted) <= 4 ? Number(dotted).toFixed(2) : dotted;
+};
+
+/** One project of the form → its wire shape (trimmed, https:// added). */
+export const toProjectIn = (p: ProjectValues) => ({ title: p.title.trim(), description: orNull(p.description), url: withScheme(p.url) });
+
+/** 016: an own project → the project form's values; the id is the entry's database id as text (the form's key). */
+export const toProjectValues = (p: OwnProject): ProjectValues => ({ id: String(p.id), title: p.title, description: p.description ?? "", url: p.url ?? "" });
+
 /** Form values → `StudentProfileIn` (contracts/profiles-api.md). The page adds `version` for PUT. */
 export const toStudentIn = (v: StudentValues) => ({
   full_name: v.fullName.trim(),
@@ -414,7 +449,7 @@ export const toStudentIn = (v: StudentValues) => ({
   major: v.major.trim(),
   study_year: v.studyYear === GRADUATED ? null : Number(v.studyYear),
   graduated: v.studyYear === GRADUATED,
-  gpa: v.gpa.trim() ? v.gpa.trim().replace(",", ".") : null,
+  gpa: canonicalGpa(v.gpa),
   looking_for_fields: v.fieldChoice === "unsure" ? [] : v.fields,
   position_types: v.positionTypes,
   city: v.city || null,
@@ -422,17 +457,42 @@ export const toStudentIn = (v: StudentValues) => ({
   contacts: {
     phone: orNull(v.phone),
     whatsapp: orNull(v.whatsapp),
-    telegram: orNull(v.telegram.replace(/^@/, "")),
+    telegram: orNull(v.telegram.trim().replace(/^@/, "")),
     linkedin_url: withScheme(v.linkedin),
     github_url: withScheme(v.github),
     website_url: withScheme(v.website),
   },
-  projects: v.projects.map((p) => ({ title: p.title.trim(), description: orNull(p.description), url: withScheme(p.url) })),
+  projects: v.projects.map(toProjectIn),
   languages: v.languages.map((l) => ({ language: l.language.trim(), level: l.level })),
 });
 
-/** 015: the `experiences` key of PUT. Kept out of `toStudentIn`, so the onboarding POST can never send it. */
-export const toExperiencesIn = (v: StudentValues) => v.experiences.map(toExperienceIn);
+/**
+ * 016: the body of one section's PUT (contracts/profile-sections-api.md): every key of the section, nothing else. `version` and
+ * `account_id` are added by the caller. Built from `toStudentIn`, so a value is normalised exactly once (trimmed, https:// added).
+ */
+export function toSectionIn(section: FormSectionId, v: StudentValues): Record<string, unknown> {
+  const i = toStudentIn(v);
+  switch (section) {
+    case "about-you": return { full_name: i.full_name, city: i.city, about: i.about };
+    case "studies": return { university: i.university, degree: i.degree, major: i.major, graduated: i.graduated, study_year: i.study_year, gpa: i.gpa };
+    case "looking-for": return { position_types: i.position_types, looking_for_fields: i.looking_for_fields };
+    case "languages": return { languages: i.languages };
+    case "contacts": return { ...i.contacts };
+  }
+}
+
+/** Which error keys belong to a section: each section checks only its own rules (FR-011). */
+const SECTION_ERROR_KEYS: Record<FormSectionId, (key: string) => boolean> = {
+  "about-you": (k) => ["fullName", "city", "about"].includes(k),
+  studies: (k) => ["university", "major", "degree", "studyYear", "gpa"].includes(k),
+  "looking-for": (k) => ["positionTypes", "fieldChoice", "fields"].includes(k),
+  languages: (k) => k.startsWith("languages."),
+  contacts: (k) => ["phone", "whatsapp", "telegram", "linkedin", "github", "website"].includes(k),
+};
+
+/** The shared rules of `validateStudent`, filtered to the section's keys. */
+export const validateSection = (section: FormSectionId, v: StudentValues): StudentErrors =>
+  Object.fromEntries(Object.entries(validateStudent(v)).filter(([k]) => SECTION_ERROR_KEYS[section](k))) as StudentErrors;
 
 /**
  * 422 `loc` → the form's error key: ["body","study_year"] → "studyYear", ["body","projects",1,"url"] → "projects.1.url",

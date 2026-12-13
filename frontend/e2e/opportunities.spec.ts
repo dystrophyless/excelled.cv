@@ -1356,18 +1356,18 @@ test.describe("US4 research type (S3)", () => {
     await expect(page.getByTestId("profile-looking-for")).toContainText("Internship or research");
   });
 
-  test("US4 QA 4: a student adds Research in profile edit; My profile reads 'a, b or c'", async ({ page }) => {
+  test("US4 QA 4: a student adds Research in Looking for; My profile reads 'a, b or c'", async ({ page }) => {
     const FULL = studentProfileFixture({ position_types: ["internship", "part_time"], version: 2 });
     await mockProfileCatalog.ok(page);
     const server = await studentServer(page, FULL);
-    await page.goto("/app/profile/edit");
-    await expect(page.getByTestId("student-profile-form")).toBeVisible();
+    await page.goto("/app/profile/edit/looking-for");
+    await expect(page.getByTestId("section-form")).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "Research" })).not.toBeChecked();
     await page.getByRole("checkbox", { name: "Research" }).check();
     await expectNoA11yViolations(page);
-    await page.getByTestId("unsaved-bar").getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByTestId("form-save").click();
     await expect(page).toHaveURL(/\/app\/profile$/);
-    expect((server.puts[0] as { position_types: string[] }).position_types).toEqual(["internship", "part_time", "research"]);
+    expect((server.writes[0].body as { position_types: string[] }).position_types).toEqual(["internship", "part_time", "research"]);
     await expect(page.getByTestId("profile-looking-for")).toContainText("Internship, part-time or research");
     await expectNoA11yViolations(page);
   });

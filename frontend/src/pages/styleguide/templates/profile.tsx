@@ -1,6 +1,6 @@
 import { useNavigate, useSearchParams } from "react-router";
 import { StudentLayout } from "@/app/layouts";
-import { Cluster, PageBody, Stack, TwoColumn } from "@/components/layout";
+import { Cluster, PageBody, Section, Stack, TwoColumn } from "@/components/layout";
 import { FactList, SkillChip } from "@/components/domain";
 import { Icon } from "@/components/icons";
 import { Alert, Avatar, Button, Card, Container, PageHeader, Skeleton, Tag, Tray, toast } from "@/components/ui";
@@ -10,10 +10,10 @@ import styles from "./templates.module.css";
 
 /*
  * TEMPLATE: Detail (own profile) — the student's profile exactly as employers see it, plus the owner's tools.
- * PageHeader (avatar-free title = name · FactList · actions: Copy link + primary "Edit profile") →
+ * PageHeader (avatar-free title = name · FactList · action: Copy link; no general "Edit profile": every section has its own Edit button) →
  * TwoColumn end 360: main = Card with About · Skills · Projects · Education · Languages;
  * aside = owner panel Tray (profile strength · CV · visibility), which employers never see.
- * Preview mode (?preview=1, opened from Edit profile → Preview): an info Alert "This is what companies see"
+ * Preview mode (?preview=1): an info Alert "This is what companies see"
  * with "Back to editing", and the owner panel is hidden — the page shows only what an employer sees.
  */
 
@@ -26,11 +26,18 @@ export function ProfileTemplate() {
   const navigate = useNavigate();
   const loading = state === "loading";
 
+  // each section edits on its own page; there is no "Edit profile" for the whole profile
+  const edit = (label: string, page: string) => (
+    <Button variant="ghost" size="sm" icon={<Icon name="edit" />} aria-label={`Edit ${label.toLowerCase()}`} onClick={() => navigate(`/app/profile/edit/${page}`)} data-testid="section-edit">
+      Edit
+    </Button>
+  );
+
   const ownerPanel = (
     <Tray
       data-testid="owner-panel"
       header={<span className={styles.trayLabel}><Icon name="lock" size={14} />Only you see this</span>}
-      footer={<><span>3 of 5 steps</span><Button variant="secondary" size="sm" onClick={() => navigate("/app/profile/edit")}>Complete</Button></>}
+      footer={<><span>3 of 5 steps</span><Button variant="secondary" size="sm" onClick={() => navigate("/app/profile")}>Complete</Button></>}
     >
       <Stack gap={14}>
         <Stack gap={8}>
@@ -43,7 +50,7 @@ export function ProfileTemplate() {
             <span className={styles.rowTitle}>CV</span>
             <span className={styles.rowMeta}>Not uploaded — profiles with a CV get 3× more replies</span>
           </span>
-          <Button variant="secondary" size="sm" icon={<Icon name="upload" />} onClick={() => navigate("/app/profile/edit")}>Upload</Button>
+          <Button variant="secondary" size="sm" icon={<Icon name="upload" />} onClick={() => navigate("/app/profile")}>Upload</Button>
         </Cluster>
         <div className={styles.divider} />
         <Cluster justify="between" nowrap>
@@ -74,7 +81,6 @@ export function ProfileTemplate() {
           actions={preview ? undefined : (
             <Cluster gap={8}>
               <Button variant="secondary" size="sm" icon={<Icon name="link" />} onClick={() => toast("Profile link copied")}>Copy link</Button>
-              <Button size="sm" icon={<Icon name="edit" />} onClick={() => navigate("/app/profile/edit")}>Edit profile</Button>
             </Cluster>
           )}
         />
@@ -83,7 +89,7 @@ export function ProfileTemplate() {
             <Alert
               tone="info"
               title="This is what companies see when you apply"
-              action={<Button variant="secondary" size="sm" icon={<Icon name="arrowLeft" />} onClick={() => navigate("/app/profile/edit")}>Back to editing</Button>}
+              action={<Button variant="secondary" size="sm" icon={<Icon name="arrowLeft" />} onClick={() => navigate("/app/profile")}>Back to editing</Button>}
             >
               Your private settings and profile strength are hidden in this view.
             </Alert>
@@ -104,21 +110,22 @@ export function ProfileTemplate() {
                         <span className={styles.rowMeta}>Looking for a backend internship · available from June 2027</span>
                       </span>
                     </Cluster>
-                    <div className={styles.prose}>
-                      <h3>About</h3>
-                      <p>Third-year CS student who likes building APIs. Interned at a local startup last summer and ships side projects in Python.</p>
-                      <h3>Skills</h3>
-                      <Cluster gap={6}>{STUDENT_SKILLS.map((sk) => <SkillChip key={sk} name={sk} />)}</Cluster>
-                      <h3>Projects</h3>
-                      <ul>
+                    <Section title="About" actions={edit("About", "about-you")}>
+                      <p className={styles.prose}>Third-year CS student who likes building APIs. Interned at a local startup last summer and ships side projects in Python.</p>
+                    </Section>
+                    <Section title="Skills"><Cluster gap={6}>{STUDENT_SKILLS.map((sk) => <SkillChip key={sk} name={sk} />)}</Cluster></Section>
+                    <Section title="Projects" actions={edit("Projects", "projects")}>
+                      <ul className={styles.prose}>
                         <li><strong>Campus events API</strong> — FastAPI + PostgreSQL, used by 3 student clubs</li>
                         <li><strong>Exam schedule bot</strong> — Telegram bot with 1 200 users</li>
                       </ul>
-                      <h3>Education</h3>
-                      <p>Suleyman Demirel University — BSc Computer Science, 2023–2027</p>
-                      <h3>Languages</h3>
-                      <p>Kazakh (native) · Russian (fluent) · English (B2)</p>
-                    </div>
+                    </Section>
+                    <Section title="Education" actions={edit("Education", "studies")}>
+                      <p className={styles.prose}>Suleyman Demirel University — BSc Computer Science, 2023–2027</p>
+                    </Section>
+                    <Section title="Languages" actions={edit("Languages", "languages")}>
+                      <p className={styles.prose}>Kazakh (native) · Russian (fluent) · English (B2)</p>
+                    </Section>
                   </Stack>
                 )}
               </Card>

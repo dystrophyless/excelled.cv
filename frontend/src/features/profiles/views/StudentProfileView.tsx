@@ -1,4 +1,3 @@
-import { useNavigate } from "react-router";
 import { StudentLayout } from "@/app/layouts";
 import { Fragment, type ReactNode } from "react";
 import { PageBody, Section, Stack, TwoColumn } from "@/components/layout";
@@ -9,9 +8,10 @@ import { CvBlock, CvJump, type CvBlockProps } from "@/features/cv/views/CvBlock"
 import { ProfileSkillsSection, type ProfileSkillsProps } from "@/features/skills/views/ProfileSkills";
 import { AnalysisHeaderAction, AnalysisMobileLink, type AnalysisLinkProps } from "@/features/profile-analysis/views/AnalysisLink";
 import { useCompact } from "@/features/skills/views/parts";
+import type { SectionId } from "../sections";
 import { formatDate, optionLabel, studyHeadline, type LoadState, type ProfileCatalog, type StudentProfile } from "../model";
 import {
-  AboutBlock, ContactList, EducationEntry, ExperienceEmpty, ExperienceList, LanguageList, LinesSkeleton, LookingForEntry, PrivateNote, ProfileChecklist, ProjectList,
+  AboutBlock, ContactList, SectionEdit, type AddTarget, EducationEntry, ExperienceEmpty, ExperienceList, LanguageList, LinesSkeleton, LookingForEntry, PrivateNote, ProfileChecklist, ProjectList,
   VisibilityBlock, VisibilityStatus, hasContacts, type VisibilityProps,
 } from "./profile-parts";
 import styles from "./profiles.module.css";
@@ -24,6 +24,13 @@ export type StudentProfileViewProps = {
   /** Labels: cities, degrees, fields, types, language levels */
   catalog: ProfileCatalog;
   routes: { edit: string };
+  /**
+   * 016: where a section's Edit button leads (`/app/profile/edit/<section>`, `hash` = a field inside it). Without it the buttons keep
+   * the old long form's address (`edit#<hash>`), so the earlier prototypes still work.
+   */
+  sectionTo?: (id: SectionId, hash?: string) => string;
+  /** 016: where "Add" (the checklist, the About and Work experience invitations) leads; default `edit#<target>` */
+  addTo?: (target: AddTarget) => string;
   onRetry?: () => void;
   /** 006: the CV block of the owner panel */
   cv: CvBlockProps;
@@ -44,24 +51,26 @@ function identityFacts(pr: StudentProfile, catalog: ProfileCatalog): Fact[] {
   ];
 }
 
+type SectionTo = (id: SectionId, hash?: string) => string;
+
 /** The card's sections under the identity, in order; empty optional ones are left out (the owner panel lists them). */
-function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: string, skills: ProfileSkillsProps): ReactNode[] {
+function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: string, skills: ProfileSkillsProps, to: SectionTo, addTo?: (t: AddTarget) => string): ReactNode[] {
   // Languages and Contacts are separate full-width sections (owner, round 14)
   const languages = pr.languages.length > 0 && (
-    <Section key="languages" title="Languages"><LanguageList profile={pr} levels={catalog.languageLevels} /></Section>
+    <Section key="languages" title="Languages" actions={<SectionEdit label="Languages" to={to("languages")} />}><LanguageList profile={pr} levels={catalog.languageLevels} /></Section>
   );
   const experiences = pr.experiences;
-  const contacts = hasContacts(pr) && <Section key="contacts" title="Contacts"><ContactList profile={pr} /></Section>;
+  const contacts = hasContacts(pr) && <Section key="contacts" title="Contacts" actions={<SectionEdit label="Contacts" to={to("contacts")} />}><ContactList profile={pr} /></Section>;
   return [
-    <Section key="looking-for" title="Looking for"><LookingForEntry profile={pr} fields={catalog.fields} types={catalog.types} /></Section>,
-    <Section key="about" title="About"><AboutBlock profile={pr} editTo={editTo} /></Section>,
-    <Section key="education" title="Education"><EducationEntry profile={pr} /></Section>,
+    <Section key="looking-for" title="Looking for" actions={<SectionEdit label="Looking for" to={to("looking-for")} />}><LookingForEntry profile={pr} fields={catalog.fields} types={catalog.types} /></Section>,
+    <Section key="about" title="About" actions={pr.about ? <SectionEdit label="About" to={to("about-you", "about")} /> : undefined}><AboutBlock profile={pr} editTo={editTo} addTo={addTo} /></Section>,
+    <Section key="education" title="Education" actions={<SectionEdit label="Education" to={to("studies")} />}><EducationEntry profile={pr} /></Section>,
     <ProfileSkillsSection key="skills" {...skills} />,
     // 015: always drawn, between Skills and Projects; empty = one neutral invitation (not counted in "Complete your profile")
-    <Section key="experience" title="Work experience">
-      {experiences.length > 0 ? <ExperienceList experiences={experiences} /> : <ExperienceEmpty editTo={editTo} />}
+    <Section key="experience" title="Work experience" actions={experiences.length > 0 ? <SectionEdit label="Work experience" to={to("experience")} /> : undefined}>
+      {experiences.length > 0 ? <ExperienceList experiences={experiences} /> : <ExperienceEmpty editTo={editTo} addTo={addTo} />}
     </Section>,
-    pr.projects.length > 0 && <Section key="projects" title="Projects"><ProjectList profile={pr} /></Section>,
+    pr.projects.length > 0 && <Section key="projects" title="Projects" actions={<SectionEdit label="Projects" to={to("projects")} />}><ProjectList profile={pr} /></Section>,
     languages,
     contacts,
   ].filter(Boolean);
@@ -69,7 +78,7 @@ function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: st
 
 /**
  * S2 — /app/profile. Archetype: Detail (own profile), reference /styleguide/templates/profile (variant A, chosen in round 7).
- * PageHeader "My profile" + the one primary "Edit profile" (aligned with the h1) · TwoColumn end 360 sticky ·
+ * PageHeader "My profile" (016: no general Edit button; each section and the name have their own "Edit") · TwoColumn end 360 sticky ·
  * main Card = the profile (identity · Looking for · About · Education · Projects · Languages | Contacts; each fact once;
  * empty optional sections are not drawn) · aside Tray = owner panel (header: privacy · card: "Complete your profile" with
  * Add while something optional is missing — nothing when all is filled — · footer: "Updated …").
@@ -77,11 +86,11 @@ function profileSections(pr: StudentProfile, catalog: ProfileCatalog, editTo: st
  * 008: the way to the profile analysis is a secondary header button (desktop) or a text link under the title (below 1024).
  */
 export function StudentProfileView(p: StudentProfileViewProps) {
-  const navigate = useNavigate();
   const compact = useCompact();
   const pr = p.profile;
   const loading = p.state === "loading" || (p.state === "ready" && !pr);
-  const editButton = <Button size="sm" icon={<Icon name="edit" />} disabled={loading} onClick={() => navigate(p.routes.edit)}>Edit profile</Button>;
+  // 016: no general "Edit profile"; every section has its own Edit button (the name and city at the top: About you)
+  const to: SectionTo = p.sectionTo ?? ((id, hash) => `${p.routes.edit}#${hash ?? id}`);
 
   return (
     <StudentLayout>
@@ -89,11 +98,7 @@ export function StudentProfileView(p: StudentProfileViewProps) {
         <PageHeader
           title="My profile"
           description={p.analysis && compact && p.state !== "error" ? <AnalysisMobileLink {...p.analysis} /> : undefined}
-          actions={p.state === "error" ? undefined : (
-            !compact && p.analysis ? (
-              <AnalysisHeaderAction {...p.analysis}>{editButton}</AnalysisHeaderAction>
-            ) : editButton
-          )}
+          actions={p.state === "error" || compact || !p.analysis ? undefined : <AnalysisHeaderAction {...p.analysis} />}
         />
         <PageBody>
           {p.state === "error" ? (
@@ -115,7 +120,7 @@ export function StudentProfileView(p: StudentProfileViewProps) {
                   header={loading ? <Skeleton width={180} height={14} /> : p.visibility ? <VisibilityStatus visible={p.visibility.visible} /> : <PrivateNote />}
                   footer={loading || !pr ? <Skeleton width={140} height={12} /> : <span>Profile updated {formatDate(pr.updatedAt)}</span>}
                 >
-                  {loading || !pr ? <LinesSkeleton lines={4} /> : <ProfileChecklist profile={pr} editTo={p.routes.edit} cv={<CvBlock {...p.cv} />} visibility={p.visibility && <VisibilityBlock {...p.visibility} />} />}
+                  {loading || !pr ? <LinesSkeleton lines={4} /> : <ProfileChecklist profile={pr} editTo={p.routes.edit} addTo={p.addTo} cv={<CvBlock {...p.cv} />} visibility={p.visibility && <VisibilityBlock {...p.visibility} />} />}
                 </Tray>
               }
               main={
@@ -164,8 +169,9 @@ export function StudentProfileView(p: StudentProfileViewProps) {
                             trailing={<CvJump state={p.cv.state} hasCv={Boolean(p.cv.cv)} />}
                           />
                         </span>
+                        <SectionEdit beside label="name and city" to={to("about-you")} />
                       </div>
-                      {profileSections(pr, p.catalog, p.routes.edit, p.skills).map((block, i) => (
+                      {profileSections(pr, p.catalog, p.routes.edit, p.skills, to, p.addTo).map((block, i) => (
                         <Fragment key={i}>
                           <div className={styles.divider} />
                           {block}
