@@ -270,13 +270,15 @@ test("saved: own list, remove with undo, closed vacancy has no Apply", async ({ 
   await expect(cards).toHaveCount(4);
 });
 
-// /app/profile and /app/profile/edit are real pages since 003-profiles (e2e/profiles.spec.ts); the reference template keeps
-// its owner panel and Edit still leads to the edit path. Its "Preview" demo (/app/profile?preview=1) no longer exists.
-test("profile template: owner panel and Edit leads to the edit form", async ({ page }) => {
+// /app/profile is a real page since 003-profiles (e2e/profiles.spec.ts); the reference template keeps its owner panel, and
+// (016) has no "Edit profile": every section has its own Edit button, which leads to that section's page.
+// Its "Preview" demo (/app/profile?preview=1) no longer exists.
+test("profile template: owner panel, no general Edit profile, a section's Edit leads to its page", async ({ page }) => {
   await page.goto("/styleguide/templates/profile");
   await expect(page.getByTestId("owner-panel")).toBeVisible();
-  await page.getByRole("button", { name: "Edit profile" }).click();
-  await expect(page).toHaveURL(/\/app\/profile\/edit$/);
+  await expect(page.getByRole("button", { name: "Edit profile" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit projects" }).click();
+  await expect(page).toHaveURL(/\/app\/profile\/edit\/projects$/);
 });
 
 test("settings: sign-in email is read-only", async ({ page }) => {
