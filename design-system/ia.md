@@ -1,6 +1,6 @@
 # Novio — information architecture
 
-Status: **approved** · 2026-10-30 · amended 2026-12-09 (004: student section "Opportunities"; 005: one public landing; 013: Career). Page archetypes (right column) are defined in `templates/`.
+Status: **approved** · 2026-10-30 · amended 2026-12-09 (004: student section "Opportunities"; 005: one public landing; 013: Career), 2026-12-12 (016: Edit profile by section). Page archetypes (right column) are defined in `templates/`.
 
 ## Roles
 
@@ -36,8 +36,8 @@ One account has one role, chosen at sign-up. Employers belong to a company (seve
 | `/app` | Home (hidden until real; redirects to `/app/opportunities`) | Dashboard |
 | `/app/applications` | My applications by status (hidden until real; redirects to Opportunities) | Tracker |
 | `/app/saved` | Saved opportunities (hidden until real; redirects to Opportunities) | Browse |
-| `/app/profile` | My profile as employers see it + “Visible to employers” block (hide / show), one-time notice for students from before 011, and owner-only CV block (upload, replace, download, remove); employers cannot see the CV except through a matching vacancy while visible | Detail |
-| `/app/profile/edit` | Edit profile: about, education, projects, experience, languages (the CV is managed on `/app/profile`, skills on `/app/profile/skills`; neither is edited here); accepts `?back=` for `/app/profile/analysis` and `/app/career` | Form |
+| `/app/profile` | My profile as employers see it, with an Edit button at the right of every section title and beside the name (016; no general "Edit profile" button) + “Visible to employers” block (hide / show), one-time notice for students from before 011, and owner-only CV block (upload, replace, download, remove); employers cannot see the CV except through a matching vacancy while visible | Detail |
+| `/app/profile/edit` | Edit profile (016): no page of its own, it redirects to `/app/profile` (old `#section` hashes go to the section below). Every section is a short form with Cancel and Save in the flow of the page (no floating bar), opened by the Edit button of that section on My profile: `/about-you` (name, city, About), `/studies`, `/looking-for`, `/languages`, `/contacts`. `/projects` and `/experience` list their entries (10 at most) and open one at `/projects/:entryId`, `/experience/:entryId` or `/new`, with Remove below the form. A field hash (`#city`, `#about`, `#gpa`) sets the focus. Accepts `?back=` for `/app/profile/analysis`, `/app/career` and `/app/profile`; without it Save and Cancel return to My profile (an entry to its list, the list to My profile). The CV is managed on `/app/profile`, skills on `/app/profile/skills`; neither is edited here | Form |
 | `/app/profile/skills` | Skills: analyse the stored PDF CV, review and save suggestions, add and remove skills by hand; accepts `?back=` for `/app/profile/analysis` and `/app/career`, and `?add=` to seed a skill | Detail (own profile) |
 | `/app/profile/analysis` | Profile analysis: AI feedback by field, "Start here" + next steps with deep links, what already works; started and updated by the student; reached from the "Profile analysis" header button on My profile (text link under the title on phones); guarded by the student profile; first entry uses `?start=1` with router state; the page uses `?step=&made=` for round trips | Detail (own profile), one column |
 | `/app/settings` | Account (sign-in email read-only, password), notifications, privacy, delete account | Settings |
