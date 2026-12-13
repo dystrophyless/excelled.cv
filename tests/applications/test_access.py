@@ -88,6 +88,11 @@ async def test_detail_carries_experience_for_an_active_applicant_hidden_from_can
     path = applicants_url(vacancy.id)
     detail = await client.get(f"{path}/{identifier}", headers=employer.headers)
     assert detail.status_code == 200 and detail.json()["experiences"] == EXPERIENCE_JSON
+    assert set(detail.json()["projects"][0]) == {"title", "description", "url"}
+    assert all(
+        set(entry) == {"role", "organisation", "kind", "start", "end", "description"}
+        for entry in detail.json()["experiences"]
+    )
     assert (await client.get(f"{path}/{plain}", headers=employer.headers)).json()["experiences"] == []
     page = await client.get(path, headers=employer.headers)
     assert page.status_code == 200 and len(page.json()["items"]) == 2

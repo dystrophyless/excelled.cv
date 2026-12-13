@@ -18,6 +18,16 @@ async def test_an_employer_creates_and_reads_the_company_profile(client, employe
     assert (await client.get(COMPANY_URL, headers=headers)).json() == body
 
 
+async def test_company_rejects_normalised_url_over_column_limit(client, employer):
+    first = (await client.get(COMPANY_URL, headers=employer.headers)).json()
+    response = await client.put(COMPANY_URL, headers=employer.headers, json=company_body(
+        website="a" * 189 + ".com", version=first["version"],
+    ))
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "website"]
+    assert (await client.get(COMPANY_URL, headers=employer.headers)).json() == first
+
+
 async def test_one_company_profile_per_employer(client, employer):
     second = await client.post(COMPANY_URL, json=company_body(), headers=employer.headers)
 
