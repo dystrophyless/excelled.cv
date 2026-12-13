@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api";
 import {
-  DEGREE_MAX_YEAR, MAX_FIELDS, studentErrorKey, type CompanyErrors, type CompanyField, type CompanyValues, type StudentErrors,
+  DEGREE_MAX_YEAR, MAX_FIELDS, MAX_ROWS, studentErrorKey, type CompanyErrors, type CompanyField, type CompanyValues, type StudentErrors,
   type StudentValues,
 } from "./model";
 
@@ -12,7 +12,6 @@ import {
 export const ROUTES = {
   studentOnboarding: "/onboarding",
   studentProfile: "/app/profile",
-  studentEdit: "/app/profile/edit",
   companyOnboarding: "/company/onboarding",
   companyProfile: "/company/profile",
   vacancies: "/company/vacancies",
@@ -63,6 +62,29 @@ export function studentErrorsFrom(error: unknown, values: StudentValues, clientE
     const key = studentErrorKey(item.loc);
     if (!key || out[key]) continue;
     out[key] = clientErrors[key] ?? fallbackMessage(key, values);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * 016: a 422 from a section's PUT. The `loc`s are flat (["body","phone"], ["body","languages",1,"level"]), so the usual mapping applies;
+ * one more exists: the whole `languages` list (["body","languages"]: more than 10, or one language twice). It has no field of its own,
+ * so the message goes on the row the rule points at (the second of two equal languages), else on the last row.
+ */
+export function sectionErrorsFrom(error: unknown, values: StudentValues, clientErrors: StudentErrors): StudentErrors | undefined {
+  if (!isApiError(error, "validation") || !error.validation?.length) return undefined;
+  const out: StudentErrors = { ...studentErrorsFrom(error, values, clientErrors) };
+  const wholeList = error.validation.some((item) => item.loc.length === 2 && item.loc[0] === "body" && item.loc[1] === "languages");
+  if (wholeList && values.languages.length && !Object.keys(out).some((k) => k.startsWith("languages."))) {
+    const seen = new Set<string>();
+    const twice = values.languages.findIndex((l) => {
+      const name = l.language.trim().toLowerCase();
+      if (seen.has(name)) return true;
+      seen.add(name);
+      return false;
+    });
+    const at = twice >= 0 ? twice : values.languages.length - 1;
+    out[`languages.${at}.language`] = twice >= 0 ? `${values.languages[twice].language.trim()} is already in your list` : `You can add up to ${MAX_ROWS} languages`;
   }
   return Object.keys(out).length ? out : undefined;
 }

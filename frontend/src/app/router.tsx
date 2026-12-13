@@ -23,8 +23,11 @@ import { ApplicationsPage } from "@/features/applications/ApplicationsPage";
 import { ProfileAnalysisPage } from "@/features/profile-analysis/ProfileAnalysisPage";
 import { CompanyOnboardingPage } from "@/features/profiles/CompanyOnboardingPage";
 import { CompanyProfilePage } from "@/features/profiles/CompanyProfilePage";
+import { ProfileEntriesPage } from "@/features/profiles/ProfileEntriesPage";
+import { ProfileEntryPage } from "@/features/profiles/ProfileEntryPage";
+import { oldEditTarget } from "@/features/profiles/sections";
+import { ProfileSectionPage } from "@/features/profiles/ProfileSectionPage";
 import { StudentOnboardingPage } from "@/features/profiles/StudentOnboardingPage";
-import { StudentProfileEditPage } from "@/features/profiles/StudentProfileEditPage";
 import { StudentProfilePage } from "@/features/profiles/StudentProfilePage";
 import { SkillsPage } from "@/features/skills/SkillsPage";
 import { StyleguidePage } from "@/pages/styleguide/styleguide-page";
@@ -75,6 +78,12 @@ function ToOpportunities({ withId }: { withId?: boolean }) {
   return <Navigate to={`/app/opportunities${withId && id ? `/${id}` : ""}${search}`} replace />;
 }
 
+/** 016: the old long form's address, by the hash it was opened with (`replace`, `?back=` kept). */
+function OldEditRedirect() {
+  const { search, hash } = useLocation();
+  return <Navigate to={oldEditTarget(search, hash)} replace />;
+}
+
 const publicOnly = (path: string, page: ReactNode) => ({ path, element: <RedirectIfSignedIn>{page}</RedirectIfSignedIn> });
 
 export const router = createBrowserRouter([
@@ -99,8 +108,20 @@ export const router = createBrowserRouter([
   { path: "/app/vacancies/:id", element: <ToOpportunities withId /> },
   // S2: the View renders StudentLayout itself
   { path: "/app/profile", element: <RequireRole role="student"><StudentProfilePage /></RequireRole> },
-  // S3: the View renders StudentLayout itself
-  { path: "/app/profile/edit", element: <RequireRole role="student"><StudentProfileEditPage /></RequireRole> },
+  // 016: the old long form's address only forwards (old links, bookmarks); anything not named below opens My profile
+  { path: "/app/profile/edit", element: <RequireRole role="student"><OldEditRedirect /></RequireRole> },
+  { path: "/app/profile/edit/*", element: <RequireRole role="student"><Navigate to="/app/profile" replace /></RequireRole> },
+  // 016 S2: one short form per section
+  ...(["about-you", "studies", "looking-for", "languages", "contacts"] as const).map((section) => ({
+    path: `/app/profile/edit/${section}`,
+    element: <RequireRole role="student"><ProfileSectionPage section={section} /></RequireRole>,
+  })),
+  // 016 S3-S6: the entries of Projects and Work experience (a list, one entry, a new one)
+  ...(["projects", "experience"] as const).flatMap((kind) => [
+    { path: `/app/profile/edit/${kind}`, element: <RequireRole role="student"><ProfileEntriesPage kind={kind} /></RequireRole> },
+    { path: `/app/profile/edit/${kind}/new`, element: <RequireRole role="student"><ProfileEntryPage kind={kind} mode="new" /></RequireRole> },
+    { path: `/app/profile/edit/${kind}/:entryId`, element: <RequireRole role="student"><ProfileEntryPage kind={kind} mode="edit" /></RequireRole> },
+  ]),
   // 007 S2: skills (find in the CV, review, edit); the View renders StudentLayout itself
   { path: "/app/profile/skills", element: <RequireRole role="student"><SkillsPage /></RequireRole> },
   // 008 S2: profile analysis; the View renders StudentLayout itself

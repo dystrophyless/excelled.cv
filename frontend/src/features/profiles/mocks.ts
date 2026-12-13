@@ -41,16 +41,35 @@ export const CATALOG: ProfileCatalog = {
 };
 
 export const BASE = "/prototypes/003-profiles";
+export const SECTION_BASE = "/prototypes/016-profile-section-edit";
+
+/** 016 prototype screens by section name (the analysis says `about`, `looking_for`; My profile says `about-you`, `looking-for`) */
+const SECTION_SCREEN: Record<string, string> = {
+  about: "about-you", "about-you": "about-you", city: "about-you", gpa: "studies", studies: "studies", "looking-for": "looking-for", looking_for: "looking-for",
+  experience: "experience", projects: "projects", languages: "languages", contacts: "contacts",
+};
+/** Where a section's Edit or Add leads in the prototypes; `back` is the 016 prototype's own key (profile, analysis, career). */
+export const sectionScreen = (section: string, opts: { hash?: string; back?: string } = {}) =>
+  `${SECTION_BASE}/${SECTION_SCREEN[section] ?? "profile"}${opts.back ? `?back=${opts.back}` : ""}${opts.hash ? `#${opts.hash}` : ""}`;
 export const ROUTES = {
   studentOnboarding: `${BASE}/onboarding`,
   profile: `${BASE}/profile`,
-  edit: `${BASE}/profile-edit`,
+  /** the editor of the profile is the 016 prototype (an Edit button per section); the long form is gone */
+  edit: `${SECTION_BASE}/profile`,
   companyOnboarding: `${BASE}/company-onboarding`,
   company: `${BASE}/company-profile`,
   /** after the company step: the employer's vacancies (002 prototype) */
   vacancies: "/prototypes/002-employer-vacancies/list",
   signIn: "/prototypes/001-user-auth/sign-in",
 };
+
+/** The Edit button of a section on My profile, in the prototypes (a View's `sectionTo`) */
+export const protoSectionTo = (id: string, hash?: string) => sectionScreen(id, { hash });
+/** The "Add" buttons of My profile, in the prototypes (a View's `addTo`): the field, or a new entry, and back to My profile */
+export const protoAddTo = (target: string) =>
+  target === "projects" ? `${SECTION_BASE}/project?entry=new&back=profile`
+  : target === "experience" ? `${SECTION_BASE}/experience-entry?entry=new&back=profile`
+  : sectionScreen(target, { back: "profile", hash: target === "city" || target === "about" || target === "gpa" ? target : undefined });
 
 /* ── Student ─────────────────────────────────────────────── */
 

@@ -84,7 +84,7 @@ export function ProfileSkillsSection({ state, skills, suggestionCount, hasCv, ro
       title="Skills"
       data-testid="profile-skills-section"
       aria-busy={state === "loading" || undefined}
-      actions={state === "ready" && skills.length > 0 ? <Button variant="ghost" size="sm" icon={<Icon name="edit" />} onClick={go}>Edit skills</Button> : undefined}
+      actions={state === "ready" && skills.length > 0 ? <span className={styles.editAction}><Button variant="ghost" size="sm" icon={<Icon name="edit" />} aria-label="Edit skills" onClick={go}>Edit</Button></span> : undefined}
     >
       {body}
     </Section>

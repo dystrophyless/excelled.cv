@@ -1,9 +1,11 @@
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type { FieldGroup } from "@/lib/field-groups";
 import { currenciesOrKnown, type CurrencyOption } from "@/lib/money";
-import type { CompanyProfile, CompanyValues, Option, ProfileCatalog, StudentProfile, StudentValues } from "./model";
+import type { CompanyProfile, CompanyValues, Option, OwnStudentProfile, ProfileCatalog, StudentValues } from "./model";
 import type { StudentExperience } from "./experience";
-import { toExperiencesIn, toStudentIn } from "./model";
+import type { FormSectionId } from "./sections";
+import { toExperienceIn } from "./experience";
+import { toSectionIn, toStudentIn } from "./model";
 
 /* Typed calls for specs/003-profiles/contracts/profiles-api.md + pure API <-> view-model mapping. */
 
@@ -27,6 +29,10 @@ export type ApiExperience = {
   description: string | null;
 };
 
+/** 016: the entries of the student's own profile carry their database id (candidate and applicant answers do not). */
+export type ApiOwnProject = { id: number; title: string; description: string | null; url: string | null };
+export type ApiOwnExperience = ApiExperience & { id: number };
+
 export type ApiStudentProfile = {
   full_name: string;
   university: string;
@@ -40,10 +46,10 @@ export type ApiStudentProfile = {
   city: string | null;
   about: string | null;
   contacts: ApiContacts;
-  projects: { title: string; description: string | null; url: string | null }[];
+  projects: ApiOwnProject[];
   languages: { language: string; level: string }[];
   /** 015: absent in an answer from an older server (research R3) */
-  experiences?: ApiExperience[];
+  experiences?: ApiOwnExperience[];
   version: number;
   created_at: string;
   updated_at: string;
@@ -100,7 +106,7 @@ export const companyProfileKey = (accountId: number | undefined) => ["me", accou
 /** Not 002's ["catalog"]: that key caches the vacancy-form shape of the same response. */
 export const profileCatalogKey = ["profile-catalog"] as const;
 
-export const toStudentProfile = (p: ApiStudentProfile): StudentProfile => ({
+export const toStudentProfile = (p: ApiStudentProfile): OwnStudentProfile => ({
   fullName: p.full_name,
   university: p.university,
   degree: p.degree,
@@ -120,9 +126,9 @@ export const toStudentProfile = (p: ApiStudentProfile): StudentProfile => ({
     githubUrl: p.contacts.github_url,
     websiteUrl: p.contacts.website_url,
   },
-  projects: p.projects.map((x) => ({ title: x.title, description: x.description, url: x.url })),
+  projects: p.projects.map((x) => ({ id: x.id, title: x.title, description: x.description, url: x.url })),
   languages: p.languages.map((x) => ({ language: x.language, level: x.level })),
-  experiences: (p.experiences ?? []).map((x) => ({ role: x.role, organisation: x.organisation, kind: x.kind, start: x.start, end: x.end, description: x.description })),
+  experiences: (p.experiences ?? []).map((x) => ({ id: x.id, role: x.role, organisation: x.organisation, kind: x.kind, start: x.start, end: x.end, description: x.description })),
   experiencesLoaded: p.experiences !== undefined,
   version: p.version,
   updatedAt: p.updated_at,
@@ -175,9 +181,9 @@ const COMPANY = "/api/company/profile";
 
 export const profileCatalog = async (): Promise<ProfileCatalog> => toProfileCatalog(await api<ApiProfileCatalog>("/api/catalog"));
 
-export const getStudent = async (signal?: AbortSignal): Promise<StudentProfile> => toStudentProfile(await api<ApiStudentProfile>(STUDENT, { signal }));
+export const getStudent = async (signal?: AbortSignal): Promise<OwnStudentProfile> => toStudentProfile(await api<ApiStudentProfile>(STUDENT, { signal }));
 
-export const createStudent = async (values: StudentValues): Promise<StudentProfile> =>
+export const createStudent = async (values: StudentValues): Promise<OwnStudentProfile> =>
   // the last onboarding step shows the visibility line above the submit (011 S5): the profile is created told
   toStudentProfile(await api<ApiStudentProfile>(STUDENT, { method: "POST", json: { ...toStudentIn(values), visibility_line_shown: true } }));
 
@@ -187,15 +193,36 @@ export const setVisibility = (visible: boolean): Promise<ApiVisibility> =>
 /** "OK" in the notice: marks it seen, changes nothing else. */
 export const markVisibilityNoticeSeen = (): Promise<ApiVisibility> => api<ApiVisibility>(`${STUDENT}/visibility/notice`, { method: "POST" });
 
+/** The current profile a 409 `version_conflict` carries (`detail.profile`), in the SPA's shape. */
+export const profileFromConflict = (error: unknown): OwnStudentProfile | undefined => {
+  if (!(error instanceof ApiError) || error.code !== "version_conflict") return undefined;
+  const current = error.detail?.profile as ApiStudentProfile | undefined;
+  return current ? toStudentProfile(current) : undefined;
+};
+
 /**
- * PUT. `experiencesLoaded` = the profile the form is based on carried the `experiences` key (GET or the 409 reload); only then
- * the key is sent. Without it the server keeps the stored entries (research R3).
+ * 016: one section's PUT (contracts/profile-sections-api.md). The body holds the section's keys, `version` and `account_id` (the account
+ * the form was opened for; a different signed-in account is a 409 `account_changed`).
  */
-export const updateStudent = async (values: StudentValues, version: number, experiencesLoaded = false): Promise<StudentProfile> =>
-  toStudentProfile(await api<ApiStudentProfile>(STUDENT, {
+export const saveStudentSection = async (section: FormSectionId, values: StudentValues, version: number, accountId: number): Promise<OwnStudentProfile> =>
+  toStudentProfile(await api<ApiStudentProfile>(`${STUDENT}/sections/${section}`, {
     method: "PUT",
-    json: { ...toStudentIn(values), ...(experiencesLoaded ? { experiences: toExperiencesIn(values) } : {}), version },
+    json: { ...toSectionIn(section, values), version, account_id: accountId },
   }));
+
+/** The entries' calls (US2 pages): POST adds last, PUT changes in place, DELETE takes `version` and `account_id` in the query. */
+export type EntryKind = "projects" | "experience";
+const ENTRY_PATH: Record<EntryKind, string> = { projects: `${STUDENT}/projects`, experience: `${STUDENT}/experiences` };
+type EntryBody = ReturnType<typeof toExperienceIn> | { title: string; description: string | null; url: string | null };
+
+export const addStudentEntry = async (kind: EntryKind, body: EntryBody, version: number, accountId: number): Promise<OwnStudentProfile> =>
+  toStudentProfile(await api<ApiStudentProfile>(ENTRY_PATH[kind], { method: "POST", json: { ...body, version, account_id: accountId } }));
+
+export const changeStudentEntry = async (kind: EntryKind, id: number, body: EntryBody, version: number, accountId: number): Promise<OwnStudentProfile> =>
+  toStudentProfile(await api<ApiStudentProfile>(`${ENTRY_PATH[kind]}/${id}`, { method: "PUT", json: { ...body, version, account_id: accountId } }));
+
+export const removeStudentEntry = async (kind: EntryKind, id: number, version: number, accountId: number): Promise<OwnStudentProfile> =>
+  toStudentProfile(await api<ApiStudentProfile>(`${ENTRY_PATH[kind]}/${id}?version=${version}&account_id=${accountId}`, { method: "DELETE" }));
 
 export const getCompany = async (): Promise<CompanyProfile> => toCompanyProfile(await api<ApiCompanyProfile>(COMPANY));
 

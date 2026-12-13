@@ -3,18 +3,16 @@ import { useBlocker, useLocation, useNavigate, useSearchParams } from "react-rou
 import { StateSwitcher, useViewState } from "@/components/dev";
 import { toast } from "@/components/ui";
 import {
-  CATALOG, COMPANY, COMPANY_NEWER, MOCK_EMAIL, ROUTES, STUDENT, STUDENT_MINIMAL, STUDENT_NEWER, STUDENT_LONG_TEXT, STUDENT_PARTIAL,
-} from "@/features/profiles/mocks";
+  CATALOG, COMPANY, COMPANY_NEWER, MOCK_EMAIL, ROUTES, STUDENT, STUDENT_MINIMAL, STUDENT_LONG_TEXT, STUDENT_PARTIAL, protoAddTo, protoSectionTo } from "@/features/profiles/mocks";
 import {
-  COMPANY_STEPS, EMPTY_COMPANY, EMPTY_STUDENT, PROFILE_TOASTS, STUDENT_STEPS, emptyLanguage, firstStepWithError, sameValues, stepErrors,
+  COMPANY_STEPS, EMPTY_COMPANY, EMPTY_STUDENT, PROFILE_TOASTS, STUDENT_STEPS, firstStepWithError, sameValues, stepErrors,
   toCompanyValues, toStudentValues, validateCompany, validateStudent,
-  type CompanyErrors, type CompanyValues, type LoadState, type ProfileFormAlert, type StudentErrors, type StudentField,
+  type CompanyErrors, type CompanyValues, type LoadState, type ProfileFormAlert, type StudentField,
   type StudentValues, type WizardStep,
 } from "@/features/profiles/model";
 import { CompanyOnboardingView } from "@/features/profiles/views/CompanyOnboardingView";
 import { CompanyProfileView } from "@/features/profiles/views/CompanyProfileView";
 import { StudentOnboardingView } from "@/features/profiles/views/StudentOnboardingView";
-import { StudentProfileEditView } from "@/features/profiles/views/StudentProfileEditView";
 import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
 import { CV_STORED } from "@/features/cv/mocks";
 import { CV_LIMITS } from "@/features/cv/model";
@@ -268,7 +266,7 @@ export function StudentProfilePrototype() {
         profile={state === "non-it" ? { ...STUDENT, lookingForFields: ["finance", "sales", "translation"] } : state === "minimal" ? STUDENT_MINIMAL : state === "partial" ? STUDENT_PARTIAL : state === "long-text" ? STUDENT_LONG_TEXT : STUDENT}
         email={MOCK_EMAIL}
         catalog={CATALOG}
-        routes={{ edit: ROUTES.edit }}
+        routes={{ edit: ROUTES.edit }} sectionTo={protoSectionTo} addTo={protoAddTo}
         onRetry={() => navigate(ROUTES.profile)}
         cv={STORED_CV}
         skills={{ state: "ready", skills: [], suggestionCount: 0, hasCv: false, routes: { skills: "/app/profile/skills" } }}
@@ -338,19 +336,7 @@ export function useEditForm<V extends object, E extends object>(opts: {
   };
 }
 
-/* ── S3 Edit profile ─────────────────────────────────────── */
-
-export function StudentEditPrototype() {
-  const state = useViewState(EDIT_STATES);
-  return (
-    <>
-      <StudentEditInner key={state} state={state} />
-      <StateSwitcher states={EDIT_STATES} />
-    </>
-  );
-}
-
-/** The profile page's "Add" buttons open `edit#<section>`: scroll there and focus its first field (the real page does the same). */
+/** The profile page's "Add" buttons open a field by its hash: scroll there and focus its first input (the real page does the same). */
 export function useSectionFromHash() {
   const { hash } = useLocation();
   useEffect(() => {
@@ -363,58 +349,6 @@ export function useSectionFromHash() {
     }, 0);
     return () => window.clearTimeout(t);
   }, [hash]);
-}
-
-function StudentEditInner({ state }: { state: EditState }) {
-  const navigate = useNavigate();
-  useSectionFromHash();
-  // 008: opened from a step of the profile analysis (`?back=<url>#section`): Back and Save return there, Save says which section
-  const [params] = useSearchParams();
-  const { hash } = useLocation();
-  const back = params.get("back");
-  const savedTo = back ? `${back}${back.includes("?") ? "&" : "?"}edited=${hash.slice(1).replace("-", "_")}` : null;
-  // 008: the analysis says how many projects the profile has (`?projects=0`), the editor starts from the same fixture
-  const noProjects = Boolean(back) && params.get("projects") === "0";
-  const loaded = toStudentValues(noProjects ? { ...STUDENT, projects: [] } : STUDENT);
-  const f = useEditForm<StudentValues, StudentErrors>({
-    state,
-    loaded,
-    newer: toStudentValues(STUDENT_NEWER),
-    dirtyPatch: { studyYear: "4", languages: [...loaded.languages, { ...emptyLanguage(), language: "Turkish", level: "basic" }] },
-    invalidPatch: {
-      fullName: "",
-      projects: loaded.projects.map((p, i) => (i === 1 ? { ...p, url: "github maya" } : p)),
-      languages: [...loaded.languages, { ...emptyLanguage(), language: "English", level: "fluent" }],
-    },
-    validate: validateStudent,
-    onSaved: (_before, after) => {
-      if (savedTo) { window.setTimeout(() => navigate(`${savedTo}&projects=${after.projects.length}`), 0); return; }
-      toast.success(PROFILE_TOASTS.saved);
-      window.setTimeout(() => navigate(ROUTES.profile), 0);
-    },
-  });
-
-  return (
-    <StudentProfileEditView
-      state={loadState(state)}
-      values={f.values}
-      dirty={f.dirty}
-      errors={f.errors}
-      formAlert={f.alert}
-      saving={f.saving}
-      leaveOpen={f.leaveOpen}
-      catalog={CATALOG}
-      routes={{ profile: back ?? ROUTES.profile }}
-      backLabel={back ? "Profile analysis" : undefined}
-      onChange={f.onChange}
-      onSave={f.onSave}
-      onDiscard={f.onDiscard}
-      onLeaveCancel={f.onLeaveCancel}
-      onLeaveConfirm={() => { if (!f.onLeaveConfirm()) navigate(back ?? ROUTES.profile); }}
-      onLoadLatest={f.onLoadLatest}
-      onRetry={() => navigate(ROUTES.edit)}
-    />
-  );
 }
 
 /* ── S5 Company profile ──────────────────────────────────── */

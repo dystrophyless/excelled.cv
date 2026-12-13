@@ -271,7 +271,7 @@ export function StepRow({ step, onEdit, onReview, onHide, onRefine, level = 4 }:
       {step.kind === "skill" && onReview ? (
         <Button variant={refine ? "ghost" : "secondary"} size={size} icon={<Icon name="skill" />} onClick={() => onReview(step)}>{step.skill ? `Review ${step.skill} in Skills` : "Review Skills"}</Button>
       ) : onEdit ? (
-        <Button variant={refine ? "ghost" : "secondary"} size={size} icon={<Icon name="edit" />} onClick={() => onEdit(step)}>{target?.action ?? "Edit profile"}</Button>
+        <Button variant={refine ? "ghost" : "secondary"} size={size} icon={<Icon name={target ? "edit" : "profile"} />} onClick={() => onEdit(step)}>{target?.action ?? "Open profile"}</Button>
       ) : null}
       {onHide && <Button variant="ghost" size={size} aria-label={`Hide suggestion: ${step.title}`} onClick={() => onHide(step)}>Hide</Button>}
     </span>

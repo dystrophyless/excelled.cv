@@ -5,16 +5,12 @@ import { toast } from "@/components/ui";
 import { CV_STORED } from "@/features/cv/mocks";
 import { CV_LIMITS } from "@/features/cv/model";
 import type { CvBlockProps } from "@/features/cv/views/CvBlock";
-import { CATALOG } from "@/features/profiles/mocks";
+import { CATALOG, protoAddTo, protoSectionTo, sectionScreen } from "@/features/profiles/mocks";
 import {
-  SAVED_KEY, STUDENT_EXPERIENCE_NEWER, STUDENT_LONG_EXPERIENCE, STUDENT_NO_EXPERIENCE, STUDENT_ONE_EXPERIENCE, STUDENT_TEN_EXPERIENCES,
-  STUDENT_WITH_EXPERIENCE,
+  SAVED_KEY, STUDENT_LONG_EXPERIENCE, STUDENT_NO_EXPERIENCE, STUDENT_ONE_EXPERIENCE, STUDENT_WITH_EXPERIENCE,
 } from "@/features/profiles/experience-mocks";
-import { sortExperiences, toExperienceIn, type StudentExperience } from "@/features/profiles/experience";
-import {
-  PROFILE_TOASTS, emptyExperience, toStudentValues, validateStudent, type LoadState, type StudentErrors, type StudentProfile, type StudentValues,
-} from "@/features/profiles/model";
-import { StudentProfileEditView } from "@/features/profiles/views/StudentProfileEditView";
+import type { StudentExperience } from "@/features/profiles/experience";
+import type { LoadState, StudentProfile } from "@/features/profiles/model";
 import { StudentProfileView } from "@/features/profiles/views/StudentProfileView";
 import { ANALYSIS_ASSESSMENTS, RUN_IDLE, data as analysisData } from "@/features/profile-analysis/mocks";
 import type { AnalysisData, AnalysisSection, Improvement, ProfileAnalysis } from "@/features/profile-analysis/model";
@@ -23,10 +19,9 @@ import { SAVED } from "@/features/skills/mocks";
 import { DETAILS_PATH, IDLE, PROJECTS_HREF, SKILLS_HREF, fieldHref, withResult } from "@/features/career/mocks";
 import type { CareerData } from "@/features/career/model";
 import { CareerView } from "@/features/career/views/CareerView";
-import { useEditForm, useSectionFromHash } from "./003-profiles";
 
 /*
- * Prototype wiring for 015-work-experience. Screens: My profile (Work experience filled / empty), Edit profile (the editor), Profile
+ * Prototype wiring for 015-work-experience. Screens: My profile (Work experience filled / empty), the editor is the 016 prototype, Profile
  * analysis (readiness row + an experience step), Career (an experience evidence row). The employer's Candidate and Applicant pages are
  * the 011 and 012 prototypes with 015's mock data: see registry.ts (the same screens, states "default" / "long-text" show the section,
  * "minimal" has none).
@@ -34,7 +29,7 @@ import { useEditForm, useSectionFromHash } from "./003-profiles";
  */
 
 const BASE = "/prototypes/015-work-experience";
-const ROUTES = { profile: `${BASE}/profile`, edit: `${BASE}/profile-edit`, analysis: `${BASE}/analysis` };
+const ROUTES = { profile: `${BASE}/profile`, edit: "/prototypes/016-profile-section-edit/profile", analysis: `${BASE}/analysis` };
 const noop = () => {};
 
 const STORED_CV: CvBlockProps = {
@@ -72,95 +67,12 @@ export function ProfilePrototype() {
         state="ready"
         profile={PROFILE_OF[state]()}
         catalog={CATALOG}
-        routes={{ edit: ROUTES.edit }}
+        routes={{ edit: ROUTES.edit }} sectionTo={protoSectionTo} addTo={protoAddTo}
         cv={STORED_CV}
         skills={{ state: "ready", skills: [], suggestionCount: 0, hasCv: false, routes: { skills: "/app/profile/skills" } }}
       />
       <StateSwitcher states={PROFILE_STATES} />
     </>
-  );
-}
-
-/* ── Edit profile ────────────────────────────────────────── */
-
-export const EDIT_STATES = ["default", "empty", "adding", "limit", "validation", "saving", "conflict", "long-text"] as const;
-type EditState = (typeof EDIT_STATES)[number];
-
-const BASE_OF: Record<EditState, StudentProfile> = {
-  default: STUDENT_WITH_EXPERIENCE,
-  empty: STUDENT_NO_EXPERIENCE,
-  adding: STUDENT_NO_EXPERIENCE,
-  limit: STUDENT_TEN_EXPERIENCES,
-  validation: STUDENT_WITH_EXPERIENCE,
-  saving: STUDENT_WITH_EXPERIENCE,
-  conflict: STUDENT_WITH_EXPERIENCE,
-  "long-text": STUDENT_LONG_EXPERIENCE,
-};
-
-export function EditPrototype() {
-  const state = useViewState(EDIT_STATES);
-  return (
-    <>
-      <EditInner key={state} state={state} />
-      <StateSwitcher states={EDIT_STATES} />
-    </>
-  );
-}
-
-function EditInner({ state }: { state: EditState }) {
-  const navigate = useNavigate();
-  useSectionFromHash();
-  // 008: opened from a step of the profile analysis (`?back=<url>#experience`): Back and Save return there
-  const [params] = useSearchParams();
-  const back = params.get("back");
-  const savedTo = back ? `${back}${back.includes("?") ? "&" : "?"}edited=experience` : null;
-
-  const loaded = toStudentValues(BASE_OF[state]);
-  const exp = loaded.experiences;
-  // "validation": the QA internship ends before it starts, and a new entry is left empty
-  const invalid: Partial<StudentValues> = {
-    experiences: [
-      ...exp.map((x) => (x.role === "QA intern" ? { ...x, endMonth: "03", endYear: "2026" } : x)),
-      emptyExperience(),
-    ],
-  };
-  const f = useEditForm<StudentValues, StudentErrors>({
-    // the shared hook's own state names
-    state: state === "adding" || state === "saving" || state === "conflict" ? (state === "adding" ? "dirty" : state) : state === "validation" ? "validation" : "default",
-    loaded,
-    newer: toStudentValues(STUDENT_EXPERIENCE_NEWER),
-    dirtyPatch: { experiences: [...exp, emptyExperience()] },
-    invalidPatch: invalid,
-    validate: validateStudent,
-    onSaved: (_before, after) => {
-      // what the API stores: trimmed entries, sorted by date (current first)
-      const stored = sortExperiences(after.experiences.map(toExperienceIn)) as StudentExperience[];
-      try { sessionStorage.setItem(SAVED_KEY, JSON.stringify(stored)); } catch { /* ignore */ }
-      toast.success(PROFILE_TOASTS.saved);
-      window.setTimeout(() => navigate(savedTo ?? `${ROUTES.profile}?state=saved`), 0);
-    },
-  });
-
-  return (
-    <StudentProfileEditView
-      state={"ready" satisfies LoadState}
-      values={f.values}
-      dirty={f.dirty}
-      errors={f.errors}
-      formAlert={f.alert}
-      saving={f.saving}
-      leaveOpen={f.leaveOpen}
-      catalog={CATALOG}
-      routes={{ profile: back ?? ROUTES.profile }}
-      backLabel={back ? "Profile analysis" : undefined}
-      onChange={f.onChange}
-      onSave={f.onSave}
-      onDiscard={f.onDiscard}
-      onLeaveCancel={f.onLeaveCancel}
-      onLeaveConfirm={() => { if (!f.onLeaveConfirm()) navigate(back ?? ROUTES.profile); }}
-      onLoadLatest={f.onLoadLatest}
-      onRetry={() => navigate(ROUTES.edit)}
-    />
   );
 }
 
@@ -204,14 +116,13 @@ export function AnalysisPrototype() {
 function AnalysisInner({ state }: { state: AnalysisState }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const here = encodeURIComponent(`${ROUTES.analysis}?state=${state}`);
   const [hidden, setHidden] = useState<string[]>([]);
   const edited: AnalysisSection[] = params.get("edited") === "experience" ? ["experience"] : [];
   const incomplete = state !== "result";
   const d: AnalysisData = incomplete
     ? analysisData({ complete: false, skillsCount: state === "incomplete-both" ? 2 : 6, projectsCount: 0, experiencesCount: 0, analysis: null })
     : analysisData({ analysis: { ...RESULT, hidden, outOfDate: edited.length > 0 }, projectsCount: 2, experiencesCount: 2, run: RUN_IDLE });
-  const toEdit = (hash: string) => navigate(`${ROUTES.edit}?back=${here}#${hash}`);
+  const toEdit = (section: string) => navigate(sectionScreen(section, { back: "analysis" }));
   return (
     <ProfileAnalysisView
       state="ready"
@@ -220,7 +131,7 @@ function AnalysisInner({ state }: { state: AnalysisState }) {
       skills={SAVED}
       edited={edited}
       focusStep={null}
-      routes={{ profile: ROUTES.profile, signIn: "/prototypes/001-user-auth/sign-in", skills: "/prototypes/007-cv-skills/skills?state=cv-ready-skills", chooseFields: `${ROUTES.edit}#looking-for` }}
+      routes={{ profile: ROUTES.profile, signIn: "/prototypes/001-user-auth/sign-in", skills: "/prototypes/007-cv-skills/skills?state=cv-ready-skills", chooseFields: sectionScreen("looking-for", { back: "analysis" }) }}
       onAnalyze={noop}
       onEdit={(step) => toEdit(step.section === "experience" ? "experience" : step.section ?? "about")}
       onReview={noop}

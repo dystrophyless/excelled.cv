@@ -145,7 +145,7 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /**
  * The steps the page renders, in order: profile fixes, then skills. A skill step needs its skill; a profile step may have no
- * section (revision 17: it opens Edit profile as a whole); duplicates (same skill, same section + title) are dropped; hidden ones are left out; a skill now in Skills is "added", a section
+ * section (revision 17: it opens My profile); duplicates (same skill, same section + title) are dropped; hidden ones are left out; a skill now in Skills is "added", a section
  * edited since the analysis is "edited". Fewer than 3 is fine: nothing is padded.
  */
 export function shownSteps(a: ProfileAnalysis, skills: string[], edited: AnalysisSection[], noFields: boolean): ShownStep[] {
@@ -153,7 +153,7 @@ export function shownSteps(a: ProfileAnalysis, skills: string[], edited: Analysi
   const out: ShownStep[] = [];
   for (const i of a.improvements) {
     if (a.hidden.includes(i.id)) continue;
-    // a profile step may have no section (the model could not name one): it stays, with a generic "Edit profile"
+    // a profile step may have no section (the model could not name one): it stays, with a generic "Open profile"
     if (i.kind === "skill" && !i.skill) continue;
     // with no fields the readout already offers "Choose fields": one way to the same place
     if (noFields && i.section === "looking_for") continue;

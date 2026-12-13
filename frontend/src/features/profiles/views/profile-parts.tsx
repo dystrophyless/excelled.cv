@@ -15,7 +15,21 @@ import styles from "./profiles.module.css";
  * Empty optional sections are not drawn in the card; the owner panel lists them with "Add" (About keeps its prompt).
  */
 
-export type ProfileBlockProps = { profile: StudentProfile; editTo: string };
+/** 016: the Edit button at the right of a section's title (ghost sm, like "Edit skills"); its name says which section. */
+export function SectionEdit({ label, to, beside }: { label: string; to: string; /** next to the name at the top, not on a section title */ beside?: boolean }) {
+  const navigate = useNavigate();
+  return (
+    <span className={beside ? styles.editActionName : styles.editAction}>
+      <Button variant="ghost" size="sm" icon={<Icon name="edit" />} aria-label={`Edit ${label.toLowerCase()}`} onClick={() => navigate(to)} data-testid="section-edit">
+        Edit
+      </Button>
+    </span>
+  );
+}
+
+/** 016: what an "Add" button adds; the page decides the address (new editors) or falls back to `edit#<target>` (old long form). */
+export type AddTarget = "city" | "about" | "gpa" | "projects" | "experience" | "languages" | "contacts";
+export type ProfileBlockProps = { profile: StudentProfile; editTo: string; addTo?: (target: AddTarget) => string };
 
 /** Education entry: 40px icon tile + title row (university · GPA on the right) + one meta line — 20 + 20 = 40. */
 export function EducationEntry({ profile: pr }: { profile: StudentProfile }) {
@@ -155,12 +169,12 @@ export function ExperienceList({ experiences }: { experiences: StudentExperience
  * The empty section on My profile: one neutral sentence and one secondary action, like About. It names what counts, never says
  * that something is missing, and is not part of "Complete your profile".
  */
-export function ExperienceEmpty({ editTo }: { editTo: string }) {
+export function ExperienceEmpty({ editTo, addTo }: { editTo: string; addTo?: ProfileBlockProps["addTo"] }) {
   const navigate = useNavigate();
   return (
     <div className={styles.emptyPrompt} data-testid="profile-experience-empty">
       <p className={styles.emptyText}>Internships, part-time jobs, volunteering and freelance work go here, if you have any.</p>
-      <Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => navigate(`${editTo}#experience`)}>Add work experience</Button>
+      <Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => navigate(addTo ? addTo("experience") : `${editTo}#experience`)}>Add work experience</Button>
     </div>
   );
 }
@@ -237,13 +251,13 @@ export function ContactList({ profile: pr, email }: { profile: StudentProfile; /
 export const hasContacts = (pr: StudentProfile) => contactRows(pr.contacts).length > 0;
 
 /** About me, or a prompt that reads as an invitation, not as a hole. */
-export function AboutBlock({ profile: pr, editTo }: ProfileBlockProps) {
+export function AboutBlock({ profile: pr, editTo, addTo }: ProfileBlockProps) {
   const navigate = useNavigate();
   if (pr.about) return <Prose className={styles.about} text={pr.about} data-testid="profile-about" />;
   return (
     <div className={styles.emptyPrompt} data-testid="profile-about-empty">
       <p className={styles.emptyText}>Say what you study, what you enjoy and what you're looking for. Two or three sentences are enough.</p>
-      <Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => navigate(`${editTo}#about`)}>Write about yourself</Button>
+      <Button variant="secondary" size="sm" icon={<Icon name="add" />} onClick={() => navigate(addTo ? addTo("about") : `${editTo}#about`)}>Write about yourself</Button>
     </div>
   );
 }
@@ -267,7 +281,7 @@ export const optionalItems = (pr: StudentProfile) => [
  * missing = "Add" → its Edit profile section) while anything is missing. A finished profile shows no completeness
  * block at all (FR-006a). The CV block (006) sits below it.
  */
-export function ProfileChecklist({ profile, editTo, cv, visibility }: ProfileBlockProps & { cv: ReactNode; visibility?: ReactNode }) {
+export function ProfileChecklist({ profile, editTo, addTo, cv, visibility }: ProfileBlockProps & { cv: ReactNode; visibility?: ReactNode }) {
   const navigate = useNavigate();
   const items = optionalItems(profile);
   const done = items.filter((i) => i.done).length;
@@ -298,7 +312,7 @@ export function ProfileChecklist({ profile, editTo, cv, visibility }: ProfileBlo
                     {i.done && <span className="sr-only"> (added)</span>}
                   </span>
                   {!i.done && (
-                    <Button variant="ghost" size="sm" onClick={() => navigate(`${editTo}#${i.section}`)} aria-label={i.aria}>Add</Button>
+                    <Button variant="ghost" size="sm" onClick={() => navigate(addTo ? addTo(i.section as AddTarget) : `${editTo}#${i.section}`)} aria-label={i.aria}>Add</Button>
                   )}
                 </li>
               ))}

@@ -92,7 +92,7 @@ export function AccountMenu({ account, items }: { account: Account; items: { id:
           <ProfileMenu
             name={account.name}
             email={account.email}
-            setup={account.setup && { ...account.setup, onContinue: () => navigate("/app/profile/edit") }}
+            setup={account.setup && { ...account.setup, onContinue: () => navigate("/app/profile") }}
             items={items.map((i) => ({
               id: i.id,
               label: i.label,

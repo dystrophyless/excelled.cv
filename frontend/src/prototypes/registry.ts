@@ -8,7 +8,7 @@ import {
 } from "./002-employer-vacancies";
 import {
   CompanyOnboardingPrototype, CompanyProfilePrototype, EDIT_STATES as PROFILE_EDIT_STATES, COMPANY_ONBOARDING_STATES, PROFILE_STATES, STUDENT_ONBOARDING_STATES,
-  StudentEditPrototype, StudentOnboardingPrototype, StudentProfilePrototype,
+  StudentOnboardingPrototype, StudentProfilePrototype,
 } from "./003-profiles";
 import {
   DETAILS_STATES, LIST_STATES as OPPORTUNITIES_LIST_STATES, OpportunitiesListPrototype, OpportunityDetailsPrototype,
@@ -37,9 +37,13 @@ import {
 import { ANALYSIS_STATES, AnalysisProfilePrototype, AnalysisPrototype, PROFILE_STATES as ANALYSIS_PROFILE_STATES, REFINE_STATES, RefinePrototype } from "./008-profile-analysis";
 import {
   ANALYSIS_STATES as EXPERIENCE_ANALYSIS_STATES, AnalysisPrototype as ExperienceAnalysisPrototype, CAREER_STATES as EXPERIENCE_CAREER_STATES,
-  CareerPrototype as ExperienceCareerPrototype, EDIT_STATES as EXPERIENCE_EDIT_STATES, EditPrototype as ExperienceEditPrototype,
+  CareerPrototype as ExperienceCareerPrototype,
   PROFILE_STATES as EXPERIENCE_PROFILE_STATES, ProfilePrototype as ExperienceProfilePrototype,
 } from "./015-work-experience";
+import {
+  AboutYouPrototype, ContactsPrototype, EXPERIENCE_ENTRY_STATES, EXPERIENCE_LIST_STATES, ExperienceEntryPrototype, ExperienceListPrototype, LanguagesPrototype,
+  LookingForPrototype, PROFILE_STATES as SECTION_PROFILE_STATES, ProfilePrototype as SectionProfilePrototype, PROJECTS_STATES, PROJECT_STATES, ProjectPrototype, ProjectsPrototype, SECTION_STATES, StudiesPrototype,
+} from "./016-profile-section-edit";
 import { CAREER_DETAILS_STATES as CAREER_V2_DETAILS_STATES, CAREER_STATES as CAREER_V2_STATES, CareerV2DetailsPrototype, CareerV2Prototype } from "./013-career-v2";
 
 /*
@@ -83,7 +87,6 @@ export const PROTOTYPES: PrototypeEntry[] = [
     screens: {
       onboarding: { title: "Student onboarding: profile", states: STUDENT_ONBOARDING_STATES, Component: StudentOnboardingPrototype },
       profile: { title: "My profile", states: PROFILE_STATES, Component: StudentProfilePrototype },
-      "profile-edit": { title: "Edit profile", states: PROFILE_EDIT_STATES, Component: StudentEditPrototype },
       "company-onboarding": { title: "Company onboarding", states: COMPANY_ONBOARDING_STATES, Component: CompanyOnboardingPrototype },
       "company-profile": { title: "Company profile", states: PROFILE_EDIT_STATES, Component: CompanyProfilePrototype },
     },
@@ -178,7 +181,7 @@ export const PROTOTYPES: PrototypeEntry[] = [
     screens: {
       onboarding: { title: "Student onboarding, Looking for step", states: STUDENT_ONBOARDING_STATES, Component: StudentOnboardingPrototype },
       profile: { title: "Student profile: Looking for shows non-IT fields (state non-it)", states: PROFILE_STATES, Component: StudentProfilePrototype },
-      edit: { title: "Student profile edit: Looking for section, grouped Combobox", states: PROFILE_EDIT_STATES, Component: StudentEditPrototype },
+      edit: { title: "Student profile edit: Looking for section, grouped Combobox", states: SECTION_STATES["looking-for"], Component: LookingForPrototype },
       "vacancy-new": { title: "Employer: post a vacancy, grouped Field (state basics-non-it)", states: NEW_STATES, Component: VacancyNewPrototype },
       "vacancy-edit": { title: "Employer: edit a vacancy, grouped Field", states: EDIT_STATES, Component: VacancyEditPrototype },
       opportunities: { title: "Student: Opportunities, Field filter in two groups (state filters-open; ?field=finance&field=sales)", states: OPPORTUNITIES_LIST_STATES, Component: OpportunitiesListPrototype },
@@ -190,11 +193,26 @@ export const PROTOTYPES: PrototypeEntry[] = [
     title: "Work experience in the student profile",
     screens: {
       profile: { title: "My profile: Work experience, filled and empty", states: EXPERIENCE_PROFILE_STATES, Component: ExperienceProfilePrototype },
-      "profile-edit": { title: "Edit profile: the work experience editor", states: EXPERIENCE_EDIT_STATES, Component: ExperienceEditPrototype },
       analysis: { title: "Profile analysis: readiness copy and an experience step", states: EXPERIENCE_ANALYSIS_STATES, Component: ExperienceAnalysisPrototype },
       career: { title: "Career: an experience evidence row", states: EXPERIENCE_CAREER_STATES, Component: ExperienceCareerPrototype },
       candidate: { title: "Employer: candidate (011 page) with Work experience; state minimal = none", states: CANDIDATE_STATES, Component: CandidatePrototype },
       applicant: { title: "Employer: applicant (012 page) with Work experience; state no-note / minimal = none", states: APPLICANT_STATES, Component: ApplicantPrototype },
+    },
+  },
+  {
+    id: "016-profile-section-edit",
+    title: "Edit the profile by section (an Edit button per section, short forms, entry lists); walkable: My profile to section to Save and back",
+    screens: {
+      profile: { title: "My profile: an Edit button in every section (start of the flow)", states: SECTION_PROFILE_STATES, Component: SectionProfilePrototype },
+      "about-you": { title: "Section: About you", states: SECTION_STATES["about-you"], Component: AboutYouPrototype },
+      studies: { title: "Section: Studies", states: SECTION_STATES.studies, Component: StudiesPrototype },
+      "looking-for": { title: "Section: Looking for", states: SECTION_STATES["looking-for"], Component: LookingForPrototype },
+      languages: { title: "Section: Languages", states: SECTION_STATES.languages, Component: LanguagesPrototype },
+      contacts: { title: "Section: Contacts", states: SECTION_STATES.contacts, Component: ContactsPrototype },
+      projects: { title: "Projects: the list", states: PROJECTS_STATES, Component: ProjectsPrototype },
+      project: { title: "Project: one entry (?entry=p1 or new)", states: PROJECT_STATES, Component: ProjectPrototype },
+      experience: { title: "Work experience: the list", states: EXPERIENCE_LIST_STATES, Component: ExperienceListPrototype },
+      "experience-entry": { title: "Work experience: one entry (?entry=x1 or new)", states: EXPERIENCE_ENTRY_STATES, Component: ExperienceEntryPrototype },
     },
   },
 ];

@@ -24,6 +24,9 @@ const MAX_TILES = 3;
 const SHORT_ANSWER = 16;
 const ADVANCE_MS = 250;
 
+/** The label of a step with no section: it opens My profile, so it gets the profile icon, not the pencil */
+const OPEN_PROFILE = "Open profile";
+
 export type RefinementDialogProps = {
   open: boolean;
   questions: RefinementQuestion[];
@@ -43,7 +46,7 @@ export type RefinementDialogProps = {
   /** why the questions are gone, while stage = unavailable */
   unavailable: Unavailable;
   copy: CopyState;
-  /** the step's edit action, e.g. "Edit projects"; "Edit profile" when the step has no section */
+  /** the step's edit action, e.g. "Edit projects"; "Open profile" (pencil replaced by the profile icon) when the step has no section */
   editLabel: string;
   onDraftChange: (index: number, change: Partial<Draft>) => void;
   onBack: () => void;
@@ -287,7 +290,7 @@ export function RefinementDialog(p: RefinementDialogProps) {
         {nav(
           <Button variant="ghost" disabled>Change answers</Button>,
           <>
-            <Button variant="secondary" icon={<Icon name="edit" />} disabled>{p.editLabel}</Button>
+            <Button variant="secondary" icon={<Icon name={p.editLabel === OPEN_PROFILE ? "profile" : "edit"} />} disabled>{p.editLabel}</Button>
             <Button icon={<Icon name="copy" />} disabled>Copy wording</Button>
           </>,
         )}
@@ -345,7 +348,7 @@ export function RefinementDialog(p: RefinementDialogProps) {
         {nav(
           <Button variant="ghost" onClick={p.onChangeAnswers} data-testid="refinement-change">Change answers</Button>,
           <>
-            <Button variant="secondary" icon={<Icon name="edit" />} onClick={p.onEdit} data-testid="refinement-edit">{p.editLabel}</Button>
+            <Button variant="secondary" icon={<Icon name={p.editLabel === OPEN_PROFILE ? "profile" : "edit"} />} onClick={p.onEdit} data-testid="refinement-edit">{p.editLabel}</Button>
             <Button ref={resultAction} icon={<Icon name={p.copy === "copied" ? "check" : "copy"} />} onClick={() => p.onCopy(result.after)} data-testid="refinement-copy">
               {p.copy === "copied" ? "Copied" : "Copy wording"}
             </Button>

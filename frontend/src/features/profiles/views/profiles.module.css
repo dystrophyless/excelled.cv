@@ -534,37 +534,6 @@
   overflow-wrap: anywhere;
 }
 
-/* ── Edit profile: repeatable rows (projects, languages) ── */
-.rowList {
-  display: grid;
-}
-
-.rowItem {
-  display: grid;
-  gap: var(--space-14);
-  padding: var(--space-16) 0;
-  border-top: 1px solid var(--color-line-subtle);
-}
-
-.rowItem:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.rowHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-}
-
-.rowTitle {
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-  font-weight: var(--weight-medium);
-  color: var(--color-muted-strong);
-}
-
 /* 015: Start / End = month + year as two selects in one fieldset */
 .monthGroup {
   display: grid;
@@ -746,4 +715,21 @@
 :global(html):has(.editForm) {
   scroll-padding-top: calc(var(--header-height) + var(--space-16));
   scroll-padding-bottom: calc(var(--space-64) + var(--space-32));
+}
+
+/* 016: the Edit button of My profile's sections. The ghost button is 32px tall with 12px of padding; here it must not make the title row
+ * taller than the 24px title (margin-block pulls it back, so it is centred on the title line) and its label must end at the content
+ * edge (margin-right gives the padding back to the card's own 24px padding, so the hit area and the focus ring stay whole). */
+.editAction {
+  display: inline-flex;
+  margin-block: calc((var(--leading-h3) - var(--control-sm)) / 2);
+  margin-right: calc(-1 * var(--space-12));
+}
+
+/* next to the name (h2 line): centred on the name's first line */
+.editActionName {
+  display: flex;
+  flex: none;
+  margin-block: calc((var(--leading-h2) - var(--control-sm)) / 2) 0;
+  margin-right: calc(-1 * var(--space-12));
 }

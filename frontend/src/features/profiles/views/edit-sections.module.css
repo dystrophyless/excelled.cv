@@ -1,0 +1,144 @@
+/* 016 Edit the profile by section: the menu tiles, the entry tiles and the form actions. Tokens only. */
+
+/* ── Tiles (menu sections and list entries share one shape) ── */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* entries: one per line, so a long title and its line keep the width */
+.tiles[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tile {
+  display: grid;
+  min-width: 0;
+}
+
+.tileLink {
+  display: flex;
+  height: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-16);
+  border-radius: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tileLink:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+.tileText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.tileTitle {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  font-weight: var(--weight-medium);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+/* the title of an entry is one recognisable line; a longer one is cut, the form shows it whole */
+.tileTitle[data-clamp] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+.tileValue {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  color: var(--color-muted-strong);
+  overflow-wrap: anywhere;
+}
+
+.tileValue[data-one-line] {
+  -webkit-line-clamp: 1;
+}
+
+.tileValue[data-quiet] {
+  color: var(--color-muted);
+}
+
+.chevron {
+  flex: none;
+  color: var(--color-faint);
+  transition: color var(--duration-fast) ease;
+}
+
+.tileLink:hover .chevron,
+.tileLink:focus-visible .chevron {
+  color: var(--color-ink);
+}
+
+/* ── Form page: fields, then Cancel and Save in the flow of the page (never floating) ── */
+.formStack {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+
+@media (max-width: 639.98px) {
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .actions > * {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-md);
+    height: auto;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* Remove sits below the card, apart from Cancel and Save */
+.removeZone {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: var(--space-24);
+}
+
+.pageStack {
+  display: grid;
+  gap: var(--space-16);
+}
+
+.fieldSkeleton {
+  display: grid;
+  gap: var(--space-6);
+}
+
+/* the button of a refused-save message sits under its text, so the text keeps the whole width on phones */
+.alertBody {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+}

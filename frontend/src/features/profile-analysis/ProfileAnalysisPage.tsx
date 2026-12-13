@@ -267,7 +267,7 @@ export function ProfileAnalysisPage() {
     document.querySelector<HTMLElement>('[data-testid="analysis-overview"] h2')?.focus();
   }, [focusHeading, loadState]);
 
-  // a step without a section opens Edit profile as a whole
+  // a step without a section opens My profile (no section page fits it)
   const editStep = (step: ShownStep, made = madeAt) => {
     if (made) onGoTo(editUrl(step.section, stepReturn(step.id, made)));
   };

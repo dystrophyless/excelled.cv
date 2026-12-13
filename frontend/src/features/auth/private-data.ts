@@ -3,6 +3,7 @@ import { dropApplicantSession } from "@/features/applicants/session";
 import { dropApplicationSession } from "@/features/applications/session";
 import { abortCandidateDownloads } from "@/features/candidates/downloads";
 import { clearNoticeDismissals } from "@/features/profiles/notice-dismissal";
+import { dropProfileSession } from "@/features/profiles/session";
 import { clearFlows } from "@/features/profile-analysis/refinementStore";
 import { meKey, type Account } from "./api";
 
@@ -16,6 +17,7 @@ export function resetPrivateSession() {
   abortCandidateDownloads(); // 011 / 012: a CV download belongs to the session that asked for it
   dropApplicationSession(); // 012: late Apply / View / Withdraw / Undo answers and their toasts
   dropApplicantSession(); // 012: late stage answers and their toasts
+  dropProfileSession(); // 016: a late section / entry answer writes no cache, shows no toast, moves nobody
   clearNoticeDismissals();
 }
 
