@@ -5,6 +5,30 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-13
+
+### Upgrade order
+1. Back up the database.
+2. Run `uv run python -m src.scripts.create_tables` with the new image before it takes traffic. It has nothing to do; there are no table changes.
+3. Switch traffic to the new API and SPA in one image. No new secret is needed.
+
+### Rollback
+Rollback to 0.15.0 with no data step. The new section addresses then open the home page. A page opened before the upgrade keeps the long form; its saves are still accepted. After a conflict, a second save from such a page replaces the whole profile with that page's copy.
+
+### Added
+- Every section of My profile has its own Edit button and short form, with Cancel and Save directly after the fields. Projects and work experience are edited one entry at a time, with add, change and confirmed removal.
+- A profile change in another tab no longer costs either change: the conflict is explained, typed text stays, and saving again replaces only this section or entry. An entry removed elsewhere can be saved as a new one.
+- API: `PUT /api/student/profile/sections/{about-you, studies, looking-for, languages, contacts}` and `POST`, `PUT` and `DELETE` under `/api/student/profile/projects` and `/experiences`; each request includes `version` and `account_id`.
+- The student's own profile answer now has an `id` for each project and work experience entry; employer answers do not.
+
+### Changed
+- The long Edit profile form is gone; old links to it open the matching section. Profile Analysis steps, Career and the "Add" buttons open their section directly and return. A step without a section says "Open profile".
+- Saving without changes sends nothing. Leaving during a save waits for the answer, so a failed save does not lose the text.
+- The whole-profile PUT stays for pages opened before the upgrade and keeps the ids of unchanged lists.
+
+### Fixed
+- A non-finite GPA such as "NaN" and a web address that passes 200 characters only after `https://` is added answer 422 at the field instead of 500. The address rule also covers the company profile.
+
 ## [0.15.0] - 2026-12-12
 
 ### Upgrade order
@@ -365,7 +389,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.13.1...v0.14.0
