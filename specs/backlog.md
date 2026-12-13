@@ -45,22 +45,20 @@ Offers / Closed, withdraw with Undo). Decided for the spec (owner: "как лу�
 new tab (006 download), no PDF viewer; the status tag on the catalogue card stays in the footer corner; the student nav
 gains "Applications" when the feature ships; an Interview row shows the employer's date, time and link.
 
-Added by the owner on 2026-12-01: edit the student profile by section. "Edit profile" opens a short menu of sections
-(About you, Education, Looking for, Projects, Languages, Contacts) and each opens its own short editor with Cancel and Save
-next to the fields; Projects edits one project at a time; analysis steps open their section directly. Replaces scrolling a
-long form to leave it (four exit-bar designs were rejected). Company profile and vacancy edit stay as they are. A section
-save must send only that section's changes and keep the profile version check.
+Added by the owner on 2026-12-01: edit the student profile by section. Done in 016 (0.16.0): every section of My profile has its own Edit button; Projects and work experience are edited one entry at a time. The short menu of sections was dropped by the owner. Company profile and vacancy editing are unchanged.
 
 Added by the owner on 2026-12-09 (done in 014, 0.14.0): Novio is not only for IT students. Opportunity fields and the profile's "looking for" fields now include non-IT fields, and non-IT career directions show matching opportunities.
 
 Client cache edge cases (011 review, deferred): data already shown in a tab can stay on screen briefly in rare cross-tab / in-flight races; the server re-checks access on every request.
 
-Order of work: 008 US-19 (profile analysis), then editing by section, then 009 (work experience and writing coach), then
-iteration 7. (Done: 003
-profiles, 004 student opportunities with the research type, 005 landing and role choice, 006 CV, 007 CV skills.)
+Order of work: 008 US-19 (profile analysis), then 009 (work experience and writing coach), then iteration 7. (Done: 003
+profiles, 004 student opportunities with the research type, 005 landing and role choice, 006 CV, 007 CV skills, and 016
+profile section editing.)
 
 ## Tech debt
 
+- Remove the whole-profile `PUT /api/student/profile` once no page opened before 0.16.0 can still be in use.
+- A raw `NaN` token in a JSON body of any endpoint using the default 422 handler gives a 500 instead of 422 (`src/main.py` validation handler echoes the input); browsers cannot send it, and nothing is stored.
 - **Test suite cleanup** (after 012): ✅ audited all 13 frontend/e2e specs; removed 8 tests and merged 9 groups; mobile runs only `@mobile` tests. Desktop: 956 → 939 tests; mobile: 956 → 58.
 
 ## AI residue (found by the AI checks, not fixed in 0.15.0)
