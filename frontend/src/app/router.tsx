@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { createBrowserRouter, Navigate, useLocation, useParams } from "react-router";
 import { RedirectIfSignedIn, RedirectIfSignedInKeepPage, RequireOnboarding, RequireRole } from "@/features/auth/guards";
 import { ResetConfirmPage } from "@/features/auth/ResetConfirmPage";
@@ -32,7 +32,6 @@ import { StudentProfilePage } from "@/features/profiles/StudentProfilePage";
 import { SkillsPage } from "@/features/skills/SkillsPage";
 import { StyleguidePage } from "@/pages/styleguide/styleguide-page";
 import { TemplateRoute, TemplatesIndex } from "@/pages/styleguide/templates/registry";
-import { SettingsTemplate } from "@/pages/styleguide/templates/settings";
 import { PrototypeRoute } from "@/prototypes/prototype-route";
 
 /*
@@ -52,25 +51,11 @@ import { PrototypeRoute } from "@/prototypes/prototype-route";
  *   - applicants (012): /company/vacancies/:id/applicants/:applicationId (the list is a section of /company/vacancies/:id);
  *   - recommended candidates (011): /company/vacancies/:id/candidates and /:profileId; the old demo /company/candidates/:id is gone (its
  *     reference template lives on under /styleguide/templates/candidate).
- * Still demos (reference templates): /app/settings, /company/settings.
+ * Settings: no real page yet; /app/settings and /company/settings redirect to the profile (the reference template lives on under
+ *   /styleguide/templates/settings).
  * Every role page needs the account's profile: RequireRole sends an account without one to its onboarding (003 R3);
  * the onboarding pages sit behind RequireOnboarding (only accounts of their role without a profile).
  */
-function Demo({ page: Page }: { page: ComponentType }) {
-  const location = useLocation();
-  // remount on path/state change so each state starts from its own initial data
-  return <Page key={location.pathname + location.search} />;
-}
-
-// Role-guarded demo page. The reference templates already render their own role layout (StudentLayout / EmployerLayout),
-// so the guard does not wrap another one.
-const guarded = (role: "student" | "employer", path: string, page: ComponentType) => ({
-  path,
-  element: <RequireRole role={role}><Demo page={page} /></RequireRole>,
-});
-const student = (path: string, page: ComponentType) => guarded("student", path, page);
-const employer = (path: string, page: ComponentType) => guarded("employer", path, page);
-
 /** Keeps the query string (and the id) when an old path moves to the opportunities. */
 function ToOpportunities({ withId }: { withId?: boolean }) {
   const { search } = useLocation();
@@ -126,7 +111,7 @@ export const router = createBrowserRouter([
   { path: "/app/profile/skills", element: <RequireRole role="student"><SkillsPage /></RequireRole> },
   // 008 S2: profile analysis; the View renders StudentLayout itself
   { path: "/app/profile/analysis", element: <RequireRole role="student"><ProfileAnalysisPage /></RequireRole> },
-  student("/app/settings", SettingsTemplate),
+  { path: "/app/settings", element: <RequireRole role="student"><Navigate to="/app/profile" replace /></RequireRole> },
   // Employer
   { path: "/company", element: <RequireRole role="employer"><Navigate to="/company/vacancies" replace /></RequireRole> },
   // S4: only for a signed-in employer without a company profile; the View has its own wizard bar
@@ -144,7 +129,7 @@ export const router = createBrowserRouter([
   { path: "/company/vacancies/:id/candidates/:profileId", element: <RequireRole role="employer"><CandidatePage /></RequireRole> },
   // S5: view + edit in one page; the View renders EmployerLayout itself
   { path: "/company/profile", element: <RequireRole role="employer"><CompanyProfilePage /></RequireRole> },
-  employer("/company/settings", SettingsTemplate),
+  { path: "/company/settings", element: <RequireRole role="employer"><Navigate to="/company/profile" replace /></RequireRole> },
 
   // Design system
   { path: "/styleguide", element: <StyleguidePage /> },

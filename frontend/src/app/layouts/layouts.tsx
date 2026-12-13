@@ -142,7 +142,6 @@ export function StudentLayout({ children }: { children: ReactNode }) {
             account={account}
             items={[
               { id: "profile", label: "Profile", icon: <Icon name="profile" size={20} />, to: "/app/profile" },
-              { id: "settings", label: "Settings", icon: <Icon name="settings" size={20} />, to: "/app/settings" },
               { id: "logout", label: "Log out", icon: <Icon name="logout" size={20} />, onSelect: () => signOut.mutate() },
             ]}
           />
@@ -167,12 +166,11 @@ export function EmployerLayout({ children }: { children: ReactNode }) {
       nav={EMPLOYER_NAV}
       actions={
         <>
-          <NotificationCenter items={EMPLOYER_NOTIFICATIONS} settingsTo="/company/settings" />
+          <NotificationCenter items={EMPLOYER_NOTIFICATIONS} />
           <AccountMenu
             account={account}
             items={[
               { id: "company", label: "Company profile", icon: <Icon name="company" size={20} />, to: "/company/profile" },
-              { id: "settings", label: "Settings", icon: <Icon name="settings" size={20} />, to: "/company/settings" },
               { id: "logout", label: "Log out", icon: <Icon name="logout" size={20} />, onSelect: () => signOut.mutate() },
             ]}
           />

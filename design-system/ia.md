@@ -40,7 +40,7 @@ One account has one role, chosen at sign-up. Employers belong to a company (seve
 | `/app/profile/edit` | Edit profile (016): no page of its own, it redirects to `/app/profile` (old `#section` hashes go to the section below). Every section is a short form with Cancel and Save in the flow of the page (no floating bar), opened by the Edit button of that section on My profile: `/about-you` (name, city, About), `/studies`, `/looking-for`, `/languages`, `/contacts`. `/projects` and `/experience` list their entries (10 at most) and open one at `/projects/:entryId`, `/experience/:entryId` or `/new`, with Remove below the form. A field hash (`#city`, `#about`, `#gpa`) sets the focus. Accepts `?back=` for `/app/profile/analysis`, `/app/career` and `/app/profile`; without it Save and Cancel return to My profile (an entry to its list, the list to My profile). The CV is managed on `/app/profile`, skills on `/app/profile/skills`; neither is edited here | Form |
 | `/app/profile/skills` | Skills: analyse the stored PDF CV, review and save suggestions, add and remove skills by hand; accepts `?back=` for `/app/profile/analysis` and `/app/career`, and `?add=` to seed a skill | Detail (own profile) |
 | `/app/profile/analysis` | Profile analysis: AI feedback by field, "Start here" + next steps with deep links, what already works; started and updated by the student; reached from the "Profile analysis" header button on My profile (text link under the title on phones); guarded by the student profile; first entry uses `?start=1` with router state; the page uses `?step=&made=` for round trips | Detail (own profile), one column |
-| `/app/settings` | Account (sign-in email read-only, password), notifications, privacy, delete account | Settings |
+| `/app/settings` | Account (sign-in email read-only, password), notifications, privacy, delete account; until the page ships, this address leads to the student profile | Settings |
 
 Old addresses `/app/vacancies` and `/app/vacancies/:id` redirect to `/app/opportunities` and `/app/opportunities/:id`. Employers keep "Vacancies" (`/company/vacancies`); students call the same records "opportunities" because the list also holds research.
 
@@ -57,7 +57,7 @@ Old addresses `/app/vacancies` and `/app/vacancies/:id` redirect to `/app/opport
 | `/company/vacancies/:id/candidates` | Students who match one open vacancy, ranked by candidate match, 20 at a time | Browse (results-only variant) |
 | `/company/vacancies/:id/candidates/:profileId` | Full profile, match for that vacancy, contacts with sign-in email, Download CV; no status actions | Detail (employer) |
 | `/company/profile` | Company profile edit (logo, about, links, locations) | Form |
-| `/company/settings` | Account, team (later), notifications | Settings |
+| `/company/settings` | Account, team (later), notifications; until the page ships, this address leads to the company profile | Settings |
 
 ## Vacancy lifecycle (employer)
 
