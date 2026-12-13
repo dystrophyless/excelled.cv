@@ -86,7 +86,24 @@ test("account menu opens and lists profile actions", async ({ page }, info) => {
   test.skip(info.project.name === "mobile", "header actions collapse on mobile");
   await page.goto("/styleguide/templates/dashboard");
   await page.getByTestId("account-menu").click();
-  await expect(page.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Profile" })).toBeVisible();
+  // no real settings page yet: the entry is hidden (the template lives at /styleguide/templates/settings)
+  await expect(page.getByRole("menuitem", { name: "Settings" })).toHaveCount(0);
+});
+
+test("employer account menu has Company profile and no Settings", async ({ page }, info) => {
+  test.skip(info.project.name === "mobile", "header actions collapse on mobile");
+  await page.goto("/styleguide/templates/candidate");
+  await page.getByTestId("account-menu").click();
+  await expect(page.getByRole("menuitem", { name: "Company profile" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Settings" })).toHaveCount(0);
+});
+
+test("old settings addresses land on each role's profile", async ({ page }) => {
+  await page.goto("/app/settings");
+  await expect(page).toHaveURL(/\/app\/profile$/);
+  await page.goto("/company/settings");
+  await expect(page).toHaveURL(/\/company\/profile$/);
 });
 
 test("row menu is keyboard operable", async ({ page }) => {
@@ -194,7 +211,7 @@ test("pipeline: views switch and a candidate can be moved", async ({ page }) => 
 });
 
 test("settings: confirm-delete state opens the dialog", async ({ page }) => {
-  await page.goto("/app/settings?state=confirm-delete");
+  await page.goto("/styleguide/templates/settings?state=confirm-delete");
   await expect(page.getByRole("dialog", { name: "Delete your account?" })).toBeVisible();
 });
 
@@ -237,6 +254,8 @@ test("notifications: badge, panel, mark all read, open an item", { tag: "@mobile
   await bell.click();
   const panel = page.getByRole("dialog", { name: /Notifications/ });
   await expect(panel.getByTestId("notification")).toHaveCount(4);
+  // no settings page yet: the footer link stays hidden
+  await expect(panel.getByRole("button", { name: "Notification settings" })).toHaveCount(0);
   await expectNoA11yViolations(page);
   const box = (await panel.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -282,7 +301,7 @@ test("profile template: owner panel, no general Edit profile, a section's Edit l
 });
 
 test("settings: sign-in email is read-only", async ({ page }) => {
-  await page.goto("/app/settings");
+  await page.goto("/styleguide/templates/settings");
   await expect(page.getByLabel("Email")).toHaveAttribute("readonly", "");
   await expect(page.getByRole("button", { name: "Change email" })).toHaveCount(0);
 });
