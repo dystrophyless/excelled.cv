@@ -5,6 +5,19 @@ and the project uses [Semantic Versioning](https://semver.org/) (pre-1.0: each d
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-13
+
+### Upgrade order
+1. Back up the database.
+2. No database step is needed; there are no API, database, secret or configuration changes.
+3. Switch traffic to the new API and SPA in one image.
+
+### Rollback
+Rollback to 0.16.0 with no data step. The demo settings page returns at `/app/settings` and `/company/settings`.
+
+### Fixed
+- Removed Settings from both account menus and Notification settings from the employer notification bell. The demo page used invented data and reported success for Update password and Delete account without changing anything. `/app/settings` now leads to the student profile and `/company/settings` to the company profile until the real settings page ships.
+
 ## [0.16.0] - 2026-12-13
 
 ### Upgrade order
@@ -389,7 +402,8 @@ Feature `001-user-auth`.
 - Quality gates: Stylelint tokens-only, oxlint, Playwright + axe on desktop and phone.
 - SpecKit design workflow with agents `ui-designer`, `ui-builder`, `design-qa`, `design-architect`; constitution v1.0.0.
 
-[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/dystrophyless/excelled.cv/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/dystrophyless/excelled.cv/compare/v0.14.0...v0.14.1
